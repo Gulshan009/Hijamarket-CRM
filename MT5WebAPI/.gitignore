@@ -1,18 +1,6 @@
-# Sensitive config (real credentials)
-appsettings.json
-appsettings.Development.json
-
-# SQLite databases
-Data/*.db
-Data/*.db-shm
-Data/*.db-wal
-
 # Build output
 bin/
 obj/
-
-# Logs
-logs/
 
 # VS/Rider
 *.user
