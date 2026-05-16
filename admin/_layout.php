@@ -1,0 +1,273 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title><?= e($pageTitle??'') ?> � <?= CRM_BRAND ?> Admin</title>
+<?php include __DIR__.'/../_style.php'; ?>
+</head>
+<body>
+<?php
+// sidebar badge counts (cached in session for 60s to avoid 7 queries per page)
+$_badgeTTL = 60;
+$_badgeKey = '_badge_cache';
+$_badgeTS  = '_badge_cache_ts';
+if (empty($_SESSION[$_badgeKey]) || (time() - ($_SESSION[$_badgeTS] ?? 0)) > $_badgeTTL) {
+    $_SESSION[$_badgeKey] = [
+        'dep'  => (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'"),
+        'wit'  => (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending'"),
+        'kyc'  => (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending'"),
+        'tix'  => (int)dbVal("SELECT COUNT(*) FROM crm_tickets WHERE status='open'"),
+        'lead' => (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status='new'"),
+        'lev'  => (int)dbVal("SELECT COUNT(*) FROM crm_leverage_requests WHERE status='pending'"),
+    ];
+    $_SESSION[$_badgeTS] = time();
+}
+$pendingDep   = $_SESSION[$_badgeKey]['dep'];
+$pendingWit   = $_SESSION[$_badgeKey]['wit'];
+$pendingKyc   = $_SESSION[$_badgeKey]['kyc'];
+$openTix      = $_SESSION[$_badgeKey]['tix'];
+$pendingLeads = $_SESSION[$_badgeKey]['lead'];
+$pendingLevAdm= $_SESSION[$_badgeKey]['lev'];
+// admin notifications (always fresh)
+$adminUnread  = (int)dbVal("SELECT COUNT(*) FROM crm_notifications WHERE user_type='admin' AND is_read=0");
+$adminNotifs  = dbRows("SELECT * FROM crm_notifications WHERE user_type='admin' ORDER BY is_read ASC, created_at DESC LIMIT 20");
+$navSections  = [
+  'OPERATIONS' => [
+    ['index',        'fa-gauge-high',        'Dashboard',     'dashboard',   0],
+    ['clients',      'fa-address-book',      'Clients',       'clients',     0],
+    ['leads',        'fa-user-plus',         'Leads',         'leads',       $pendingLeads],
+  ],
+  'FINANCE' => [
+    ['deposits',    'fa-download', 'Deposits',      'deposits',    $pendingDep],
+    ['withdrawals', 'fa-upload', 'Withdrawals',   'withdrawals', $pendingWit],
+    ['bonuses',     'fa-gift',               'Bonuses',       'bonuses',     0],
+    ['balance_ops', 'fa-coins',              'Balance Ops',   'balance_ops', 0],
+  ],
+  'COMPLIANCE' => [
+    ['kyc',          'fa-id-card',           'KYC Review',    'kyc',         $pendingKyc],
+  ],
+  'RISK' => [
+    ['risk_dashboard',    'fa-shield',        'Risk Dashboard',     'risk_dashboard',     0],
+    ['risk_analysis',     'fa-magnifying-glass-chart', 'Robot & Scalp Scan', 'risk_analysis', 0],
+    ['leverage_requests', 'fa-sliders',       'Leverage Requests',  'leverage_requests',  $pendingLevAdm],
+  ],
+  'COPY TRADING' => [
+    ['copy_trading',          'fa-copy',         'Copy Trading',       'copy_trading',          0],
+    ['trade_monitor',         'fa-chart-line',   'Trade Monitor',      'trade_monitor',         0],
+    ['copy_trading_advanced', 'fa-layer-group',  'Advanced CT',        'copy_trading_advanced', 0],
+  ],
+  'PARTNERS' => [
+    ['portal_access',         'fa-key',               'Portal Access',           'portal_access',          0],
+    ['ibs',                   'fa-handshake',         'IB Partners',             'ibs',                    0],
+    ['ib_tree',               'fa-sitemap',           'IB Network Tree',         'ib_tree',                0],
+    ['ib_group_commissions',  'fa-percent',           'IB Group Rates',          'ib_group_commissions',   0],
+    ['ib_trade_commissions',  'fa-chart-line',        'Trade Commission',        'ib_trade_commissions',   0],
+    ['ib_commission_regen',   'fa-arrows-rotate',     'Regen Commissions',       'ib_commission_regen',    0],
+    ['ib_assign_unlinked',    'fa-user-plus',         'Unlinked Clients',        'ib_assign_unlinked',     0],
+    ['ib_referral_import',    'fa-code-branch',       'Import Referrals',        'ib_referral_import',     0],
+    ['data_import',           'fa-database',          'Legacy Data Import',       'data_import',            0],
+  ],
+  'ACCOUNTS' => [
+    ['trading_accounts',      'fa-chart-column',      'Trading Accounts',        'trading_accounts',       0],
+    ['mt5_accounts_info',     'fa-satellite-dish',    'MT5 Accounts Info',       'mt5_accounts_info',      0],
+    ['account_types',         'fa-bars',              'Account Types',           'account_types',          0],
+    ['payment_methods',       'fa-credit-card',       'Payment Methods',         'payment_methods',        0],
+  ],
+  'SUPPORT' => [
+    ['tickets',      'fa-headset',           'Support',       'tickets',     $openTix],
+    ['broadcast',    'fa-bullhorn',          'Broadcast',     'broadcast',   0],
+    ['banners',      'fa-rectangle-ad',      'Banners',       'banners',     0],
+  ],
+  'ANALYTICS' => [
+    ['reports',      'fa-chart-line',        'Reports',       'reports',     0],
+  ],
+  'AuroMarket' => [
+    ['/mlm/admin/',                  'fa-diagram-project',   'MLM Dashboard',     'mlm_dashboard',   0],
+    ['/mlm/admin/business_overview.php','fa-chart-pie',      'Business Overview',  'mlm_overview',    0],
+    ['/mlm/admin/users.php',         'fa-users-between-lines','MLM Users',        'mlm_users',       0],
+    ['/mlm/admin/transactions.php',  'fa-money-bill-transfer','MLM Transactions', 'mlm_transactions',0],
+    ['/mlm/admin/commissions.php',   'fa-hand-holding-dollar','Commissions',      'mlm_commissions', 0],
+    ['/mlm/admin/withdrawals.php',   'fa-upload',            'MLM Withdrawals',   'mlm_withdrawals', 0],
+    ['/mlm/admin/ct_masters.php',    'fa-chart-line',        'CT Masters',        'mlm_ct_masters',  0],
+    ['/mlm/admin/ct_profit_deduction.php','fa-money-bill-transfer','Profit Deduction','mlm_ct_profit',0],
+    ['/mlm/admin/service_investments.php','fa-briefcase',    'Service Investments','mlm_investments', 0],
+    ['/mlm/admin/service_config.php','fa-boxes-stacked',     'Services & Packages','mlm_svc_config', 0],
+    ['/mlm/admin/level_requirements.php','fa-layer-group',   'Level Config',      'mlm_levels',      0],
+    ['/mlm/admin/income_rates.php',  'fa-percent',           'Income Rates',      'mlm_rates',       0],
+    ['/mlm/admin/cashback_release.php','fa-circle-dollar-to-slot','Cashback Release','mlm_cashback',  0],
+    ['/mlm/admin/matching_income.php','fa-arrows-split-up-and-left','Matching Income','mlm_matching', 0],
+    ['/mlm/admin/user_reparent.php', 'fa-code-branch',       'Re-parent User',   'mlm_reparent',    0],
+    ['/mlm/admin/reports.php',       'fa-chart-pie',          'MLM Reports',      'mlm_reports',     0],
+    ['/mlm/admin/audit_log.php',     'fa-clipboard-check',   'MLM Audit Log',    'mlm_audit',       0],
+    ['/mlm/admin/income_guide.php',  'fa-book-open',         'Income Guide',     'mlm_income_guide', 0],
+  ],
+  'PrimeX' => [
+    ['/primex/admin/',                    'fa-crown',               'PrimeX Dashboard',   'px_dashboard',   0],
+    ['/primex/admin/users.php',           'fa-users',               'PrimeX Users',       'px_users',       0],
+    ['/primex/admin/distributions.php',   'fa-money-bill-wave',     'Distributions',      'px_dist',        0],
+    ['/primex/admin/withdrawals.php',     'fa-upload',              'PX Withdrawals',     'px_withdrawals', 0],
+    ['/primex/admin/deposits.php',        'fa-download',            'PX Deposits',        'px_deposits',    0],
+    ['/primex/admin/payment_methods.php', 'fa-credit-card',         'PX Pay Methods',     'px_pay_methods', 0],
+    ['/primex/admin/link_referral.php',   'fa-link',                'Referral Links',     'px_links',       0],
+    ['/primex/admin/masters.php',         'fa-user-tie',            'PX Masters',         'px_masters',     0],
+    ['/primex/admin/ct_profit_deduction.php','fa-money-bill-transfer','PX Profit Deduct', 'px_ct_profit',   0],
+    ['/primex/admin/reports.php',         'fa-chart-pie',           'PrimeX Reports',     'px_reports',     0],
+    ['/primex/admin/settings.php',        'fa-sliders',             'PrimeX Settings',    'px_settings',    0],
+    ['/primex/admin/audit_log.php',       'fa-clipboard-check',     'PX Audit Log',       'px_audit',       0],
+  ],
+  'ADMIN' => [
+    ['login_as',       'fa-user-lock',         'Login As User',  'login_as',      0],
+    ['managers',       'fa-user-shield',        'Managers',       'managers',      0],
+    ['notifications',  'fa-bell',               'Notifications',  'notifications', $adminUnread],
+    ['audit_log',      'fa-clipboard-check',    'Audit Log',      'audit_log',     0],
+    ['settings',       'fa-gear',               'Settings',       'settings',      0],
+  ],
+];
+$pg = $pageSection??'';
+
+// Restrict nav for non-superadmin roles with explicit permissions set
+if ($admin->role !== 'superadmin' && is_array($admin->permissions)) {
+    $allowedKeys = $admin->permissions;
+    foreach ($navSections as $secTitle => $secItems) {
+        $navSections[$secTitle] = array_values(array_filter($secItems, fn($item) => in_array($item[3], $allowedKeys)));
+        if (empty($navSections[$secTitle])) unset($navSections[$secTitle]);
+    }
+}
+
+// Hide MLM nav section for ALL admin roles when MLM is disabled
+if (dbVal("SELECT `value` FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1") === '0') {
+    unset($navSections['AuroMarket']);
+}
+
+// Hide PrimeX nav section when PrimeX is disabled
+try {
+    $_pxNavDb = new PDO('mysql:host=localhost;dbname=primex_rank;charset=utf8mb4', 'root', '');
+    $_pxEnabled = $_pxNavDb->query("SELECT setting_value FROM px_settings WHERE setting_key='primex_enabled' LIMIT 1")->fetchColumn();
+    if ($_pxEnabled === '0') {
+        unset($navSections['PrimeX']);
+    }
+} catch (\Exception $_pxNavEx) { /* if DB unavailable, keep PrimeX visible */ }
+?>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <a href="index" class="brand">
+      <i class="fa-solid fa-bolt"></i>
+      <span class="brand-text"><?= CRM_BRAND ?></span>
+    </a>
+    <button class="toggle-btn" onclick="sidebar()" title="Toggle sidebar">
+      <i class="fa-solid fa-angles-left"></i>
+    </button>
+  </div>
+  <nav class="sidebar-nav">
+    <?php foreach($navSections as $sectionTitle=>$sectionItems): ?>
+    <div class="section-title"><?= $sectionTitle ?></div>
+    <?php foreach($sectionItems as [$href,$icon,$label,$sec,$cnt]): ?>
+    <a href="<?= $href ?>" class="nav-item <?= $pg===$sec?'active':'' ?>" title="<?= $label ?>">
+      <i class="fa-solid <?= $icon ?>"></i>
+      <span class="nav-label"><?= $label ?></span>
+      <?php if($cnt>0): ?><span class="nav-badge"><?= $cnt ?></span><?php endif; ?>
+    </a>
+    <?php endforeach; ?>
+    <?php endforeach; ?>
+  </nav>
+  <div class="sidebar-footer">
+    <a href="logout" class="logout-btn" title="Logout">
+      <i class="fa-solid fa-right-from-bracket"></i>
+      <span class="sidebar-footer-text">Sign Out</span>
+    </a>
+  </div>
+</aside>
+<div class="main-wrapper" id="main-wrapper">
+  <div class="top-bar">
+    <div class="top-bar-left">
+      <button class="mobile-menu-btn" onclick="mobileSidebar()"><i class="fa-solid fa-bars"></i></button>
+      <span class="top-bar-title"><?= e($pageTitle??'Admin') ?></span>
+    </div>
+    <div class="top-bar-right">
+      <a href="<?= USER_URL ?>/" class="notif-btn" title="View as Client" style="display:none"><i class="fa-solid fa-eye"></i></a>
+      <!-- Admin Notifications Bell -->
+      <div style="position:relative" id="notif-bell-wrap">
+        <button class="notif-btn" id="notif-bell-btn" onclick="toggleAdminNotifs(event)" title="Notifications" style="position:relative">
+          <i class="fa-solid fa-bell"></i>
+          <?php if($adminUnread>0): ?><span class="notif-dot" id="notif-dot"></span><?php endif; ?>
+        </button>
+        <div id="notif-dropdown" style="display:none;position:absolute;right:0;top:calc(100% + 8px);width:340px;background:var(--bg2);border:1px solid var(--bor);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.35);z-index:9999;overflow:hidden">
+          <div style="padding:12px 16px;border-bottom:1px solid var(--bor);display:flex;justify-content:space-between;align-items:center">
+            <span style="font-weight:700;font-size:14px"><i class="fa-solid fa-bell"></i> Notifications</span>
+            <div style="display:flex;align-items:center;gap:8px">
+              <?php if($adminUnread>0): ?>
+              <span style="background:var(--acc);color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px"><?= $adminUnread ?> new</span>
+              <?php endif; ?>
+              <button type="button" onclick="toggleAdminNotifs(event)" style="background:none;border:none;color:var(--fg2);cursor:pointer;font-size:18px;line-height:1;padding:0 2px" title="Close">&times;</button>
+            </div>
+          </div>
+          <div style="max-height:360px;overflow-y:auto">
+            <?php if(!$adminNotifs): ?>
+            <div style="padding:24px;text-align:center;color:var(--fg2);font-size:13px"><i class="fa-solid fa-bell-slash"></i><br>No notifications yet</div>
+            <?php else: ?>
+            <?php foreach($adminNotifs as $n): ?>
+            <div data-unread="<?= $n->is_read?0:1 ?>" style="padding:10px 16px;border-bottom:1px solid var(--bor);<?= !$n->is_read?'background:rgba(108,140,255,0.07)':'' ?>">
+              <div data-title style="font-weight:<?= !$n->is_read?'600':'400' ?>;font-size:13px;margin-bottom:2px"><?= e($n->title) ?></div>
+              <div style="font-size:12px;color:var(--fg2)"><?= e($n->message) ?></div>
+              <div style="font-size:11px;color:var(--muted);margin-top:3px"><?= date('d M Y H:i', strtotime($n->created_at)) ?></div>
+            </div>
+            <?php endforeach; ?>
+            <?php endif; ?>
+          </div>
+          <div style="padding:10px 16px;text-align:center;border-top:1px solid var(--bor);display:flex;justify-content:space-between;align-items:center">
+            <a href="notifications" style="font-size:12px;color:var(--acc);text-decoration:none"><i class="fa-solid fa-list"></i> View All</a>
+            <button onclick="markAdminNotifsRead()" style="background:none;border:none;color:var(--acc);cursor:pointer;font-size:12px"><i class="fa-solid fa-check-double"></i> Mark all read</button>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="theme-switcher-btn" onclick="toggleThemeMenu(this)" title="Switch color theme">
+        <i class="fa-solid fa-palette"></i> Theme
+      </button>
+      <div class="user-chip">
+        <i class="fa-solid fa-user-shield"></i>
+        <span><?= e($admin->name) ?> <small style="color:var(--fg2);font-weight:400;font-size:11px"><?= ucfirst(e($admin->role)) ?></small></span>
+      </div>
+    </div>
+  </div>
+  <main class="page-content"><div class="container">
+<?= $content ?? '' ?>
+  </div></main>
+</div>
+
+<script>
+(function(){
+  var open = false;
+  window.toggleAdminNotifs = function(e) {
+    if (e) e.stopPropagation();
+    var dd = document.getElementById('notif-dropdown');
+    open = !open;
+    dd.style.display = open ? 'block' : 'none';
+    if (open) markAdminNotifsRead();
+  };
+  window.markAdminNotifsRead = function() {
+    var dot = document.getElementById('notif-dot');
+    if (dot) dot.style.display = 'none';
+    fetch('ajax_mark_notifs', {method:'POST', headers:{'X-Requested-With':'XMLHttpRequest'}});
+    document.querySelectorAll('#notif-dropdown [data-unread="1"]').forEach(function(el) {
+      el.style.background = '';
+      el.setAttribute('data-unread', '0');
+      var title = el.querySelector('[data-title]');
+      if (title) title.style.fontWeight = '400';
+    });
+  };
+  // Close dropdown when clicking/tapping outside
+  function closeNotif() {
+    if (!open) return;
+    document.getElementById('notif-dropdown').style.display = 'none';
+    open = false;
+  }
+  document.addEventListener('click', function(e) {
+    var wrap = document.getElementById('notif-bell-wrap');
+    var dd   = document.getElementById('notif-dropdown');
+    if (open && wrap && !wrap.contains(e.target) && dd && !dd.contains(e.target)) closeNotif();
+  });
+  // Handle touchstart for faster response on mobile
+  document.addEventListener('touchstart', function(e) {
+    var wrap = document.getElementById('notif-bell-wrap');
+    var dd   = document.getElementById('notif-dropdown');
+    if (open && wrap && !wrap.contains(e.target) && dd && !dd.contains(e.target)) closeNotif();
+  }, {passive: true});
+})();
+</script>
+</body></html>

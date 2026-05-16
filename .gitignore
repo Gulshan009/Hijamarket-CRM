@@ -1,0 +1,22 @@
+# Sensitive config
+config.php
+
+# Database dumps
+*.sql
+
+# Logs
+logs/
+
+# Uploads
+uploads/
+
+# PHP cache
+*.cache
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Extra files
+extra_files/

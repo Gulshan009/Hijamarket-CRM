@@ -1,0 +1,1 @@
+<?php session_name("CRMSID"); session_start(); echo "save_path: " . session_save_path() . "\n"; echo "session_id: " . session_id() . "\n"; var_dump($_SESSION);

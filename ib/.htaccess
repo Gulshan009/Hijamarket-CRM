@@ -1,0 +1,14 @@
+# IB portal — user.hijamarket.com/ib/  (served via Apache Alias /ib/ → crm/ib/)
+# Enables clean URLs: /ib/login  →  ib/login.php
+#                     /ib/commissions  →  ib/commissions.php  etc.
+
+Options -MultiViews
+RewriteEngine On
+RewriteBase /ib/
+
+# Skip rewrite for real files and directories
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+
+# Append .php for extension-less requests
+RewriteRule ^([^.]+)$ $1.php [L]

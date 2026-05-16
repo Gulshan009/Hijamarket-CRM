@@ -1,0 +1,1225 @@
+<?php
+require_once __DIR__.'/../config.php';
+require_once __DIR__.'/_auth.php';
+$admin = require_admin();
+
+$id = (int)($_GET['id']??0);
+// New client form
+$isNew = isset($_GET['new']);
+$msg = $msgType = '';
+
+if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
+    $act = $_POST['action']??'';
+
+    if ($act==='save_client') {
+        $f = [
+            'first_name' => trim($_POST['first_name']??''),
+            'last_name'  => trim($_POST['last_name']??''),
+            'email'      => strtolower(trim($_POST['email']??'')),
+            'phone'      => trim($_POST['phone']??''),
+            'country'    => trim($_POST['country']??''),
+            'city'       => trim($_POST['city']??''),
+            'mt5_login'  => (int)($_POST['mt5_login']??0),
+            'ib_id'      => (int)($_POST['ib_id']??0),
+            'status'     => $_POST['status']??'pending',
+        ];
+        if ($id > 0) {
+            dbAffect("UPDATE crm_clients SET first_name=?,last_name=?,email=?,phone=?,country=?,city=?,mt5_login=?,ib_id=?,status=? WHERE id=?",
+                array_merge(array_values($f),[$id]));
+            $msg='Client updated.'; $msgType='success';
+        } else {
+            $pw = $_POST['password']??'';
+            if (!$pw) { $msg='Password required for new client.'; $msgType='danger'; }
+            else {
+                $id = dbExec("INSERT INTO crm_clients (first_name,last_name,email,phone,country,city,mt5_login,ib_id,status,password,plain_password) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    array_merge(array_values($f),[password_hash($pw,PASSWORD_BCRYPT),$pw]));
+                header("Location: client_view.php?id=$id&created=1"); exit;
+            }
+        }
+    } elseif ($act==='add_note') {
+        dbAffect("UPDATE crm_clients SET notes=? WHERE id=?",[$_POST['notes']??'',$id]);
+        logClientEvent($id, 'NOTE_UPDATED', "Admin {$admin->name} updated notes", $admin->id);
+        $msg='Note saved.'; $msgType='success';
+    } elseif ($act==='balance_op') {
+        $opType = $_POST['op_type']??'';
+        $amount = floatval($_POST['amount']??0);
+        $comment= trim($_POST['comment']??'');
+        $opLogin = (int)($_POST['mt5_login']??0);
+        // Validate login belongs to this client
+        $clientAccts = getClientAccounts($id);
+        $validLogin = false;
+        foreach ($clientAccts as $_ca) { if ((int)$_ca->mt5_login === $opLogin) { $validLogin = true; break; } }
+        if (!$validLogin && $opLogin) {
+            // Fallback: also check the legacy field
+            $cl = dbRow("SELECT mt5_login FROM crm_clients WHERE id=?",[$id]);
+            if ($cl && (int)$cl->mt5_login === $opLogin) $validLogin = true;
+        }
+        if ($validLogin && $opLogin && $amount>0) {
+            $ep = match($opType) {
+                'deposit'       => '/api/balance/deposit',
+                'withdraw'      => '/api/balance/withdraw',
+                'credit'        => '/api/balance/credit',
+                'credit_remove' => '/api/balance/credit/remove',
+                'bonus'         => '/api/balance/bonus',
+                'correction'    => '/api/balance/correction',
+                default => null
+            };
+            if ($ep) {
+                $res = apiPost($ep,['login'=>$opLogin,'amount'=>$amount,'comment'=>$comment]);
+                if ($res['success']??false) {
+                    dbExec("INSERT INTO crm_balance_ops (client_id,mt5_login,op_type,amount,deal_id,comment,performed_by,status) VALUES (?,?,?,?,?,?,?,'ok')",
+                        [$id,$opLogin,$opType,$amount,$res['dealId']??0,$comment,$admin->id]);
+                    notify('client',$id,'Balance Updated','A '.ucfirst(str_replace('_',' ',$opType)).' of $'.$amount.' was applied to your MT5 #'.$opLogin.'.');
+                    logClientEvent($id, 'BALANCE_OP', "Admin {$admin->name} performed $opType \$$amount on MT5 #$opLogin", $admin->id);
+                    $msg="Operation successful on MT5 #$opLogin. Deal ID: ".($res['dealId']??'N/A'); $msgType='success';
+                } else {
+                    $msg='MT5 Error: '.($res['error']??'Unknown'); $msgType='danger';
+                }
+            }
+        } else { $msg='Invalid MT5 login or amount.'; $msgType='danger'; }
+    } elseif ($act==='kyc_doc') {
+        $docId    = (int)($_POST['doc_id']??0);
+        $docStat  = $_POST['doc_status']??'';
+        if ($docId && in_array($docStat,['approved','rejected'])) {
+            dbAffect("UPDATE crm_documents SET status=? WHERE id=? AND client_id=?", [$docStat,$docId,$id]);
+            logClientEvent($id,'KYC_DOC_'.strtoupper($docStat),"Admin {$admin->name} {$docStat} document #$docId",$admin->id);
+            if ($docStat === 'approved') {
+                notify('client',$id,'KYC Document Approved','? One of your KYC documents has been approved. Please log in to check your verification status.');
+            } else {
+                notify('client',$id,'KYC Document Rejected','?? One of your KYC documents was rejected. Please re-upload a clearer copy from the Documents section.');
+            }
+            $msg="Document {$docStat}."; $msgType=$docStat==='approved'?'success':'warning';
+        }
+    }
+}
+
+if (!$isNew && !$id) { header('Location: clients.php'); exit; }
+$client = $id ? dbRow("SELECT c.*,ib.name AS ib_name FROM crm_clients c LEFT JOIN crm_ibs ib ON ib.id=c.ib_id WHERE c.id=?"  ,[$id]) : null;
+if (!$isNew && !$client) { header('Location: clients.php'); exit; }
+
+// Companion data — multi-account
+$clientAccounts = $client ? getClientAccounts($client->id) : [];
+$mt5All = []; $positions = []; $mt5 = [];
+foreach ($clientAccounts as $_acc) {
+    $_login = (int)$_acc->mt5_login;
+    $_data = apiGet("/api/account/$_login") ?: [];
+    $mt5All[$_login] = $_data;
+    if ($_acc->is_primary) $mt5 = $_data;
+    $_posR = apiGet("/api/position/$_login");
+    foreach (($_posR['positions']??[]) as $_p) {
+        $_p['_mt5_login'] = $_login;
+        $positions[] = $_p;
+    }
+}
+// Fallback if legacy single account
+if (!$mt5 && $client && $client->mt5_login) {
+    $mt5 = apiGet("/api/account/{$client->mt5_login}") ?: [];
+    $posR = apiGet("/api/position/{$client->mt5_login}");
+    $positions = $posR['positions']??[];
+}
+$deposits    = $id ? dbRows("SELECT * FROM crm_deposits WHERE client_id=? ORDER BY created_at DESC LIMIT 20",[$id]) : [];
+$withdrawals = $id ? dbRows("SELECT * FROM crm_withdrawals WHERE client_id=? ORDER BY created_at DESC LIMIT 20",[$id]) : [];
+$docs        = $id ? dbRows("SELECT * FROM crm_documents WHERE client_id=? ORDER BY created_at DESC",[$id]) : [];
+$balanceOps  = $id ? dbRows("SELECT * FROM crm_balance_ops WHERE client_id=? ORDER BY created_at DESC LIMIT 30",[$id]) : [];
+$ibs         = dbRows("SELECT id,name,email FROM crm_ibs WHERE status='active' ORDER BY name");
+$clientTags  = $id ? getClientTags($id) : [];
+$activityLog = $id ? dbRows("SELECT e.*,a.name AS admin_name FROM crm_client_events e LEFT JOIN crm_admins a ON a.id=e.admin_id WHERE e.client_id=? ORDER BY e.created_at DESC LIMIT 40",[$id]) : [];
+$mt5Groups   = fetchMT5Groups();
+
+$pageTitle = $isNew ? 'Add Client' : 'Client: '.($client->first_name??'').' '.($client->last_name??'');
+$pageSection = 'clients';
+ob_start(); ?>
+
+<div class="page-hdr">
+  <div>
+    <h1><i class="fa-solid fa-user"></i><?= $isNew ? 'Add New Client' : e($client->first_name.' '.$client->last_name) ?></h1>
+    <div class="breadcrumb"><a href="clients.php">Clients</a> / <?= $isNew ? 'New' : '#'.$id ?></div>
+  </div>
+  <?php if(!$isNew && $client): ?>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <?php if($client->is_flagged??0): ?>
+    <span class="badge badge-red"><i class="fa-solid fa-flag"></i> Flagged: <?= e($client->flag_reason??'') ?></span>
+    <button onclick="doUnflag()" class="btn btn-sm btn-outline" style="border-color:var(--red);color:var(--red)"><i class="fa-solid fa-flag-checkered"></i> Remove Flag</button>
+    <?php else: ?>
+    <button onclick="document.getElementById('flag-modal').classList.add('open')" class="btn btn-sm btn-outline" style="border-color:var(--ora);color:var(--ora)"><i class="fa-solid fa-flag"></i> Flag Client</button>
+    <?php endif; ?>
+    <button onclick="document.getElementById('mt5pw-modal').classList.add('open')" class="btn btn-sm btn-outline"><i class="fa-solid fa-key"></i> Reset Password</button>
+    <button onclick="document.getElementById('leverage-modal').classList.add('open')" class="btn btn-sm btn-outline"><i class="fa-solid fa-sliders"></i> Change Leverage</button>
+    <button onclick="document.getElementById('group-modal').classList.add('open')" class="btn btn-sm btn-outline"><i class="fa-solid fa-layer-group"></i> Change Group</button>
+    <button onclick="document.getElementById('bal-modal').classList.add('open')" class="btn btn-primary"><i class="fa-solid fa-coins"></i> Balance Op</button>
+    <a href="<?= ADMIN_URL ?>/mlm/admin/user_view.php?crm_client=<?= (int)$client->id ?>" class="btn btn-sm btn-outline" style="border-color:#a78bfa;color:#a78bfa" title="View MLM profile for this client"><i class="fa-solid fa-diagram-project"></i> MLM Profile</a>
+    <form method="post" action="login_as.php" style="display:inline">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="impersonate">
+      <input type="hidden" name="user_type" value="client">
+      <input type="hidden" name="user_id" value="<?= (int)$client->id ?>">
+      <button type="submit" class="btn btn-sm btn-outline" style="border-color:#22d3ee;color:#22d3ee" title="Login as this client (impersonate)">
+        <i class="fa-solid fa-right-to-bracket"></i> Login as Client
+      </button>
+    </form>
+  </div>
+  <?php endif; ?>
+</div>
+<?php if(isset($_GET['created'])): ?><div class="alert alert-success"><i class="fa-solid fa-check-circle"></i>Client created successfully!</div><?php endif; ?>
+<?php if($msg): ?><div class="alert alert-<?= $msgType ?>"><i class="fa-solid fa-circle-info"></i><?= e($msg) ?></div><?php endif; ?>
+
+<?php if(!$isNew && $client): ?>
+<!-- Tags row -->
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+  <?php foreach($clientTags as $t): ?>
+  <span class="badge" style="background:<?= e($t->color) ?>20;color:<?= e($t->color) ?>;border:1px solid <?= e($t->color) ?>40;cursor:pointer" onclick="removeTag(<?= $t->id ?>)">
+    <?= e($t->tag) ?> ✕
+  </span>
+  <?php endforeach; ?>
+  <button onclick="document.getElementById('tag-input').style.display='inline-flex';document.getElementById('tag-input').querySelector('input').focus()" class="btn btn-xs btn-outline" style="font-size:11px">+ Tag</button>
+  <span id="tag-input" style="display:none;align-items:center;gap:4px">
+    <input type="text" id="new-tag-val" class="form-control" style="width:120px;height:28px;font-size:12px" placeholder="tag name" maxlength="40">
+    <input type="color" id="new-tag-color" value="#6c8cff" style="height:28px;width:36px;border:none;background:transparent;cursor:pointer">
+    <button onclick="addTag()" class="btn btn-xs btn-primary">Add</button>
+    <button onclick="this.closest('#tag-input').style.display='none'" class="btn btn-xs btn-outline">✕</button>
+  </span>
+</div>
+
+<!-- Stats row -->
+<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+  <div class="stat-card green"><div class="val"><?= money($mt5['balance']??0) ?></div><div class="lbl">Balance</div></div>
+  <div class="stat-card <?= ($mt5['equity']??0)>=($mt5['balance']??0)?'green':'red' ?>"><div class="val"><?= money($mt5['equity']??0) ?></div><div class="lbl">Equity</div></div>
+  <div class="stat-card"><div class="val"><?php $ml=!empty($mt5['margin'])&&(float)$mt5['margin']>0?round(((float)($mt5['equity']??0)/(float)$mt5['margin'])*100,0):0; echo $ml.'%'; ?></div><div class="lbl">Margin Level</div></div>
+  <div class="stat-card"><div class="val"><?= isset($mt5['leverage'])&&$mt5['leverage']?'1:'.(int)$mt5['leverage']:'&mdash;' ?></div><div class="lbl">Leverage</div></div>
+  <div class="stat-card"><div class="val"><?= count($positions) ?></div><div class="lbl">Open Positions</div></div>
+  <div class="stat-card"><div class="val"><?= count($deposits) ?></div><div class="lbl">Deposits</div>
+    <?php $cvRestoredDep = 0; foreach($deposits as $_d) if(str_starts_with($_d->notes??'','Restored from MT5')) $cvRestoredDep++;
+    if($cvRestoredDep): ?><div class="sub" style="color:var(--ora)"><?= $cvRestoredDep ?> from MT5</div><?php endif; ?>
+  </div>
+  <div class="stat-card orange"><div class="val"><?= count($withdrawals) ?></div><div class="lbl">Withdrawals</div>
+    <?php $cvRestoredWd = 0; foreach($withdrawals as $_w) if(str_starts_with($_w->notes??'','Restored from MT5')) $cvRestoredWd++;
+    if($cvRestoredWd): ?><div class="sub" style="color:var(--ora)"><?= $cvRestoredWd ?> from MT5</div><?php endif; ?>
+  </div>
+  <div class="stat-card purple"><div class="val"><?= count($docs) ?></div><div class="lbl">KYC Docs</div></div>
+</div>
+<?php endif; ?>
+
+<?php
+// ── PrimeX Rank Info widget ──────────────────────────────────────────────────
+$_pxRankProfile = null;
+if ($id > 0) {
+    try {
+        require_once dirname(__DIR__).'/primex/config.php';
+        $_pxRankProfile = pxRow(
+            "SELECT rp.*, rd.label AS rank_label, rd.rank_level
+             FROM rank_user_profiles rp
+             LEFT JOIN rank_definitions rd ON rd.id = rp.current_rank_id
+             WHERE rp.crm_client_id = ?", [$id]
+        );
+    } catch (\Throwable $_pxErr) { /* PrimeX not installed or unreachable */ }
+}
+if ($_pxRankProfile): ?>
+<div class="card" style="margin-bottom:16px;border-left:3px solid #f59e0b">
+  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
+    <h3 style="margin:0;font-size:14px"><i class="fa-solid fa-crown" style="color:#f59e0b"></i> PrimeX Rank System</h3>
+    <a href="/primex/admin/user_view.php?id=<?= (int)$_pxRankProfile->id ?>" class="btn btn-xs btn-outline" style="font-size:11px">View Full Profile</a>
+  </div>
+  <div style="padding:12px 16px;display:flex;flex-wrap:wrap;gap:16px;align-items:center">
+    <div style="text-align:center;min-width:90px">
+      <div style="font-size:22px;font-weight:800;color:#f59e0b"><?= e($_pxRankProfile->rank_label ?? 'Unranked') ?></div>
+      <div style="font-size:11px;color:var(--fg2)">Current Rank</div>
+    </div>
+    <div style="text-align:center;min-width:100px">
+      <div style="font-size:18px;font-weight:700;color:var(--green)">$<?= number_format((float)$_pxRankProfile->withdrawal_wallet, 2) ?></div>
+      <div style="font-size:11px;color:var(--fg2)">Wallet</div>
+    </div>
+    <div style="text-align:center;min-width:100px">
+      <div style="font-size:18px;font-weight:700">$<?= number_format((float)$_pxRankProfile->total_earned, 2) ?></div>
+      <div style="font-size:11px;color:var(--fg2)">Total Earned</div>
+    </div>
+    <div style="text-align:center;min-width:90px">
+      <div style="font-size:18px;font-weight:700;color:var(--ora)">$<?= number_format((float)$_pxRankProfile->total_withdrawn, 2) ?></div>
+      <div style="font-size:11px;color:var(--fg2)">Withdrawn</div>
+    </div>
+    <div style="text-align:center;min-width:80px">
+      <div style="font-size:18px;font-weight:700"><?= (int)$_pxRankProfile->direct_referrals_count ?></div>
+      <div style="font-size:11px;color:var(--fg2)">Direct Refs</div>
+    </div>
+    <?php if($_pxRankProfile->referral_code): ?>
+    <div style="text-align:center;min-width:100px">
+      <div style="font-size:13px;font-weight:600;font-family:monospace;background:var(--bg2);padding:3px 8px;border-radius:5px"><?= e($_pxRankProfile->referral_code) ?></div>
+      <div style="font-size:11px;color:var(--fg2)">Referral Code</div>
+    </div>
+    <?php endif; ?>
+    <div style="text-align:center;min-width:80px">
+      <div style="font-size:13px;font-weight:600">
+        <?php if($_pxRankProfile->is_active): ?>
+          <span style="color:var(--green)"><i class="fa-solid fa-circle-check"></i> Active</span>
+        <?php else: ?>
+          <span style="color:var(--muted)"><i class="fa-solid fa-circle-xmark"></i> Inactive</span>
+        <?php endif; ?>
+      </div>
+      <div style="font-size:11px;color:var(--fg2)">Status</div>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
+
+<div class="grid-sidebar" style="grid-template-columns:340px 1fr">
+
+<!-- Client Info Form -->
+<div class="card" style="margin-bottom:0">
+  <div class="card-header"><h2><i class="fa-solid fa-id-card"></i><?= $isNew?'Client Info':'Edit Info' ?></h2></div>
+  <form method="post">
+    <?= csrf_field() ?><input type="hidden" name="action" value="save_client">
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">First Name</label><input type="text" name="first_name" class="form-control" required value="<?= e($client->first_name??'') ?>"></div>
+      <div class="form-group"><label class="form-label">Last Name</label><input type="text" name="last_name" class="form-control" required value="<?= e($client->last_name??'') ?>"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Email</label><input type="email" name="email" class="form-control" required value="<?= e($client->email??'') ?>"></div>
+    <?php if($isNew): ?><div class="form-group"><label class="form-label">Password</label><input type="password" name="password" class="form-control" required></div><?php endif; ?>
+    <?php if(!$isNew): ?>
+    <div class="form-group"><label class="form-label">Portal Password</label>
+      <?php if($client->plain_password??''): ?>
+      <div style="display:flex;gap:6px;align-items:center">
+        <input type="text" class="form-control" value="<?= e($client->plain_password) ?>" readonly id="cv-portal-pw" style="flex:1;background:var(--bg2);font-family:monospace">
+        <button type="button" class="btn btn-xs btn-outline" onclick="navigator.clipboard.writeText(document.getElementById('cv-portal-pw').value);this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
+      </div>
+      <?php else: ?>
+      <div style="color:var(--muted);font-size:12px;padding:6px 0">Not available — will be stored on next password change</div>
+      <?php endif; ?>
+    </div>
+    <?php endif; ?>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Phone</label><input type="text" name="phone" class="form-control" value="<?= e($client->phone??'') ?>"></div>
+      <div class="form-group"><label class="form-label">Country</label><input type="text" name="country" class="form-control" value="<?= e($client->country??'') ?>"></div>
+    </div>
+    <div class="form-group"><label class="form-label">MT5 Login</label><input type="number" name="mt5_login" class="form-control" value="<?= $client->mt5_login??'' ?>"></div>
+    <div class="form-group"><label class="form-label">IB Partner</label>
+      <?php
+        $currentIbName = ''; $currentIbEmail = '';
+        foreach($ibs as $_i) { if($_i->id==($client->ib_id??0)){$currentIbName=$_i->name;$currentIbEmail=$_i->email;break;} }
+        $ibListJson = json_encode(array_map(fn($i)=>['id'=>$i->id,'name'=>$i->name,'email'=>$i->email], $ibs), JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT);
+        $initIbId   = (int)($client->ib_id??0);
+        $initLabel  = $initIbId ? e($currentIbName.' ('.$currentIbEmail.')') : '';
+      ?>
+      <input type="hidden" id="ib_id_val" name="ib_id" value="<?= $initIbId ?>">
+      <div style="position:relative">
+        <input type="text" id="ib_search_input" class="form-control" autocomplete="off"
+               placeholder="Type to search IB by name, email or ID…"
+               value="<?= $initLabel ?>">
+        <?php if($initIbId): ?>
+        <span id="ib_clear_btn" onclick="ibClear()" title="Remove IB"
+              style="position:absolute;right:10px;top:50%;transform:translateY(-50%);cursor:pointer;color:#f87171;font-size:14px;line-height:1;padding:4px">
+          <i class="fa-solid fa-xmark"></i>
+        </span>
+        <?php else: ?>
+        <span id="ib_clear_btn" onclick="ibClear()" title="Remove IB"
+              style="position:absolute;right:10px;top:50%;transform:translateY(-50%);cursor:pointer;color:#f87171;font-size:14px;line-height:1;padding:4px;display:none">
+          <i class="fa-solid fa-xmark"></i>
+        </span>
+        <?php endif; ?>
+      </div>
+      <!-- IB dropdown is appended to <body> via JS for proper visibility -->
+      <?php if($initIbId): ?>
+      <div id="ib_current_badge" style="margin-top:6px;font-size:12px;color:var(--fg2)">
+        <i class="fa-solid fa-link" style="color:var(--acc)"></i>
+        Currently assigned: <strong style="color:var(--fg)"><?= e($currentIbName) ?></strong>
+        <span style="color:var(--fg2)">(<?= e($currentIbEmail) ?>)</span>
+      </div>
+      <?php else: ?>
+      <div id="ib_current_badge" style="margin-top:6px;font-size:12px;color:var(--fg2);display:none"></div>
+      <?php endif; ?>
+      <script>
+      (function(){
+        const ibList  = <?= $ibListJson ?>;
+        const inp     = document.getElementById('ib_search_input');
+        const hid     = document.getElementById('ib_id_val');
+        const clearBtn= document.getElementById('ib_clear_btn');
+        const badge   = document.getElementById('ib_current_badge');
+        let ddOpen    = false;
+
+        // Create dropdown on <body> so no parent overflow can clip it
+        const dd = document.createElement('div');
+        dd.id = 'ib_search_dd';
+        dd.style.cssText = 'display:none;position:fixed;z-index:9999;background:var(--glass,#0d1120);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--glass-bor,#333);border-radius:10px;max-height:280px;overflow-y:auto;box-shadow:0 12px 40px rgba(0,0,0,.6);min-width:320px';
+        dd.innerHTML = '<div style="padding:10px 12px;font-size:11px;color:var(--fg2);border-bottom:1px solid var(--bor);text-transform:uppercase;letter-spacing:.5px;position:sticky;top:0;background:var(--glass,#0d1120);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);z-index:1">Select IB Partner</div>'
+          + '<div onmousedown="event.preventDefault();ibSelect(0,\'\',\'\')" style="padding:9px 14px;cursor:pointer;font-size:13px;color:#f87171;border-bottom:1px solid var(--bor);display:flex;align-items:center;gap:8px;position:sticky;top:35px;background:var(--glass,#0d1120);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);z-index:1">'
+          + '<i class="fa-solid fa-xmark"></i> No IB (Direct Client)</div>'
+          + '<div id="ib_dd_list"></div>';
+        document.body.appendChild(dd);
+        const list = document.getElementById('ib_dd_list');
+
+        function positionDd() {
+          const r = inp.getBoundingClientRect();
+          dd.style.top  = (r.bottom + 4) + 'px';
+          dd.style.left = r.left + 'px';
+          dd.style.width = Math.max(r.width, 320) + 'px';
+          // If dropdown would go off-screen bottom, show above
+          const ddH = dd.offsetHeight || 280;
+          if (r.bottom + 4 + ddH > window.innerHeight) {
+            dd.style.top = Math.max(4, r.top - ddH - 4) + 'px';
+          }
+        }
+
+        function openDd(q) {
+          renderList(q);
+          dd.style.display = 'block';
+          positionDd();
+          ddOpen = true;
+        }
+        function closeDd() {
+          dd.style.display = 'none';
+          ddOpen = false;
+          const curId = parseInt(hid.value) || 0;
+          if (curId) {
+            const match = ibList.find(i => i.id === curId);
+            if (match) inp.value = match.name + ' (' + match.email + ')';
+          } else {
+            inp.value = '';
+          }
+        }
+        function renderList(q) {
+          list.innerHTML = '';
+          const lq = q.toLowerCase().trim();
+          const matches = lq
+            ? ibList.filter(i =>
+                i.name.toLowerCase().includes(lq) ||
+                i.email.toLowerCase().includes(lq) ||
+                String(i.id).includes(lq))
+            : ibList;
+          if (!matches.length) {
+            list.innerHTML = '<div style="padding:12px 14px;color:var(--fg2);font-size:13px">No IBs found</div>';
+            return;
+          }
+          matches.slice(0, 40).forEach(i => {
+            const d = document.createElement('div');
+            d.style.cssText = 'padding:9px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid rgba(255,255,255,0.04);display:flex;align-items:center;gap:8px';
+            d.onmouseenter = function(){ d.style.background='rgba(108,140,255,.1)'; };
+            d.onmouseleave = function(){ d.style.background=''; };
+            d.innerHTML =
+              '<div style="flex:1"><span style="font-weight:600;color:var(--fg)">' + i.name + '</span>'
+              + ' <span style="color:var(--fg2);font-size:11px">' + i.email + '</span></div>'
+              + '<span style="color:var(--acc);font-size:11px;flex-shrink:0">#' + i.id + '</span>';
+            d.addEventListener('mousedown', function(e) {
+              e.preventDefault();
+              ibSelect(i.id, i.name, i.email);
+            });
+            list.appendChild(d);
+          });
+        }
+
+        inp.addEventListener('focus', function() { openDd(inp.value); });
+        inp.addEventListener('input', function() { renderList(inp.value); if (!ddOpen) openDd(inp.value); else positionDd(); });
+        inp.addEventListener('blur',  function() { setTimeout(closeDd, 200); });
+        window.addEventListener('scroll', function() { if (ddOpen) positionDd(); }, true);
+        window.addEventListener('resize', function() { if (ddOpen) positionDd(); });
+
+        window.ibSelect = function(id, name, email) {
+          hid.value         = id;
+          inp.value         = id ? name + ' (' + email + ')' : '';
+          clearBtn.style.display = id ? '' : 'none';
+          if (id) {
+            badge.innerHTML   = '<i class="fa-solid fa-link" style="color:var(--acc)"></i> Currently assigned: <strong style="color:var(--fg)">' + name + '</strong> <span style="color:var(--fg2)">(' + email + ')</span>';
+            badge.style.display = '';
+          } else {
+            badge.style.display = 'none';
+          }
+          closeDd();
+        };
+        window.ibClear = function() {
+          ibSelect(0, '', '');
+          inp.focus();
+        };
+      })();
+      </script>
+    </div>
+    <div class="form-group"><label class="form-label">Status</label>
+      <select name="status" class="form-control">
+        <option value="pending"   <?= ($client->status??'')=='pending'   ?'selected':'' ?>>Pending</option>
+        <option value="active"    <?= ($client->status??'')=='active'    ?'selected':'' ?>>Active</option>
+        <option value="suspended" <?= ($client->status??'')=='suspended' ?'selected':'' ?>>Suspended</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary" style="width:100%"><i class="fa-solid fa-save"></i> Save</button>
+  </form>
+  <?php if($client): ?>
+  <!-- MT5 Accounts Info -->
+  <?php if(!empty($clientAccounts)): ?>
+  <div style="margin-top:14px;padding:12px;background:rgba(108,140,255,.08);border-radius:10px;border:1px solid rgba(108,140,255,.2)">
+    <div style="font-size:12px;color:var(--fg2);margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:.5px">MT5 Accounts (<?= count($clientAccounts) ?>)</div>
+    <?php foreach($clientAccounts as $_acc):
+      $_d = $mt5All[(int)$_acc->mt5_login] ?? [];
+    ?>
+    <div style="<?= !$_acc->is_primary?'margin-top:8px;padding-top:8px;border-top:1px solid rgba(108,140,255,.15)':'' ?>">
+      <div class="grid-form-2" style="gap:4px;font-size:13px">
+        <span style="color:var(--fg2)">Login:</span><code style="color:var(--acc)"><?= $_acc->mt5_login ?><?= $_acc->is_primary?' ⭐':'' ?></code>
+        <span style="color:var(--fg2)">Group:</span><span><?= e($_d['group']??$_acc->mt5_group??'—') ?></span>
+        <span style="color:var(--fg2)">Balance:</span><span><?= money((float)($_d['balance']??0)) ?></span>
+        <span style="color:var(--fg2)">Leverage:</span><span><?= isset($_d['leverage'])&&$_d['leverage']?'1:'.(int)$_d['leverage']:'—' ?></span>
+        <span style="color:var(--fg2)">Master PW:</span>
+        <?php if($_acc->master_password??''): ?>
+        <span style="display:flex;align-items:center;gap:4px">
+          <code style="user-select:all;font-size:12px;color:var(--fg)"><?= e($_acc->master_password) ?></code>
+          <button type="button" class="btn btn-xs btn-outline" style="padding:0 4px;font-size:10px" onclick="navigator.clipboard.writeText('<?= e($_acc->master_password) ?>');this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
+        </span>
+        <?php else: ?>
+        <span style="color:var(--muted);font-size:11px">Not set</span>
+        <?php endif; ?>
+        <span style="color:var(--fg2)">Investor PW:</span>
+        <?php if($_acc->investor_password??''): ?>
+        <span style="display:flex;align-items:center;gap:4px">
+          <code style="user-select:all;font-size:12px;color:var(--fg)"><?= e($_acc->investor_password) ?></code>
+          <button type="button" class="btn btn-xs btn-outline" style="padding:0 4px;font-size:10px" onclick="navigator.clipboard.writeText('<?= e($_acc->investor_password) ?>');this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
+        </span>
+        <?php else: ?>
+        <span style="color:var(--muted);font-size:11px">Not set</span>
+        <?php endif; ?>
+        <?php if($_acc->label): ?><span style="color:var(--fg2)">Label:</span><span><?= e($_acc->label) ?></span><?php endif; ?>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+      <button class="btn btn-xs btn-outline" style="font-size:11px;border-color:var(--ora);color:var(--ora)"
+        onclick="cvRestoreHistory(<?= $client->id ?>,<?= (int)$_acc->mt5_login ?>)"><i class="fa-solid fa-clock-rotate-left"></i> Restore History</button>
+      <button class="btn btn-xs btn-outline" style="font-size:11px;border-color:var(--acc);color:var(--acc)"
+        onclick="cvViewMt5Live(<?= (int)$_acc->mt5_login ?>)"><i class="fa-solid fa-satellite-dish"></i> Live Data</button>
+      </div>
+      <div id="cv-restore-<?= (int)$_acc->mt5_login ?>" style="display:none;margin-top:6px;font-size:12px"></div>
+    </div>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+  <form method="post" style="margin-top:14px">
+    <?= csrf_field() ?><input type="hidden" name="action" value="add_note">
+    <div class="form-group"><label class="form-label">Admin Notes</label>
+      <textarea name="notes" class="form-control" rows="3"><?= e($client->notes??'') ?></textarea>
+    </div>
+    <button type="submit" class="btn btn-sm btn-outline" style="width:100%">Save Note</button>
+  </form>
+  <?php endif; ?>
+</div>
+
+<!-- Right column: tabs -->
+<?php if(!$isNew): ?>
+<div>
+<!-- Tab nav -->
+<div style="display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap">
+  <button onclick="showTab('tab-positions')" class="tab-btn active" id="btn-tab-positions">Open Positions (<?= count($positions) ?>)</button>
+  <button onclick="showTab('tab-deposits')" class="tab-btn" id="btn-tab-deposits">Deposits</button>
+  <button onclick="showTab('tab-withdrawals')" class="tab-btn" id="btn-tab-withdrawals">Withdrawals</button>
+  <button onclick="showTab('tab-kyc')" class="tab-btn" id="btn-tab-kyc">KYC Docs</button>
+  <button onclick="showTab('tab-balance-ops')" class="tab-btn" id="btn-tab-balance-ops">Balance Ops</button>
+  <button onclick="showTab('tab-activity')" class="tab-btn" id="btn-tab-activity">Activity Log</button>
+</div>
+
+<!-- Open Positions -->
+<div id="tab-positions" class="card tab-panel">
+  <div class="card-header"><h2><i class="fa-solid fa-chart-line"></i>Open Positions (<?= count($positions) ?>)</h2></div>
+  <?php if(!$positions): ?><div class="empty"><i class="fa-solid fa-chart-line"></i><p>No open positions</p></div><?php else: ?>
+  <div class="table-wrap"><table class="data-table"><thead><tr><?= count($clientAccounts)>1?'<th>MT5</th>':'' ?><th>Symbol</th><th>Type</th><th>Volume</th><th>Open Price</th><th>Current P&L</th></tr></thead><tbody>
+  <?php foreach($positions as $p): $pl=$p['profit']??0; ?>
+  <tr>
+    <?= count($clientAccounts)>1?'<td style="font-family:monospace;font-size:12px">#'.($p['_mt5_login']??'').'</td>':'' ?>
+    <td><strong><?= e($p['symbol']??'') ?></strong></td>
+    <td><?= ($p['type']??0)==0?'<span class="badge badge-green">Buy</span>':'<span class="badge badge-red">Sell</span>' ?></td>
+    <td><?= $p['volume']??0 ?></td>
+    <td><?= number_format($p['priceOpen']??0,5) ?></td>
+    <td class="<?= $pl>=0?'text-green':'text-red' ?>" style="font-weight:600"><?= $pl>=0?'+':'' ?><?= money($pl) ?></td>
+  </tr>
+  <?php endforeach; ?></tbody></table></div>
+  <?php endif; ?>
+</div>
+
+<!-- Deposits -->
+<div id="tab-deposits" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-download"></i>Deposits</h2><a href="deposits.php?client=<?= $id ?>" class="btn btn-sm btn-outline">All</a></div>
+  <?php if(!$deposits): ?><div class="empty"><i class="fa-solid fa-inbox"></i><p>No deposits</p></div><?php else: ?>
+  <table><thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Status</th></tr></thead><tbody>
+  <?php foreach($deposits as $d): ?><tr>
+    <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y H:i',strtotime($d->created_at)) ?></td>
+    <td class="text-green"><?= money($d->amount) ?></td>
+    <td style="font-size:12px"><?= e($d->method??'—') ?><?php if(str_starts_with($d->notes ?? '', 'Restored from MT5')): ?> <span class="badge badge-orange" style="font-size:9px" title="<?= e($d->notes) ?>"><i class="fa-solid fa-clock-rotate-left"></i> Restored</span><?php endif; ?></td>
+    <td><?= badge($d->status) ?></td>
+  </tr><?php endforeach; ?></tbody></table>
+  <?php endif; ?>
+</div>
+
+<!-- Withdrawals -->
+<div id="tab-withdrawals" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-upload"></i>Withdrawals</h2><a href="withdrawals.php?client=<?= $id ?>" class="btn btn-sm btn-outline">All</a></div>
+  <?php if(!$withdrawals): ?><div class="empty"><i class="fa-solid fa-inbox"></i><p>No withdrawals</p></div><?php else: ?>
+  <table><thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Status</th></tr></thead><tbody>
+  <?php foreach($withdrawals as $w): ?><tr>
+    <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y H:i',strtotime($w->created_at)) ?></td>
+    <td class="text-red"><?= money($w->amount) ?></td>
+    <td style="font-size:12px"><?= e($w->method??'—') ?><?php if(str_starts_with($w->notes ?? '', 'Restored from MT5')): ?> <span class="badge badge-orange" style="font-size:9px" title="<?= e($w->notes) ?>"><i class="fa-solid fa-clock-rotate-left"></i> Restored</span><?php endif; ?></td>
+    <td><?= badge($w->status) ?></td>
+  </tr><?php endforeach; ?></tbody></table>
+  <?php endif; ?>
+</div>
+
+<!-- KYC Docs -->
+<div id="tab-kyc" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-id-card"></i>KYC Documents</h2></div>
+  <?php if(!$docs): ?><div class="empty"><i class="fa-solid fa-folder-open"></i><p>No documents uploaded</p></div><?php else: ?>
+  <table><thead><tr><th>Type</th><th>File</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>
+  <?php foreach($docs as $d): ?><tr>
+    <td><?= e(ucwords(str_replace('_',' ',$d->doc_type??''))) ?></td>
+    <td><a href="<?= KYC_URL.e($d->stored_name) ?>" target="_blank" style="color:var(--acc)">View →</a></td>
+    <td><?= badge($d->status) ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y',strtotime($d->created_at)) ?></td>
+    <td>
+      <form method="post" style="display:inline">
+        <?= csrf_field() ?><input type="hidden" name="action" value="kyc_doc">
+        <input type="hidden" name="doc_id" value="<?= $d->id ?>">
+        <input type="hidden" name="client_id" value="<?= $id ?>">
+        <button name="doc_status" value="approved" class="btn btn-xs btn-success">✓</button>
+        <button name="doc_status" value="rejected" class="btn btn-xs btn-danger">✗</button>
+      </form>
+    </td>
+  </tr><?php endforeach; ?></tbody></table>
+  <?php endif; ?>
+</div>
+
+<!-- Balance Ops History -->
+<div id="tab-balance-ops" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-clock-rotate-left"></i>Balance Op History</h2></div>
+  <?php if(!$balanceOps): ?><div class="empty"><i class="fa-solid fa-inbox"></i><p>No operations</p></div><?php else: ?>
+  <table><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Comment</th><th>Status</th></tr></thead><tbody>
+  <?php foreach($balanceOps as $o):
+    $isPos = in_array($o->op_type,['deposit','credit','bonus','correction','deposit_restore']); ?>
+  <tr>
+    <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y H:i',strtotime($o->created_at)) ?></td>
+    <td><?= badge($o->op_type) ?></td>
+    <td class="<?= $isPos?'text-green':'text-red' ?>"><?= $isPos?'+':'-' ?><?= money($o->amount) ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= e($o->comment??'') ?></td>
+    <td><?= badge($o->status) ?></td>
+  </tr>
+  <?php endforeach; ?></tbody></table>
+  <?php endif; ?>
+</div>
+
+<!-- Activity Log -->
+<div id="tab-activity" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-timeline"></i>Activity Log</h2></div>
+  <?php if(!$activityLog): ?>
+  <div class="empty"><i class="fa-solid fa-clock"></i><p>No activity recorded yet.</p></div>
+  <?php else: ?>
+  <div style="padding:8px 0">
+  <?php foreach($activityLog as $ev): ?>
+  <div style="display:flex;gap:12px;padding:10px 16px;border-bottom:1px solid var(--bor)">
+    <div style="width:36px;height:36px;border-radius:50%;background:rgba(108,140,255,.15);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+      <?php
+      $icons=['DEPOSIT'=>'fa-arrow-down','WITHDRAWAL'=>'fa-arrow-up','MT5_PASSWORD_RESET'=>'fa-key','LEVERAGE_CHANGED'=>'fa-sliders',
+              'FLAGGED'=>'fa-flag','UNFLAGGED'=>'fa-flag-checkered','KYC'=>'fa-id-card','NOTE_UPDATED'=>'fa-note-sticky',
+              'BALANCE_OP'=>'fa-coins','GROUP_CHANGED'=>'fa-layer-group'];
+      $icon = 'fa-circle-dot';
+      foreach($icons as $k=>$v) if(str_starts_with($ev->event_type,$k)){$icon=$v;break;}
+      ?><i class="fa-solid <?= $icon ?>" style="color:var(--acc);font-size:14px"></i>
+    </div>
+    <div style="flex:1">
+      <div style="font-size:13px;font-weight:500"><?= e(str_replace('_',' ', ucwords(strtolower($ev->event_type),'_'))) ?></div>
+      <div style="font-size:12px;color:var(--fg2)"><?= e($ev->details) ?></div>
+    </div>
+    <div style="font-size:11px;color:var(--fg2);white-space:nowrap"><?= ago($ev->created_at) ?></div>
+  </div>
+  <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</div>
+
+</div><!-- /right col -->
+<?php endif; ?>
+
+</div><!-- /grid -->
+
+<!-- ----------------------------------------------------------
+     MODALS
+---------------------------------------------------------- -->
+
+<!-- Balance Operation Modal -->
+<div class="modal-overlay" id="bal-modal">
+<div class="modal cv-modal" style="max-width:500px">
+  <div class="modal-header cv-modal-hdr cv-hdr-blue">
+    <div class="cv-modal-title">
+      <span class="cv-modal-icon"><i class="fa-solid fa-coins"></i></span>
+      <div>
+        <div style="font-size:16px;font-weight:700">Balance Operation</div>
+        <div style="font-size:11px;font-weight:400;opacity:.65;margin-top:1px"><?= count($clientAccounts) ?> linked account<?= count($clientAccounts)!=1?'s':'' ?></div>
+      </div>
+    </div>
+    <button class="modal-close" onclick="this.closest('.modal-overlay').classList.remove('open')">&#x2715;</button>
+  </div>
+  <form method="post" style="padding:0 2px">
+    <?= csrf_field() ?><input type="hidden" name="action" value="balance_op">
+
+    <!-- Account selector -->
+    <div style="padding:18px 22px 0">
+    <?php if(count($clientAccounts)>1): ?>
+    <div class="form-group">
+      <label class="form-label">MT5 Account</label>
+      <select name="mt5_login" class="form-control">
+        <?php foreach($clientAccounts as $_a): $_d=$mt5All[(int)$_a->mt5_login]??[]; ?>
+        <option value="<?= $_a->mt5_login ?>"<?= $_a->is_primary?' selected':'' ?>>
+          #<?= $_a->mt5_login ?> — <?= money((float)($_d['balance']??0)) ?><?= $_a->label?' ('.e($_a->label).')':'' ?><?= $_a->is_primary?' ⭐':'' ?>
+        </option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <?php else: ?>
+    <input type="hidden" name="mt5_login" value="<?= $client->mt5_login??0 ?>">
+    <?php endif; ?>
+
+    <!-- Op type cards -->
+    <div class="cv-op-grid">
+      <?php $ops=[['deposit','arrow-down','#22c55e','Deposit'],['withdraw','arrow-up','#ef4444','Withdraw'],['credit','chart-line','#6c8cff','Add Credit'],['credit_remove','chart-line-down','#f97316','Remove Credit'],['bonus','gift','#a78bfa','Bonus'],['correction','wrench','#94a3b8','Correction']]; ?>
+      <?php foreach($ops as $i=>[$val,$ico,$clr,$lbl]): ?>
+      <label class="cv-op-card<?= $i===0?' selected':'' ?>">
+        <input type="radio" name="op_type" value="<?= $val ?>" <?= $i===0?'checked':'' ?> style="display:none" onchange="document.querySelectorAll('.cv-op-card').forEach(c=>c.classList.remove('selected'));this.closest('.cv-op-card').classList.add('selected')">
+        <i class="fa-solid fa-<?= $ico ?>" style="color:<?= $clr ?>;font-size:18px;margin-bottom:4px"></i>
+        <span><?= $lbl ?></span>
+      </label>
+      <?php endforeach; ?>
+    </div>
+
+    <div class="form-group" style="margin-top:16px">
+      <label class="form-label">Amount <span style="color:var(--fg2);font-weight:400">(USD)</span></label>
+      <div style="position:relative">
+        <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--fg2);font-size:15px;font-weight:600">$</span>
+        <input type="number" name="amount" id="bal-amount" class="form-control" min="0.01" step="0.01" required style="padding-left:28px;font-size:15px;font-weight:600">
+      </div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        <?php foreach([100,250,500,1000,2500,5000] as $qa): ?>
+        <button type="button" class="cv-quick-amt" onclick="document.getElementById('bal-amount').value=<?= $qa ?>"><?= $qa>=1000?($qa/1000).'k':$qa ?></button>
+        <?php endforeach; ?>
+      </div>
+    </div>
+    <div class="form-group" style="margin-bottom:6px">
+      <label class="form-label">Comment <span style="color:var(--fg2);font-weight:400">(optional)</span></label>
+      <input type="text" name="comment" class="form-control" placeholder="Admin note for this transaction&#8230;">
+    </div>
+    </div>
+
+    <div class="modal-footer" style="margin-top:20px">
+      <button type="button" onclick="this.closest('.modal-overlay').classList.remove('open')" class="btn btn-outline">Cancel</button>
+      <button type="submit" class="btn btn-primary" style="min-width:120px"><i class="fa-solid fa-bolt"></i> Execute</button>
+    </div>
+  </form>
+</div></div>
+
+<!-- MT5 Password Reset Modal -->
+<div class="modal-overlay" id="mt5pw-modal">
+<div class="modal cv-modal" style="max-width:430px">
+  <div class="modal-header cv-modal-hdr cv-hdr-amber">
+    <div class="cv-modal-title">
+      <span class="cv-modal-icon"><i class="fa-solid fa-key"></i></span>
+      <div>
+        <div style="font-size:16px;font-weight:700">Reset MT5 Password</div>
+        <div style="font-size:11px;font-weight:400;opacity:.65;margin-top:1px"><?= count($clientAccounts) ?> linked account<?= count($clientAccounts)!=1?'s':'' ?></div>
+      </div>
+    </div>
+    <button class="modal-close" onclick="this.closest('.modal-overlay').classList.remove('open')">&#x2715;</button>
+  </div>
+  <div style="padding:18px 22px 0">
+  <?php if(count($clientAccounts)>1): ?>
+  <div class="form-group">
+    <label class="form-label">MT5 Account</label>
+    <select id="pw-mt5-login" class="form-control">
+      <?php foreach($clientAccounts as $_a): ?>
+      <option value="<?= $_a->mt5_login ?>"<?= $_a->is_primary?' selected':'' ?>>
+        #<?= $_a->mt5_login ?><?= $_a->label?' ('.e($_a->label).')':'' ?><?= $_a->is_primary?' ⭐':'' ?>
+      </option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php else: ?>
+  <input type="hidden" id="pw-mt5-login" value="<?= $client->mt5_login??0 ?>">
+  <?php endif; ?>
+  <div class="cv-toggle-row">
+    <button type="button" class="cv-toggle-btn active" id="pwtype-main"    onclick="setPwType('main')"><i class="fa-solid fa-key"></i> Main (Trading)</button>
+    <button type="button" class="cv-toggle-btn"        id="pwtype-investor" onclick="setPwType('investor')"><i class="fa-solid fa-eye"></i> Investor (Read-only)</button>
+  </div>
+  <input type="hidden" id="pw-type" value="main">
+  <div class="form-group" style="margin-top:16px">
+    <label class="form-label">New Password
+      <small style="color:var(--fg2);font-weight:400;margin-left:4px">min 8 chars &middot; uppercase &middot; digit</small>
+    </label>
+    <div style="position:relative">
+      <input type="password" id="pw-new" class="form-control" placeholder="Enter new password&#8230;" autocomplete="new-password" oninput="checkPwStrength(this.value)" style="padding-right:44px">
+      <button type="button" onclick="togglePwVis('pw-new',this)" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--fg2);cursor:pointer;font-size:15px"><i class="fa-solid fa-eye"></i></button>
+    </div>
+    <div style="display:flex;gap:4px;margin-top:8px" id="pw-strength-bars">
+      <div class="cv-str-bar" id="sb1"></div>
+      <div class="cv-str-bar" id="sb2"></div>
+      <div class="cv-str-bar" id="sb3"></div>
+      <div class="cv-str-bar" id="sb4"></div>
+    </div>
+    <div id="pw-strength-label" style="font-size:11px;color:var(--fg2);margin-top:4px"></div>
+  </div>
+  <div id="pw-msg" class="cv-ajax-msg" style="display:none"></div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" onclick="this.closest('.modal-overlay').classList.remove('open')" class="btn btn-outline">Cancel</button>
+    <button onclick="doResetPassword()" class="btn btn-warning" style="min-width:130px"><i class="fa-solid fa-key"></i> Reset Password</button>
+  </div>
+</div></div>
+
+<!-- Leverage Change Modal -->
+<div class="modal-overlay" id="leverage-modal">
+<div class="modal cv-modal" style="max-width:390px">
+  <div class="modal-header cv-modal-hdr cv-hdr-green">
+    <div class="cv-modal-title">
+      <span class="cv-modal-icon"><i class="fa-solid fa-sliders"></i></span>
+      <div>
+        <div style="font-size:16px;font-weight:700">Change Leverage</div>
+        <div style="font-size:11px;font-weight:400;opacity:.65;margin-top:1px"><?= count($clientAccounts) ?> linked account<?= count($clientAccounts)!=1?'s':'' ?></div>
+      </div>
+    </div>
+    <button class="modal-close" onclick="this.closest('.modal-overlay').classList.remove('open')">&#x2715;</button>
+  </div>
+  <div style="padding:18px 22px 0">
+  <?php if(count($clientAccounts)>1): ?>
+  <div class="form-group">
+    <label class="form-label">MT5 Account</label>
+    <select id="lev-mt5-login" class="form-control">
+      <?php foreach($clientAccounts as $_a): $_d=$mt5All[(int)$_a->mt5_login]??[]; ?>
+      <option value="<?= $_a->mt5_login ?>"<?= $_a->is_primary?' selected':'' ?> data-lev="<?= (int)($_d['leverage']??0) ?>">
+        #<?= $_a->mt5_login ?> — 1:<?= (int)($_d['leverage']??0) ?><?= $_a->is_primary?' ⭐':'' ?>
+      </option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php else: ?>
+  <input type="hidden" id="lev-mt5-login" value="<?= $client->mt5_login??0 ?>">
+  <?php endif; ?>
+  <div class="cv-compare-row">
+    <div class="cv-compare-box">
+      <div class="cv-compare-label">Current</div>
+      <div class="cv-compare-val">1:<?= $mt5['leverage']??'&mdash;' ?></div>
+    </div>
+    <i class="fa-solid fa-arrow-right" style="color:var(--fg2);font-size:18px"></i>
+    <div class="cv-compare-box cv-compare-new">
+      <div class="cv-compare-label">New</div>
+      <div class="cv-compare-val" id="lev-preview">1:<?= (int)($mt5['leverage']??100) ?></div>
+    </div>
+  </div>
+  <div class="form-group" style="margin-top:16px">
+    <label class="form-label">Select New Leverage</label>
+    <div class="cv-lev-grid">
+      <?php foreach([10,25,50,100,200,300,400,500,1000] as $lv): ?>
+      <button type="button" class="cv-lev-btn <?= ($mt5['leverage']??0)==$lv?'active':'' ?>" data-val="<?= $lv ?>" onclick="selectLev(this)"><?= $lv>=1000?'1k':$lv ?></button>
+      <?php endforeach; ?>
+    </div>
+    <input type="hidden" id="lev-val" value="<?= (int)($mt5['leverage']??100) ?>">
+  </div>
+  <div id="lev-msg" class="cv-ajax-msg" style="display:none"></div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" onclick="this.closest('.modal-overlay').classList.remove('open')" class="btn btn-outline">Cancel</button>
+    <button onclick="doChangeLeverage()" class="btn btn-primary" style="min-width:120px"><i class="fa-solid fa-sliders"></i> Apply</button>
+  </div>
+</div></div>
+
+<!-- Group Change Modal -->
+<div class="modal-overlay" id="group-modal">
+<div class="modal cv-modal" style="max-width:390px">
+  <div class="modal-header cv-modal-hdr cv-hdr-purple">
+    <div class="cv-modal-title">
+      <span class="cv-modal-icon"><i class="fa-solid fa-layer-group"></i></span>
+      <div>
+        <div style="font-size:16px;font-weight:700">Change MT5 Group</div>
+        <div style="font-size:11px;font-weight:400;opacity:.65;margin-top:1px">Move account to a different trading group</div>
+      </div>
+    </div>
+    <button class="modal-close" onclick="this.closest('.modal-overlay').classList.remove('open')">&#x2715;</button>
+  </div>
+  <div style="padding:18px 22px 0">
+  <?php if(count($clientAccounts)>1): ?>
+  <div class="form-group">
+    <label class="form-label">MT5 Account</label>
+    <select id="grp-mt5-login" class="form-control">
+      <?php foreach($clientAccounts as $_a): $_d=$mt5All[(int)$_a->mt5_login]??[]; ?>
+      <option value="<?= $_a->mt5_login ?>"<?= $_a->is_primary?' selected':'' ?> data-grp="<?= e($_d['group']??$_a->mt5_group??'') ?>">
+        #<?= $_a->mt5_login ?> — <?= e($_d['group']??$_a->mt5_group??'—') ?><?= $_a->is_primary?' ⭐':'' ?>
+      </option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php else: ?>
+  <input type="hidden" id="grp-mt5-login" value="<?= $client->mt5_login??0 ?>">
+  <?php endif; ?>
+  <div class="cv-info-chip" style="margin-bottom:16px">
+    <i class="fa-solid fa-circle-info"></i> Current group: <strong><?= e($mt5['group']??$client->mt5_group??'&mdash;') ?></strong>
+  </div>
+  <div class="form-group">
+    <label class="form-label">New Group</label>
+    <select id="group-val" class="form-control">
+      <?php foreach($mt5Groups as $g): ?>
+      <option value="<?= e($g) ?>" <?= ($mt5['group']??$client->mt5_group??'')===$g?'selected':'' ?>><?= e($g) ?></option>
+      <?php endforeach; ?>
+      <?php if(!$mt5Groups): ?><option value="">No groups loaded &mdash; check MT5 API</option><?php endif; ?>
+    </select>
+  </div>
+  <div id="grp-msg" class="cv-ajax-msg" style="display:none"></div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" onclick="this.closest('.modal-overlay').classList.remove('open')" class="btn btn-outline">Cancel</button>
+    <button onclick="doChangeGroup()" class="btn btn-primary" style="min-width:130px"><i class="fa-solid fa-layer-group"></i> Move Client</button>
+  </div>
+</div></div>
+
+<!-- MT5 Live Data Modal -->
+<div class="modal-overlay" id="cv-mt5-modal">
+  <div class="modal" style="max-width:660px">
+    <div class="modal-header">
+      <h3><i class="fa-solid fa-satellite-dish"></i> Live MT5 Data — <span id="cv-mt5-modal-login"></span></h3>
+      <button class="modal-close" onclick="this.closest('.modal-overlay').classList.remove('open')">&#x2715;</button>
+    </div>
+    <div class="modal-body" id="cv-mt5-modal-body">
+      <div style="text-align:center;padding:30px"><i class="fa-solid fa-spinner fa-spin"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- Flag Modal -->
+<div class="modal-overlay" id="flag-modal">
+<div class="modal cv-modal" style="max-width:420px">
+  <div class="modal-header cv-modal-hdr cv-hdr-red">
+    <div class="cv-modal-title">
+      <span class="cv-modal-icon"><i class="fa-solid fa-flag"></i></span>
+      <div>
+        <div style="font-size:16px;font-weight:700">Flag Client</div>
+        <div style="font-size:11px;font-weight:400;opacity:.65;margin-top:1px">Mark for compliance review or monitoring</div>
+      </div>
+    </div>
+    <button class="modal-close" onclick="this.closest('.modal-overlay').classList.remove('open')">&#x2715;</button>
+  </div>
+  <div style="padding:18px 22px 0">
+  <div class="cv-warn-banner"><i class="fa-solid fa-triangle-exclamation"></i> This client will be visually marked and listed in the Risk Dashboard.</div>
+  <div class="form-group" style="margin-top:14px">
+    <label class="form-label">Reason / Notes</label>
+    <textarea id="flag-reason" class="form-control" rows="3" placeholder="e.g. Suspected fraud, AML review, unusual activity&#8230;" style="resize:vertical"></textarea>
+  </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" onclick="this.closest('.modal-overlay').classList.remove('open')" class="btn btn-outline">Cancel</button>
+    <button onclick="doFlag()" class="btn btn-danger" style="min-width:130px"><i class="fa-solid fa-flag"></i> Flag Client</button>
+  </div>
+</div></div>
+
+<style>
+/* -- Tab buttons -- */
+.tab-btn{padding:7px 14px;border-radius:8px;border:1px solid var(--bor);background:transparent;color:var(--fg2);cursor:pointer;font-size:13px;font-weight:500;transition:.15s}
+.tab-btn.active{background:var(--acc);color:#fff;border-color:var(--acc)}
+.tab-btn:hover:not(.active){background:rgba(255,255,255,.04);color:var(--fg)}
+
+/* -- Modal shared -- */
+.cv-modal{padding:0;overflow:hidden}
+.cv-modal-hdr{border-radius:var(--rr) var(--rr) 0 0;padding:20px 22px;margin-bottom:0;border-bottom:1px solid rgba(255,255,255,.07)}
+.cv-modal-title{display:flex;align-items:center;gap:14px}
+.cv-modal-icon{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.cv-modal .modal-footer{margin:0;padding:16px 22px;border-top:1px solid rgba(255,255,255,.07)}
+
+/* -- Header colour themes -- */
+.cv-hdr-blue  {background:linear-gradient(135deg,rgba(108,140,255,.14),rgba(108,140,255,.05))}
+.cv-hdr-blue  .cv-modal-icon{background:rgba(108,140,255,.18);color:#6c8cff;box-shadow:0 0 14px rgba(108,140,255,.25)}
+.cv-hdr-amber {background:linear-gradient(135deg,rgba(245,158,11,.12),rgba(245,158,11,.04))}
+.cv-hdr-amber .cv-modal-icon{background:rgba(245,158,11,.18);color:#f59e0b;box-shadow:0 0 14px rgba(245,158,11,.25)}
+.cv-hdr-green {background:linear-gradient(135deg,rgba(34,197,94,.12),rgba(34,197,94,.04))}
+.cv-hdr-green .cv-modal-icon{background:rgba(34,197,94,.18);color:#22c55e;box-shadow:0 0 14px rgba(34,197,94,.25)}
+.cv-hdr-purple{background:linear-gradient(135deg,rgba(167,139,250,.12),rgba(167,139,250,.04))}
+.cv-hdr-purple .cv-modal-icon{background:rgba(167,139,250,.18);color:#a78bfa;box-shadow:0 0 14px rgba(167,139,250,.25)}
+.cv-hdr-red   {background:linear-gradient(135deg,rgba(239,68,68,.12),rgba(239,68,68,.04))}
+.cv-hdr-red   .cv-modal-icon{background:rgba(239,68,68,.18);color:#ef4444;box-shadow:0 0 14px rgba(239,68,68,.25)}
+
+/* -- Balance Op cards -- */
+.cv-op-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cv-op-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px;border-radius:10px;border:1px solid var(--bor);cursor:pointer;font-size:12px;font-weight:500;color:var(--fg2);transition:all .15s;background:rgba(255,255,255,.02);text-align:center}
+.cv-op-card:hover{border-color:var(--acc);color:var(--fg);background:rgba(108,140,255,.06)}
+.cv-op-card.selected{border-color:var(--acc);background:rgba(108,140,255,.1);color:var(--fg)}
+.cv-quick-amt{padding:4px 10px;border-radius:6px;border:1px solid var(--bor);background:rgba(255,255,255,.03);color:var(--fg2);font-size:12px;cursor:pointer;transition:.12s}
+.cv-quick-amt:hover{border-color:var(--acc);color:var(--acc);background:rgba(108,140,255,.06)}
+
+/* -- Password toggle & strength -- */
+.cv-toggle-row{display:flex;border:1px solid var(--bor);border-radius:10px;overflow:hidden}
+.cv-toggle-btn{flex:1;padding:9px;font-size:13px;font-weight:500;background:transparent;border:none;color:var(--fg2);cursor:pointer;transition:.15s;display:flex;align-items:center;justify-content:center;gap:7px}
+.cv-toggle-btn.active{background:var(--acc);color:#fff}
+.cv-toggle-btn:hover:not(.active){background:rgba(255,255,255,.04);color:var(--fg)}
+.cv-str-bar{flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.07);transition:background .25s}
+
+/* -- Leverage grid -- */
+.cv-compare-row{display:flex;align-items:center;justify-content:center;gap:16px;padding:6px 0}
+.cv-compare-box{text-align:center;padding:12px 22px;border-radius:10px;border:1px solid var(--bor);background:rgba(255,255,255,.03);min-width:84px}
+.cv-compare-new{border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.06)}
+.cv-compare-label{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--fg2);margin-bottom:4px}
+.cv-compare-val{font-size:20px;font-weight:800;color:var(--fg)}
+.cv-lev-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:4px}
+.cv-lev-btn{padding:10px 4px;border-radius:8px;border:1px solid var(--bor);background:rgba(255,255,255,.02);color:var(--fg2);font-size:13px;font-weight:600;cursor:pointer;transition:.15s}
+.cv-lev-btn:hover{border-color:var(--acc);color:var(--acc);background:rgba(108,140,255,.06)}
+.cv-lev-btn.active{border-color:#22c55e;background:rgba(34,197,94,.1);color:#22c55e}
+
+/* -- Info / warn chips -- */
+.cv-info-chip{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:rgba(108,140,255,.07);border:1px solid rgba(108,140,255,.2);font-size:13px;color:var(--fg2)}
+.cv-warn-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);font-size:13px;color:#fca5a5}
+
+/* -- AJAX feedback -- */
+.cv-ajax-msg{padding:10px 14px;border-radius:8px;font-size:13px;margin-top:12px;background:rgba(255,255,255,.04);border:1px solid var(--bor)}
+.cv-ajax-msg.ok {background:rgba(34,197,94,.07);border-color:rgba(34,197,94,.25);color:#22c55e}
+.cv-ajax-msg.err{background:rgba(239,68,68,.07) ;border-color:rgba(239,68,68,.25);color:#ef4444}
+</style>
+<script>
+const clientId = <?= $id ?>;
+const csrf = '<?= csrf_token() ?>';
+
+// -- Tab switcher --------------------------------------------------------------
+function showTab(id){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.style.display='none');
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById(id).style.display='';
+  document.getElementById('btn-'+id).classList.add('active');
+}
+
+// -- AJAX helper ---------------------------------------------------------------
+async function mt5Op(body, msgEl) {
+  body.append('_csrf', csrf);
+  body.append('client_id', clientId);
+  const r = await fetch('ajax_mt5_ops', {method:'POST', body});
+  const j = await r.json();
+  if (msgEl) {
+    msgEl.style.display = 'block';
+    msgEl.className = 'cv-ajax-msg ' + (j.ok ? 'ok' : 'err');
+    msgEl.textContent = j.msg || (j.ok ? 'Done!' : 'Error occurred.');
+    if (j.ok) setTimeout(() => location.reload(), 1400);
+  }
+  return j;
+}
+
+// -- Balance modal � op card select -------------------------------------------
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.cv-op-card input[type=radio]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      document.querySelectorAll('.cv-op-card').forEach(c => c.classList.remove('selected'));
+      radio.closest('.cv-op-card').classList.add('selected');
+    });
+  });
+});
+
+// -- Password modal: type toggle -----------------------------------------------
+function setPwType(t) {
+  document.getElementById('pw-type').value = t;
+  document.getElementById('pwtype-main').classList.toggle('active', t==='main');
+  document.getElementById('pwtype-investor').classList.toggle('active', t==='investor');
+}
+
+// -- Password modal: show/hide toggle -----------------------------------------
+function togglePwVis(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  const isText = inp.type === 'text';
+  inp.type = isText ? 'password' : 'text';
+  btn.querySelector('i').className = isText ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+}
+
+// -- Password modal: strength meter -------------------------------------------
+function checkPwStrength(val) {
+  const bars   = ['sb1','sb2','sb3','sb4'].map(id => document.getElementById(id));
+  const label  = document.getElementById('pw-strength-label');
+  let score = 0;
+  if (val.length >= 8)            score++;
+  if (/[A-Z]/.test(val))          score++;
+  if (/[0-9]/.test(val))          score++;
+  if (/[^A-Za-z0-9]/.test(val))  score++;
+  const colors = ['#ef4444','#f97316','#eab308','#22c55e'];
+  const labels = ['Too short','Weak','Moderate','Strong','Very strong'];
+  bars.forEach((b, i) => b.style.background = i < score ? colors[Math.max(0,score-1)] : 'rgba(255,255,255,.07)');
+  label.textContent = val.length ? labels[score] : '';
+  label.style.color = score > 0 ? colors[Math.max(0,score-1)] : 'var(--fg2)';
+}
+
+// -- Leverage modal: grid select -----------------------------------------------
+function selectLev(btn) {
+  document.querySelectorAll('.cv-lev-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const val = btn.dataset.val;
+  document.getElementById('lev-val').value = val;
+  document.getElementById('lev-preview').textContent = '1:' + val;
+}
+
+// -- MT5 actions ---------------------------------------------------------------
+function doResetPassword(){
+  const pass = document.getElementById('pw-new').value;
+  const type = document.getElementById('pw-type').value;
+  const mt5El = document.getElementById('pw-mt5-login');
+  const mt5Login = mt5El.tagName==='SELECT' ? mt5El.value : mt5El.value;
+  if (!pass || pass.length < 8) {
+    const m = document.getElementById('pw-msg');
+    m.style.display='block'; m.className='cv-ajax-msg err';
+    m.textContent='Password must be at least 8 characters.'; return;
+  }
+  const fd = new FormData();
+  fd.append('action', 'reset_mt5_password_direct');
+  fd.append('mt5_login', mt5Login);
+  fd.append('pw_type', type === 'investor' ? 'investor' : 'master');
+  fd.append('password', pass);
+  mt5Op(fd, document.getElementById('pw-msg'));
+}
+
+function doChangeLeverage(){
+  const mt5El = document.getElementById('lev-mt5-login');
+  const mt5Login = mt5El.tagName==='SELECT' ? mt5El.value : mt5El.value;
+  const fd = new FormData();
+  fd.append('action','change_leverage');
+  fd.append('mt5_login', mt5Login);
+  fd.append('leverage', document.getElementById('lev-val').value);
+  mt5Op(fd, document.getElementById('lev-msg'));
+}
+
+function doChangeGroup(){
+  const mt5El = document.getElementById('grp-mt5-login');
+  const mt5Login = mt5El.tagName==='SELECT' ? mt5El.value : mt5El.value;
+  const fd = new FormData();
+  fd.append('action','change_group');
+  fd.append('mt5_login', mt5Login);
+  fd.append('group', document.getElementById('group-val').value);
+  mt5Op(fd, document.getElementById('grp-msg'));
+}
+
+function doFlag(){
+  const fd = new FormData();
+  fd.append('action','flag_client');
+  fd.append('reason', document.getElementById('flag-reason').value);
+  mt5Op(fd, null).then(j => { if(j.ok) location.reload(); });
+}
+
+function doUnflag(){
+  if (!confirm('Remove flag from this client?')) return;
+  const fd = new FormData();
+  fd.append('action','unflag_client');
+  mt5Op(fd, null).then(j => { if(j.ok) location.reload(); });
+}
+
+async function addTag(){
+  const tag   = document.getElementById('new-tag-val').value.trim();
+  const color = document.getElementById('new-tag-color').value;
+  if (!tag) return;
+  const fd = new FormData();
+  fd.append('action','add_tag'); fd.append('tag',tag); fd.append('color',color);
+  const j = await mt5Op(fd, null);
+  if (j.ok) location.reload();
+}
+
+async function removeTag(tagId){
+  const fd = new FormData();
+  fd.append('action','remove_tag'); fd.append('tag_id', tagId);
+  const j = await mt5Op(fd, null);
+  if (j.ok) location.reload();
+}
+
+// Toggle password field visibility
+function togglePwField(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (inp.type === 'password') { inp.type = 'text'; btn.innerHTML = '<i class="fa-solid fa-eye-slash"></i>'; }
+  else { inp.type = 'password'; btn.innerHTML = '<i class="fa-solid fa-eye"></i>'; }
+}
+
+// ─ MT5 Live Data modal ─────────────────────────────────────
+function renderMt5Detail(data) {
+  if (data.error) return '<div class="alert alert-danger"><i class="fa-solid fa-triangle-exclamation"></i> '+data.error+'</div>';
+  const a  = data.account || data;
+  const ps = data.openPositions || [];
+  const dc = data.recentDealsCount ?? '—';
+  const fmt = v => '$'+parseFloat(v||0).toFixed(2);
+  const ml  = parseFloat(a.margin||a.Margin||0) > 0
+    ? Math.round(parseFloat(a.equity||a.Equity||0)/parseFloat(a.margin||a.Margin||0)*100)+'%' : '—';
+  const regDate = a.registration ? new Date(a.registration).toLocaleDateString() : null;
+  let html = `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:13px;margin-bottom:14px">
+      <div style="background:rgba(0,0,0,.14);border-radius:8px;padding:10px">
+        <div style="color:var(--fg2);font-size:10px;text-transform:uppercase;margin-bottom:2px">Login</div>
+        <strong style="font-size:15px">#${a.login||a.Login||'—'}</strong></div>
+      <div style="background:rgba(34,197,94,.1);border-radius:8px;padding:10px">
+        <div style="color:var(--fg2);font-size:10px;text-transform:uppercase;margin-bottom:2px">Balance</div>
+        <strong style="color:#22c55e;font-size:15px">${fmt(a.balance||a.Balance)}</strong></div>
+      <div style="background:rgba(0,0,0,.14);border-radius:8px;padding:10px">
+        <div style="color:var(--fg2);font-size:10px;text-transform:uppercase;margin-bottom:2px">Equity</div>
+        <strong style="font-size:15px">${fmt(a.equity||a.Equity)}</strong></div>
+      <div style="background:rgba(0,0,0,.14);border-radius:8px;padding:10px">
+        <div style="color:var(--fg2);font-size:10px;text-transform:uppercase;margin-bottom:2px">Margin</div>
+        <strong>${fmt(a.margin||a.Margin)}</strong></div>
+      <div style="background:rgba(0,0,0,.14);border-radius:8px;padding:10px">
+        <div style="color:var(--fg2);font-size:10px;text-transform:uppercase;margin-bottom:2px">Free Margin</div>
+        <strong>${fmt(a.marginFree||a.MarginFree)}</strong></div>
+      <div style="background:rgba(0,0,0,.14);border-radius:8px;padding:10px">
+        <div style="color:var(--fg2);font-size:10px;text-transform:uppercase;margin-bottom:2px">Margin Level</div>
+        <strong>${ml}</strong></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px;margin-bottom:14px">
+      <div><span style="color:var(--fg2)">Group:</span> <strong>${a.group||a.Group||'—'}</strong></div>
+      <div><span style="color:var(--fg2)">Leverage:</span> <strong>1:${a.leverage||a.Leverage||'—'}</strong></div>
+      <div><span style="color:var(--fg2)">Currency:</span> <strong>${a.currency||a.Currency||'USD'}</strong></div>
+      <div><span style="color:var(--fg2)">Credit:</span> <strong>${fmt(a.credit||a.Credit)}</strong></div>
+      <div><span style="color:var(--fg2)">Country:</span> <strong>${a.country||a.Country||'—'}</strong></div>
+      <div><span style="color:var(--fg2)">Recent Deals (7d):</span> <strong>${dc}</strong></div>
+      ${regDate?`<div><span style="color:var(--fg2)">Registered:</span> <strong>${regDate}</strong></div>`:''}
+    </div>`;
+  if (ps.length) {
+    html += `<div style="font-size:11px;font-weight:600;margin-bottom:6px;color:var(--fg2)">OPEN POSITIONS (${ps.length})</div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead><tr style="background:rgba(0,0,0,.15)">
+        <th style="padding:5px 7px;text-align:left">Ticket</th>
+        <th style="padding:5px 7px;text-align:left">Symbol</th>
+        <th style="padding:5px 7px;text-align:right">Volume</th>
+        <th style="padding:5px 7px;text-align:right">P&amp;L</th>
+        <th style="padding:5px 7px;text-align:right">Swap</th>
+      </tr></thead><tbody>`;
+    ps.forEach(p => {
+      const pnl = parseFloat(p.profit||p.Profit||0);
+      html += `<tr style="border-bottom:1px solid rgba(255,255,255,.04)">
+        <td style="padding:4px 7px;color:var(--fg2)">${p.ticket||p.Ticket}</td>
+        <td style="padding:4px 7px;font-weight:600">${p.symbol||p.Symbol||'—'}</td>
+        <td style="padding:4px 7px;text-align:right">${parseFloat(p.volume||p.Volume||0).toFixed(2)}</td>
+        <td style="padding:4px 7px;text-align:right;color:${pnl>=0?'#22c55e':'#ef4444'};font-weight:600">${pnl>=0?'+':''}${pnl.toFixed(2)}</td>
+        <td style="padding:4px 7px;text-align:right;color:var(--fg2)">${parseFloat(p.swap||p.Swap||0).toFixed(2)}</td>
+      </tr>`;
+    });
+    html += '</tbody></table></div>';
+  } else {
+    html += `<div style="color:var(--fg2);font-size:12px"><i class="fa-solid fa-inbox"></i> No open positions.</div>`;
+  }
+  return html;
+}
+function cvViewMt5Live(login) {
+  document.getElementById('cv-mt5-modal-login').textContent = '#' + login;
+  document.getElementById('cv-mt5-modal-body').innerHTML = '<div style="text-align:center;padding:30px"><i class="fa-solid fa-spinner fa-spin"></i> Fetching live data from MT5 Manager…</div>';
+  document.getElementById('cv-mt5-modal').classList.add('open');
+  fetch('/ajax_mt5_account?login='+login)
+    .then(r=>r.json())
+    .then(data=>{ document.getElementById('cv-mt5-modal-body').innerHTML = renderMt5Detail(data); })
+    .catch(()=>{ document.getElementById('cv-mt5-modal-body').innerHTML = '<div class="alert alert-danger">Failed to reach MT5 Manager.</div>'; });
+}
+function cvRestoreHistory(clientId, mt5Login) {
+  const el = document.getElementById('cv-restore-' + mt5Login);
+  el.style.display = 'block';
+  el.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Restoring transaction history from MT5…';
+  const fd = new FormData();
+  fd.append('client_id', clientId);
+  fd.append('mt5_login', mt5Login);
+  fd.append('date_from', '2020-01-01');
+  fd.append('date_to', new Date().toISOString().split('T')[0]);
+  fd.append('_csrf', '<?= csrf_token() ?>');
+  fetch('ajax_restore_mt5_history', {method:'POST', body:fd})
+    .then(r=>r.json())
+    .then(d=>{
+      if(!d.success) {
+        el.innerHTML = '<span style="color:var(--red)">✗ '+d.error+'</span>';
+        return;
+      }
+      let total = d.imported_deposits + d.imported_withdrawals;
+      if (total === 0 && d.skipped === 0) {
+        el.innerHTML = '<span style="color:var(--fg2)">No balance transactions found in MT5.</span>';
+      } else if (total === 0) {
+        el.innerHTML = '<span style="color:var(--acc)">✓ All '+d.skipped+' transactions already in CRM.</span>';
+      } else {
+        el.innerHTML = '<span style="color:#22c55e">✓ Imported '+d.imported_deposits+' deposits, '+d.imported_withdrawals+' withdrawals. '+d.skipped+' skipped.</span>';
+      }
+    })
+    .catch(e=>{
+      el.innerHTML = '<span style="color:var(--red)">✗ Network error: '+e.message+'</span>';
+    });
+}
+</script>
+
+<?php $content = ob_get_clean(); include __DIR__.'/_layout.php';

@@ -1,0 +1,13 @@
+# Admin portal — admin.hijamarket.com
+# Enables clean URLs: /login  →  login.php
+#                     /clients  →  clients.php  etc.
+
+Options -MultiViews
+RewriteEngine On
+
+# Skip rewrite for real files and directories
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+
+# If URL has no extension, append .php and serve
+RewriteRule ^([^.]+)$ $1.php [L]

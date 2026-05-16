@@ -1,0 +1,39 @@
+# MLM System — Apache Configuration
+Options -Indexes
+
+# Protect sensitive directories
+<DirectoryMatch "^.*(app|database|cron|logs)/">
+    Require all denied
+</DirectoryMatch>
+
+# Protect sensitive root-level PHP files
+<FilesMatch "^(bootstrap|config|_style)\.php$">
+    Require all denied
+</FilesMatch>
+
+# PHP settings
+<IfModule mod_php.c>
+    php_flag display_errors Off
+    php_flag log_errors On
+</IfModule>
+
+# Security headers
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Default to index.php
+DirectoryIndex index.php
+
+# Block access to .log files
+<FilesMatch "\.log$">
+    Require all denied
+</FilesMatch>
+
+# Block access to .sql files
+<FilesMatch "\.sql$">
+    Require all denied
+</FilesMatch>

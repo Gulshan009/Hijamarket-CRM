@@ -1,0 +1,13 @@
+# Client portal — user.hijamarket.com  (DocumentRoot = client/)
+# Enables clean URLs: /login  →  login.php
+#                     /deposit  →  deposit.php  etc.
+
+Options -MultiViews
+RewriteEngine On
+
+# Skip rewrite for real files and directories
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+
+# Append .php for extension-less requests
+RewriteRule ^([^.]+)$ $1.php [L]
