@@ -1,0 +1,6 @@
+@MT5WebAPI_HostAddress = http://localhost:5199
+
+GET {{MT5WebAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
