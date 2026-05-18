@@ -225,7 +225,7 @@ ob_start(); ?>
 
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 var pmMeta = <?= json_encode($pmMeta, JSON_HEX_TAG) ?>;
 var accountBalances = <?= json_encode($accountBalances, JSON_HEX_TAG) ?>;
 

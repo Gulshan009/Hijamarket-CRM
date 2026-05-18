@@ -286,7 +286,7 @@ ob_start();
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 // ── Bulk IB select ──
 new TomSelect('#bulk-ib-select', {
   placeholder: '— Search IB by name or email —',

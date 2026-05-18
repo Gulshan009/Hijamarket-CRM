@@ -84,7 +84,7 @@ ob_start(); ?>
 
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function copyLink(id) {
     var el = document.getElementById(id);
     el.select(); el.setSelectionRange(0,99999);

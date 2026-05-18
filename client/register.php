@@ -28,8 +28,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         }
         try {
             $clientId = dbExec(
-                "INSERT INTO crm_clients (first_name,last_name,email,password,plain_password,phone,country,ib_id,status,kyc_status) VALUES (?,?,?,?,?,?,?,?,'pending','none')",
-                [$firstName,$lastName,$email,password_hash($password,PASSWORD_BCRYPT),$password,$phone,$country,$ibId]
+                "INSERT INTO crm_clients (first_name,last_name,email,password,phone,country,ib_id,status,kyc_status,email_verify_token) VALUES (?,?,?,?,?,?,?,'pending','none',?)",
+                [$firstName,$lastName,$email,password_hash($password,PASSWORD_BCRYPT),$phone,$country,$ibId,bin2hex(random_bytes(32))]
             );
             if ($ibId) {
                 // increment IB client count
@@ -43,6 +43,33 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             } catch (\Throwable $_pxEx) { error_log('[PrimeX] registration hook for client #'.$clientId.': '.$_pxEx->getMessage()); }
             notify('client',$clientId,'Welcome to '.CRM_BRAND,'Your account has been created and is pending approval. We will notify you once activated.');
             notify('admin', 0,'New Client Registered',$firstName.' '.$lastName.' registered. Please review and activate.');
+            // Auto-assign manager based on country
+            try {
+                $defaultMgr = dbRow("SELECT cm.admin_id FROM crm_managers cm WHERE cm.is_enabled=1 AND cm.is_default=1 LIMIT 1");
+                if (!$defaultMgr) {
+                    // Sequential assignment: next enabled manager by sort_order
+                    $lastAssigned = (int)dbVal("SELECT manager_id FROM crm_clients WHERE manager_id IS NOT NULL ORDER BY id DESC LIMIT 1");
+                    $mgrs = dbRows("SELECT cm.admin_id FROM crm_managers cm WHERE cm.is_enabled=1 ORDER BY cm.sort_order,cm.admin_id");
+                    if ($mgrs) {
+                        $idx = 0;
+                        foreach($mgrs as $i=>$m) { if($m->admin_id === $lastAssigned) { $idx=($i+1)%count($mgrs); break; } }
+                        $defaultMgr = $mgrs[$idx];
+                    }
+                }
+                if ($defaultMgr) {
+                    // Check geo restrictions
+                    $mgrRow = dbRow("SELECT geo_mode,allowed_countries FROM crm_managers WHERE admin_id=?",[$defaultMgr->admin_id]);
+                    $canAssign = true;
+                    if ($mgrRow && $mgrRow->allowed_countries) {
+                        $allowed = json_decode($mgrRow->allowed_countries,true)??[];
+                        $clientCountry = strtoupper($country);
+                        $canAssign = $mgrRow->geo_mode==='allow' ? in_array($clientCountry,$allowed) : !in_array($clientCountry,$allowed);
+                    }
+                    if ($canAssign) dbAffect("UPDATE crm_clients SET manager_id=? WHERE id=?",[$defaultMgr->admin_id,$clientId]);
+                }
+            } catch(\Throwable $e) {}
+            // Fire event notification
+            fireEventNotification('new_registration',['client_id'=>$clientId,'name'=>"$firstName $lastName",'email'=>$email,'country'=>$country]);
             header('Location: '.USER_URL.'/login.php?registered=1'); exit;
         } catch (\Throwable $dbEx) {
             error_log('[Register] DB error: '.$dbEx->getMessage());

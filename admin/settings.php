@@ -8,21 +8,23 @@ if ($admin->role !== 'superadmin' && $admin->role !== 'admin') {
 
 $msg = $msgType = '';
 
-// Load all settings into keyâ†’value map
+// Load all settings into keyâ†'value map
 $settingsRaw = dbRows("SELECT `key`,`value` FROM crm_settings");
 $settings = [];
 foreach ($settingsRaw as $s) $settings[$s->key] = $s->value;
 $get = fn(string $k, string $d='') => $settings[$k] ?? $d;
 
 // Save helper
-function saveSetting(string $key, string $val): void {
-    dbExec("INSERT INTO crm_settings (`key`,`value`) VALUES (?,?) ON DUPLICATE KEY UPDATE `value`=?, updated_at=NOW()",[$key,$val,$val]);
+if (!function_exists('saveSetting')) {
+    function saveSetting(string $key, string $val): void {
+        dbExec("INSERT INTO crm_settings (`key`,`value`) VALUES (?,?) ON DUPLICATE KEY UPDATE `value`=?, updated_at=NOW()",[$key,$val,$val]);
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $act = $_POST['action']??'';
 
-    // â”€â”€ General settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // â"€â"€ General settings â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     if ($act==='save_general') {
         $fields = [
             'brand_name'           => trim($_POST['brand_name']??'ForexCRM'),
@@ -38,11 +40,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             'support_phone'        => trim($_POST['support_phone']??''),
             'support_whatsapp'     => preg_replace('/[^0-9+]/','',$_POST['support_whatsapp']??''),
             'welcome_message'      => trim($_POST['welcome_message']??''),
+            'show_whatsapp_button' => isset($_POST['show_whatsapp_button']) ? '1' : '0',
         ];
         foreach ($fields as $key => $val) saveSetting($key, $val);
         $msg='General settings saved.'; $msgType='success';
 
-    // â”€â”€ SMTP settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // â"€â"€ SMTP settings â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     } elseif ($act==='save_smtp') {
         $smtpFields = [
             'smtp_host'            => trim($_POST['smtp_host']??''),
@@ -58,18 +61,26 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         if (!empty($_POST['smtp_pass'])) saveSetting('smtp_pass', $_POST['smtp_pass']);
         $msg='SMTP settings saved.'; $msgType='success';
 
-    // â”€â”€ Auto-approval rules â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // â"€â"€ Auto-approval rules â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     } elseif ($act==='save_autoapprove') {
         $autoFields = [
-            'auto_approve_deposits'    => isset($_POST['auto_approve_deposits'])?'1':'0',
-            'auto_approve_max_amount'  => (string)max(0,(float)($_POST['auto_approve_max_amount']??500)),
-            'auto_approve_kyc_required'=> isset($_POST['auto_approve_kyc_required'])?'1':'0',
-            'auto_reject_unverified'   => isset($_POST['auto_reject_unverified'])?'1':'0',
+            'auto_approve_deposits'       => isset($_POST['auto_approve_deposits'])?'1':'0',
+            'auto_approve_max_amount'     => (string)max(0,(float)($_POST['auto_approve_max_amount']??500)),
+            'auto_approve_kyc_required'   => isset($_POST['auto_approve_kyc_required'])?'1':'0',
+            'auto_reject_unverified'      => isset($_POST['auto_reject_unverified'])?'1':'0',
+            // Withdrawal auto-approve
+            'auto_approve_withdrawals'    => isset($_POST['auto_approve_withdrawals'])?'1':'0',
+            'auto_approve_withdrawal_max' => (string)max(0,(float)($_POST['auto_approve_withdrawal_max']??200)),
+            'auto_approve_wd_kyc_required'=> isset($_POST['auto_approve_wd_kyc_required'])?'1':'0',
+            // Retention
+            'retention_enabled'               => isset($_POST['retention_enabled'])?'1':'0',
+            'retention_dormancy_login_days'   => (string)max(1,(int)($_POST['retention_dormancy_login_days']??30)),
+            'retention_dormancy_trade_days'   => (string)max(1,(int)($_POST['retention_dormancy_trade_days']??60)),
         ];
         foreach ($autoFields as $key => $val) saveSetting($key, $val);
         $msg='Auto-approval rules saved.'; $msgType='success';
 
-    // â”€â”€ Admin password change â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // â"€â"€ Admin password change â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     
     } elseif ($act==='save_mlm') {
         $newVal = isset($_POST['mlm_enabled']) ? '1' : '0';
@@ -108,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             $msg='Password changed successfully.'; $msgType='success';
         }
 
-    // â”€â”€ Test SMTP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // â"€â"€ Test SMTP â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     } elseif ($act==='test_smtp') {
         $testTo = trim($_POST['test_email']??'');
         if (!filter_var($testTo,FILTER_VALIDATE_EMAIL)) {
@@ -118,8 +129,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             $settingsRaw = dbRows("SELECT `key`,`value` FROM crm_settings");
             $settings = []; foreach ($settingsRaw as $s) $settings[$s->key] = $s->value;
             $brand = $get('brand_name','ForexCRM');
-            $ok = sendEmail($testTo,"SMTP Test â€” $brand","<h2>SMTP Test OK</h2><p>This is a test email from $brand CRM. If you received this, your SMTP is configured correctly.</p>");
-            $msg = $ok ? "Test email sent to $testTo!" : "Failed to send test email â€” check SMTP credentials.";
+            $ok = sendEmail($testTo,"SMTP Test  -  $brand","<h2>SMTP Test OK</h2><p>This is a test email from $brand CRM. If you received this, your SMTP is configured correctly.</p>");
+            $msg = $ok ? "Test email sent to $testTo!" : "Failed to send test email  -  check SMTP credentials.";
             $msgType = $ok ? 'success' : 'danger';
         }
 
@@ -164,7 +175,7 @@ ob_start(); ?>
   <a href="?tab=cron"     class="tab-btn <?= $activeTab==='cron'?'active':'' ?>"><i class="fa-solid fa-clock"></i> Cron Jobs</a>
 </div>
 
-<!-- â”€â”€ GENERAL TAB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ GENERAL TAB â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php if($activeTab==='general'): ?>
 <div class="grid-2">
 <div class="card">
@@ -185,7 +196,6 @@ ob_start(); ?>
         </div>
         <small style="color:var(--muted)">Leave blank to hide the WhatsApp button from the client portal.</small>
       </div><textarea name="company_address" class="form-control" rows="2"><?= e($get('company_address')) ?></textarea></div>
-                'show_whatsapp_button' => isset($_POST['show_whatsapp_button']) ? '1' : '0',
     <div class="form-row">
       <div class="form-group"><label class="form-label">Min Deposit ($)</label><input type="number" name="min_deposit" class="form-control" min="0" step="0.01" value="<?= e($get('min_deposit','10')) ?>"></div>
       <div class="form-group"><label class="form-label">Min Withdrawal ($)</label><input type="number" name="min_withdrawal" class="form-control" min="0" step="0.01" value="<?= e($get('min_withdrawal','10')) ?>"></div>
@@ -223,7 +233,7 @@ ob_start(); ?>
 </div>
 </div>
 
-<!-- â”€â”€ SMTP TAB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ SMTP TAB â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php elseif($activeTab==='smtp'): ?>
 <div class="grid-2">
 <div class="card">
@@ -235,8 +245,8 @@ ob_start(); ?>
       <div class="form-group"><label class="form-label">SMTP Port</label><input type="number" name="smtp_port" class="form-control" value="<?= e($get('smtp_port','587')) ?>"></div>
       <div class="form-group"><label class="form-label">Encryption</label>
         <select name="smtp_enc" class="form-control">
-          <option value="tls" <?= $get('smtp_enc','tls')==='tls'?'selected':'' ?>>TLS (STARTTLS) â€” Port 587</option>
-          <option value="ssl" <?= $get('smtp_enc')==='ssl'?'selected':'' ?>>SSL â€” Port 465</option>
+          <option value="tls" <?= $get('smtp_enc','tls')==='tls'?'selected':'' ?>>TLS (STARTTLS)  -  Port 587</option>
+          <option value="ssl" <?= $get('smtp_enc')==='ssl'?'selected':'' ?>>SSL  -  Port 465</option>
           <option value="none" <?= $get('smtp_enc')==='none'?'selected':'' ?>>None (insecure)</option>
         </select>
       </div>
@@ -279,11 +289,11 @@ ob_start(); ?>
 </div>
 </div>
 
-<!-- â”€â”€ AUTO-APPROVAL TAB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ AUTO-APPROVAL TAB â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php elseif($activeTab==='autoapprove'): ?>
 <div class="card" style="max-width:600px">
   <div class="card-header"><h2><i class="fa-solid fa-bolt"></i>Auto-Approval Rules</h2></div>
-  <p style="color:var(--fg2);font-size:13px;margin-bottom:18px">Configure rules for automatic deposit/withdrawal processing. Use carefully â€” auto-approved deposits will be immediately credited to MT5.</p>
+  <p style="color:var(--fg2);font-size:13px;margin-bottom:18px">Configure rules for automatic deposit/withdrawal processing. Use carefully  -  auto-approved deposits will be immediately credited to MT5.</p>
   <form method="post">
     <?= csrf_field() ?><input type="hidden" name="action" value="save_autoapprove">
     <div style="padding:16px;border:1px solid rgba(108,140,255,.25);border-radius:10px;margin-bottom:16px;background:rgba(108,140,255,.04)">
@@ -306,6 +316,39 @@ ob_start(); ?>
         <input type="checkbox" name="auto_reject_unverified" <?= $get('auto_reject_unverified')=='1'?'checked':'' ?>>
         <span class="toggle-lbl">Auto-reject withdrawals from unverified (no KYC) clients</span>
       </label>
+    </div>
+    <div style="padding:16px;border:1px solid rgba(5,150,105,.25);border-radius:10px;margin-bottom:16px;background:rgba(5,150,105,.04)">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--fg2);margin-bottom:12px">Withdrawal Auto-Approval</div>
+      <label class="toggle-wrap" style="margin-bottom:12px">
+        <input type="checkbox" name="auto_approve_withdrawals" <?= $get('auto_approve_withdrawals','0')==='1'?'checked':'' ?>>
+        <span class="toggle-lbl">Enable Auto-Approval for Withdrawals</span>
+      </label>
+      <div class="form-group" style="margin-bottom:10px">
+        <label class="form-label">Max Auto-Approve Amount ($)</label>
+        <input type="number" name="auto_approve_withdrawal_max" class="form-control" style="max-width:200px" min="0" step="0.01" value="<?= e($get('auto_approve_withdrawal_max','200')) ?>">
+        <small style="color:var(--fg2)">Withdrawals above this amount require dual approval.</small>
+      </div>
+      <label class="toggle-wrap">
+        <input type="checkbox" name="auto_approve_wd_kyc_required" <?= $get('auto_approve_wd_kyc_required','1')==='1'?'checked':'' ?>>
+        <span class="toggle-lbl">Only auto-approve if client has approved KYC</span>
+      </label>
+    </div>
+    <div style="padding:16px;border:1px solid var(--bor);border-radius:10px;margin-bottom:16px;background:var(--inp)">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--fg2);margin-bottom:12px">Client Retention Automation</div>
+      <label class="toggle-wrap" style="margin-bottom:12px">
+        <input type="checkbox" name="retention_enabled" <?= $get('retention_enabled','1')==='1'?'checked':'' ?>>
+        <span class="toggle-lbl">Enable dormancy detection & retention notifications</span>
+      </label>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Dormant if no login for (days)</label>
+          <input type="number" name="retention_dormancy_login_days" class="form-control" min="1" value="<?= e($get('retention_dormancy_login_days','30')) ?>">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Dormant if no trade for (days)</label>
+          <input type="number" name="retention_dormancy_trade_days" class="form-control" min="1" value="<?= e($get('retention_dormancy_trade_days','60')) ?>">
+        </div>
+      </div>
     </div>
     <button type="submit" class="btn btn-primary btn-block"><i class="fa-solid fa-save"></i> Save Auto-Approval Rules</button>
   </form>
@@ -377,7 +420,7 @@ ob_start(); ?>
 
 </div><!-- /grid-2 -->
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   function setBtn(disabled){
     ['btn-reconnect','btn-disconnect','btn-refresh'].forEach(function(id){
@@ -494,8 +537,8 @@ ob_start(); ?>
   <table><thead><tr><th>Admin</th><th>IP</th><th>Time</th><th>Status</th></tr></thead><tbody>
   <?php foreach($logins as $lo): ?>
   <tr>
-    <td><?= e($lo->admin_name??'â€”') ?></td>
-    <td><code><?= e($lo->ip??'â€”') ?></code></td>
+    <td><?= e($lo->admin_name??' - ') ?></td>
+    <td><code><?= e($lo->ip??' - ') ?></code></td>
     <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y H:i',strtotime($lo->created_at)) ?></td>
     <td><?= badge($lo->status??'success') ?></td>
   </tr>
@@ -504,7 +547,7 @@ ob_start(); ?>
   <?php else: ?><div class="empty"><i class="fa-solid fa-clock"></i><p>No login history yet.</p></div><?php endif; ?>
 </div>
 
-<!-- â”€â”€ SYSTEM TAB â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ SYSTEM TAB â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php elseif($activeTab==='system'): ?>
 <div class="card">
   <div class="card-header"><h2><i class="fa-solid fa-server"></i>System Info</h2></div>
@@ -843,7 +886,7 @@ $mlmBinaryLines = is_file($mlmBinaryLog) ? array_slice(file($mlmBinaryLog, FILE_
 </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function runLevelSync() {
   var btn  = document.getElementById('lvl-btn');
   var prog = document.getElementById('lvl-progress');
@@ -1102,7 +1145,7 @@ function renderCronLog(array $lines, string $okWord = 'OK'): string {
 </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 // Generic MLM cron job runner — used by Daily Sync, MT5 Sync, Booster
 function runMlmJob(opts) {
   var btn  = document.getElementById(opts.btn);
@@ -1166,7 +1209,7 @@ function runBinaryMatching() {
 }
 </script>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function runSync() {
   var hours = document.getElementById('sync-hours').value;
   var btn   = document.getElementById('sync-btn');

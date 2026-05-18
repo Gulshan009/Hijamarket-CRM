@@ -349,7 +349,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function openLink(clientId, name) {
   document.getElementById('lmClientId').value = clientId;
   document.getElementById('lmLogin').value   = '';
@@ -589,7 +589,7 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 var _rmClientId=0, _rmLogin=0;
 function restoreHistory(clientId, mt5Login) {
   _rmClientId = clientId; _rmLogin = mt5Login;

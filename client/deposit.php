@@ -214,7 +214,7 @@ ob_start(); ?>
 $pmMap = [];
 foreach($methods as $pm) $pmMap[$pm->name] = base64_encode($pm->name);
 ?>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 var pmMap = <?= json_encode($pmMap) ?>;
 var inrUsdRate = <?= json_encode($inrUsdRate) ?>;
 var minDep = <?= json_encode($minDep) ?>;

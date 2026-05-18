@@ -8,6 +8,9 @@ $_badgeTTL = 60;
 $_badgeKey = '_badge_cache';
 $_badgeTS  = '_badge_cache_ts';
 if (empty($_SESSION[$_badgeKey]) || (time() - ($_SESSION[$_badgeTS] ?? 0)) > $_badgeTTL) {
+    // Count pending CT subscriptions (safe — returns 0 if table doesn't exist yet)
+    $_ctPending = 0;
+    try { $_ctPending = (int)dbVal("SELECT COUNT(*) FROM ct_user_subscriptions WHERE status='pending'"); } catch(\Throwable $e) {}
     $_SESSION[$_badgeKey] = [
         'dep'  => (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'"),
         'wit'  => (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending'"),
@@ -15,6 +18,7 @@ if (empty($_SESSION[$_badgeKey]) || (time() - ($_SESSION[$_badgeTS] ?? 0)) > $_b
         'tix'  => (int)dbVal("SELECT COUNT(*) FROM crm_tickets WHERE status='open'"),
         'lead' => (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status='new'"),
         'lev'  => (int)dbVal("SELECT COUNT(*) FROM crm_leverage_requests WHERE status='pending'"),
+        'ct'   => $_ctPending,
     ];
     $_SESSION[$_badgeTS] = time();
 }
@@ -24,6 +28,7 @@ $pendingKyc   = $_SESSION[$_badgeKey]['kyc'];
 $openTix      = $_SESSION[$_badgeKey]['tix'];
 $pendingLeads = $_SESSION[$_badgeKey]['lead'];
 $pendingLevAdm= $_SESSION[$_badgeKey]['lev'];
+$pendingCtSubs= $_SESSION[$_badgeKey]['ct'];
 // admin notifications (always fresh)
 $adminUnread  = (int)dbVal("SELECT COUNT(*) FROM crm_notifications WHERE user_type='admin' AND is_read=0");
 $adminNotifs  = dbRows("SELECT * FROM crm_notifications WHERE user_type='admin' ORDER BY is_read ASC, created_at DESC LIMIT 20");
@@ -33,14 +38,32 @@ $navSections  = [
     ['clients',      'fa-address-book',      'Clients',       'clients',     0],
     ['leads',        'fa-user-plus',         'Leads',         'leads',       $pendingLeads],
   ],
+  'SALES' => [
+    ['sales_pipeline','fa-table-columns',    'Sales Pipeline','pipeline',    0],
+    ['leads',         'fa-inbox',            'Lead Inbox',    'leads',       $pendingLeads],
+    ['lead_scoring',  'fa-star-half-stroke', 'Lead Scoring',  'lead_scoring',0],
+  ],
   'FINANCE' => [
-    ['deposits',    'fa-download', 'Deposits',      'deposits',    $pendingDep],
-    ['withdrawals', 'fa-upload', 'Withdrawals',   'withdrawals', $pendingWit],
-    ['bonuses',     'fa-gift',               'Bonuses',       'bonuses',     0],
-    ['balance_ops', 'fa-coins',              'Balance Ops',   'balance_ops', 0],
+    ['deposits',          'fa-download',           'Deposits',          'deposits',          $pendingDep],
+    ['withdrawals',       'fa-upload',             'Withdrawals',       'withdrawals',       $pendingWit],
+    ['exchanges',         'fa-arrows-rotate',      'Exchanges',         'exchanges',         0],
+    ['transfers',         'fa-arrows-left-right-to-line','Transfers',   'transfers',         0],
+    ['balance_ops',       'fa-coins',              'Balance Ops',       'balance_ops',       0],
+    ['scheduled_reports', 'fa-calendar-check',      'Scheduled Reports', 'scheduled_reports', 0],
+  ],
+  'GROWTH' => [
+    ['bonuses',           'fa-gift',               'Bonuses & Campaigns','bonuses',          0],
+    ['savings',           'fa-piggy-bank',         'Savings Programs',  'savings',           0],
+    ['cashback',          'fa-circle-dollar-to-slot','Cashback',        'cashback',          0],
+    ['announcements',     'fa-bullhorn',           'Announcements',     'announcements',     0],
   ],
   'COMPLIANCE' => [
-    ['kyc',          'fa-id-card',           'KYC Review',    'kyc',         $pendingKyc],
+    ['kyc',               'fa-id-card',            'KYC Review',        'kyc',               $pendingKyc],
+    ['kyc_levels',        'fa-layer-group',        'KYC Levels',        'kyc_levels',        0],
+    ['accreditation_tests','fa-clipboard-question','Accred. Tests',     'accreditation_tests',0],
+    ['client_requests',   'fa-inbox',              'Client Requests',   'client_requests',   (int)dbVal("SELECT COUNT(*) FROM crm_client_requests WHERE status='pending'")],
+    ['aml_checks',        'fa-shield-halved',      'AML Screening',     'aml_checks',        (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_aml_checks WHERE result='flag' AND reviewed_by=0"); } catch(\Throwable $e){ return 0; } })()],
+    ['gdpr',              'fa-user-shield',        'GDPR & Privacy',    'gdpr',              (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_data_requests WHERE status='pending'"); } catch(\Throwable $e){ return 0; } })()],
   ],
   'RISK' => [
     ['risk_dashboard',    'fa-shield',        'Risk Dashboard',     'risk_dashboard',     0],
@@ -48,13 +71,25 @@ $navSections  = [
     ['leverage_requests', 'fa-sliders',       'Leverage Requests',  'leverage_requests',  $pendingLevAdm],
   ],
   'COPY TRADING' => [
-    ['copy_trading',          'fa-copy',         'Copy Trading',       'copy_trading',          0],
-    ['trade_monitor',         'fa-chart-line',   'Trade Monitor',      'trade_monitor',         0],
-    ['copy_trading_advanced', 'fa-layer-group',  'Advanced CT',        'copy_trading_advanced', 0],
+    ['ct_leaderboard',        'fa-trophy',              'Leaderboard',       'ct_leaderboard',        0],
+    ['ct_masters',            'fa-crown',               'Master Profiles',   'ct_masters',            0],
+    ['ct_master_stats',       'fa-chart-line',          'Master Stats',      'ct_master_stats',       0],
+    ['ct_subscriptions',      'fa-users',               'Subscriptions',     'ct_subscriptions',      $pendingCtSubs],
+    ['ct_fee_plans',          'fa-percent',             'Fee Plans',         'ct_fee_plans',          0],
+    ['ct_promo_codes',        'fa-tag',                 'Promo Codes',       'ct_promo_codes',        0],
+    ['ct_pamm',               'fa-building-columns',    'PAMM',              'ct_pamm',               (int)dbVal("SELECT COUNT(*) FROM ct_pamm_requests WHERE status='pending'")],
+    ['ct_robots',             'fa-robot',               'Trading Robots',    'ct_robots',             0],
+    ['ct_symbol_mapping',     'fa-shuffle',             'Symbol Mapping',    'ct_symbol_mapping',     0],
+    ['ct_business_partners',  'fa-people-arrows',       'Business Partners', 'ct_business_partners',  0],
+    ['ct_settings',           'fa-gear',                'CT Settings',       'ct_settings_admin',     0],
+    ['copy_trading',          'fa-copy',                'Legacy CT',         'copy_trading',          0],
+    ['trade_monitor',         'fa-chart-area',          'Trade Monitor',     'trade_monitor',         0],
+    ['copy_trading_advanced', 'fa-layer-group',         'Advanced CT',       'copy_trading_advanced', 0],
   ],
   'PARTNERS' => [
     ['portal_access',         'fa-key',               'Portal Access',           'portal_access',          0],
     ['ibs',                   'fa-handshake',         'IB Partners',             'ibs',                    0],
+    ['ib_analytics',          'fa-chart-pie',         'IB Analytics',            'ib_analytics',           0],
     ['ib_tree',               'fa-sitemap',           'IB Network Tree',         'ib_tree',                0],
     ['ib_group_commissions',  'fa-percent',           'IB Group Rates',          'ib_group_commissions',   0],
     ['ib_trade_commissions',  'fa-chart-line',        'Trade Commission',        'ib_trade_commissions',   0],
@@ -71,10 +106,12 @@ $navSections  = [
   ],
   'SUPPORT' => [
     ['tickets',      'fa-headset',           'Support',       'tickets',     $openTix],
+    ['live_chat',    'fa-comments',          'Live Chat',     'live_chat',   (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_chat_sessions WHERE status='waiting'"); } catch(\Throwable $e){ return 0; } })()],
     ['broadcast',    'fa-bullhorn',          'Broadcast',     'broadcast',   0],
     ['banners',      'fa-rectangle-ad',      'Banners',       'banners',     0],
   ],
   'ANALYTICS' => [
+    ['analytics',    'fa-chart-pie',         'Analytics',     'analytics',   0],
     ['reports',      'fa-chart-line',        'Reports',       'reports',     0],
   ],
   'AuroMarket' => [
@@ -111,11 +148,25 @@ $navSections  = [
     ['/primex/admin/settings.php',        'fa-sliders',             'PrimeX Settings',    'px_settings',    0],
     ['/primex/admin/audit_log.php',       'fa-clipboard-check',     'PX Audit Log',       'px_audit',       0],
   ],
+  'CLIENT CONFIG' => [
+    ['client_types',       'fa-tags',               'Client Types',       'client_types',        0],
+    ['jurisdictions',      'fa-globe',              'Jurisdictions',      'jurisdictions',        0],
+    ['event_notifications','fa-bell-concierge',     'Event Notifications','event_notifications',  0],
+    ['email_templates',    'fa-envelope-open-text', 'Email Templates',    'email_templates',      0],
+    ['sms_providers',      'fa-mobile-screen-button','SMS Providers',     'sms_providers',        0],
+  ],
+  'GROWTH TOOLS' => [
+    ['email_campaigns','fa-envelope-open-text', 'Email Campaigns','email_campaigns',0],
+    ['contests',       'fa-trophy',             'Trading Contests','contests',     0],
+    ['tasks',          'fa-circle-check',       'Tasks',           'tasks',        (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_tasks WHERE status='open' AND (assigned_to=0 OR assigned_to=?)",[(int)($_SESSION['crm_admin_id']??0)]); } catch(\Throwable $e){ return 0; } })()],
+  ],
   'ADMIN' => [
     ['login_as',       'fa-user-lock',         'Login As User',  'login_as',      0],
     ['managers',       'fa-user-shield',        'Managers',       'managers',      0],
+    ['webhooks',       'fa-code-branch',        'Webhooks',       'webhooks',      0],
     ['notifications',  'fa-bell',               'Notifications',  'notifications', $adminUnread],
     ['audit_log',      'fa-clipboard-check',    'Audit Log',      'audit_log',     0],
+    ['two_factor',     'fa-shield-halved',      '2FA Security',   'two_factor',    0],
     ['settings',       'fa-gear',               'Settings',       'settings',      0],
   ],
 ];
@@ -226,11 +277,14 @@ try {
     </div>
   </div>
   <main class="page-content"><div class="container">
+<?php if (!empty($_SESSION['flash'])): $__f=$_SESSION['flash']; unset($_SESSION['flash']); ?>
+<div class="alert alert-<?= e($__f['type']??'info') ?>" style="margin-bottom:14px"><i class="fa-solid fa-circle-info"></i> <?= e($__f['msg']??'') ?></div>
+<?php endif; ?>
 <?= $content ?? '' ?>
   </div></main>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE, ENT_QUOTES) : '' ?>">
 (function(){
   var open = false;
   window.toggleAdminNotifs = function(e) {
@@ -243,7 +297,7 @@ try {
   window.markAdminNotifsRead = function() {
     var dot = document.getElementById('notif-dot');
     if (dot) dot.style.display = 'none';
-    fetch('ajax_mark_notifs', {method:'POST', headers:{'X-Requested-With':'XMLHttpRequest'}});
+    fetch('ajax_mark_notifs', {method:'POST', headers:{'X-Requested-With':'XMLHttpRequest','X-CSRF-Token':'<?= csrf_token() ?>'}});
     document.querySelectorAll('#notif-dropdown [data-unread="1"]').forEach(function(el) {
       el.style.background = '';
       el.setAttribute('data-unread', '0');

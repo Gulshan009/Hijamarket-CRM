@@ -1,0 +1,553 @@
+[0m[0m
+[0;36m╔══════════════════════════════════════════════════════╗[0m
+[0;36m║     Forex CRM — Master QA Test Suite                ║[0m
+[0;36m║     Running on PHP 8.2.27                             ║[0m
+[0;36m╚══════════════════════════════════════════════════════╝[0m
+[0m[0m
+[0;36m
+  ┌─ Domain 1 — Trading > AccountProvisioningTest[0m
+[0;32m  │  ✓ testAddClientAccountIsIdempotent[0m
+[0;32m  │  ✓ testAddClientAccountStoresLoginAndGroup[0m
+[0;32m  │  ✓ testAddClientAccountStoresLoginAndGroup[0m
+[0;32m  │  ✓ testAddClientAccountStoresLoginAndGroup[0m
+[0;32m  │  ✓ testAddClientAccountStoresLoginAndGroup[0m
+[0;32m  │  ✓ testAddClientAccountStoresLoginAndGroup[0m
+[0;32m  │  ✓ testClosedAccountsExcludedFromGetClientAccounts[0m
+[0;32m  │  ✓ testClosedAccountsExcludedFromGetClientAccounts[0m
+[0;32m  │  ✓ testDuplicateProvisioningDoesNotDoubleInsert[0m
+[0;32m  │  ✓ testDuplicateProvisioningDoesNotDoubleInsert[0m
+[0;32m  │  ✓ testGetClientAccountsFallsBackToClientRecord[0m
+[0;32m  │  ✓ testGetClientAccountsFallsBackToClientRecord[0m
+[0;32m  │  ✓ testGroupMappingPersitsToClientRecord[0m
+[0;32m  │  ✓ testMultipleAccountsWithDifferentGroups[0m
+[0;32m  │  ✓ testMultipleAccountsWithDifferentGroups[0m
+[0;32m  │  ✓ testMultipleAccountsWithDifferentGroups[0m
+[0;32m  │  ✓ testMultipleAccountsWithDifferentGroups[0m
+[0;32m  │  ✓ testPrimaryLoginSyncedToClient[0m
+[0;32m  │  ✓ testRemoveLastAccountClearsMt5Login[0m
+[0;32m  │  ✓ testRemoveLastAccountClearsMt5Login[0m
+[0;32m  │  ✓ testRemovePrimaryAccountPromotesNext[0m
+[0;32m  │  ✓ testRemovePrimaryAccountPromotesNext[0m
+[0;32m  │  ✓ testRemovePrimaryAccountPromotesNext[0m
+[0;32m  │  ✓ testRemovePrimaryAccountPromotesNext[0m
+[0;32m  │  ✓ testUnicodeClientNameStoredCorrectly[0m
+[0;32m  │  ✓ testUnicodeClientNameStoredCorrectly[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 1 — Trading > ApiResilienceTest[0m
+[0;32m  │  ✓ testApiErrorReturnsFalseSuccessNotException[0m
+[0;32m  │  ✓ testApiErrorReturnsFalseSuccessNotException[0m
+[0;32m  │  ✓ testApiErrorReturnsFalseSuccessNotException[0m
+[0;32m  │  ✓ testApiKeyIncludedInRequests[0m
+[0;32m  │  ✓ testApiKeyIncludedInRequests[0m
+[0;32m  │  ✓ testApiKeyIncludedInRequests[0m
+[0;32m  │  ✓ testApiKeyIncludedInRequests[0m
+[0;32m  │  ✓ testClearLoginFailsResetsRateLimit[0m
+[0;32m  │  ✓ testClearLoginFailsResetsRateLimit[0m
+[0;32m  │  ✓ testDepositApiResponseHasRequiredFields[0m
+[0;32m  │  ✓ testDepositApiResponseHasRequiredFields[0m
+[0;32m  │  ✓ testDepositApiResponseHasRequiredFields[0m
+[0;32m  │  ✓ testLoginRateKeyConsistency[0m
+[0;32m  │  ✓ testLoginRateKeyConsistency[0m
+[0;32m  │  ✓ testMalformedApiResponseDoesNotCrash[0m
+[0;32m  │  ✓ testRateLimitingNotTriggeredBeforeMaxAttempts[0m
+[0;32m  │  ✓ testRateLimitingTriggersAtMaxAttempts[0m
+[0;32m  │  ✓ testSequentialApiCallsReturnCorrectResponses[0m
+[0;32m  │  ✓ testSequentialApiCallsReturnCorrectResponses[0m
+[0;32m  │  ✓ testWithdrawalApiResponseHasRequiredFields[0m
+[0;32m  │  ✓ testWithdrawalApiResponseHasRequiredFields[0m
+[0;32m  │  ✓ testWithdrawalApiResponseHasRequiredFields[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 1 — Trading > BalanceSyncTest[0m
+[0;32m  │  ✓ testApiErrorResponseHandledSafely[0m
+[0;32m  │  ✓ testApiErrorResponseHandledSafely[0m
+[0;32m  │  ✓ testApiErrorResponseHandledSafely[0m
+[0;32m  │  ✓ testApiGetAccountReturnsBalanceStructure[0m
+[0;32m  │  ✓ testApiGetAccountReturnsBalanceStructure[0m
+[0;32m  │  ✓ testApiGetAccountReturnsBalanceStructure[0m
+[0;32m  │  ✓ testBalanceReconciliationDetectsDiscrepancy[0m
+[0;32m  │  ✓ testBalanceReconciliationDetectsDiscrepancy[0m
+[0;32m  │  ✓ testConcurrentDepositApprovalDoesNotDoubleCredit[0m
+[0;32m  │  ✓ testConcurrentDepositApprovalDoesNotDoubleCredit[0m
+[0;32m  │  ✓ testConcurrentDepositApprovalDoesNotDoubleCredit[0m
+[0;32m  │  ✓ testConcurrentDepositApprovalDoesNotDoubleCredit[0m
+[0;32m  │  ✓ testDepositApiResponseDealIdPersistedToDeposit[0m
+[0;32m  │  ✓ testDepositApiResponseDealIdPersistedToDeposit[0m
+[0;32m  │  ✓ testDepositApiResponseDealIdPersistedToDeposit[0m
+[0;32m  │  ✓ testDepositApiResponseDealIdPersistedToDeposit[0m
+[0;32m  │  ✓ testFetchMT5GroupsReturnsList[0m
+[0;32m  │  ✓ testFetchMT5GroupsReturnsList[0m
+[0;32m  │  ✓ testFetchMT5GroupsReturnsList[0m
+[0;32m  │  ✓ testFreeMarginUsedForWithdrawalEligibilityNotBalance[0m
+[0;32m  │  ✓ testFreeMarginUsedForWithdrawalEligibilityNotBalance[0m
+[0;32m  │  ✓ testWithdrawalAllowedWhenMT5BalanceSufficient[0m
+[0;32m  │  ✓ testWithdrawalRejectedWhenMT5BalanceInsufficient[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 2 — Financial > DepositWorkflowTest[0m
+[0;32m  │  ✓ testApprovedDepositAmountMatchesRequest[0m
+[0;32m  │  ✓ testApprovedDepositAmountMatchesRequest[0m
+[0;32m  │  ✓ testAutoApprovalSkippedWhenKYCNotApproved[0m
+[0;32m  │  ✓ testAutoApprovalSucceedsForQualifyingDeposit[0m
+[0;32m  │  ✓ testDepositHistoryIsolatedToClient[0m
+[0;32m  │  ✓ testDepositHistoryIsolatedToClient[0m
+[0;32m  │  ✓ testDepositStateTransitionPendingToApproved[0m
+[0;32m  │  ✓ testDepositStateTransitionPendingToApproved[0m
+[0;32m  │  ✓ testDepositStateTransitionPendingToApproved[0m
+[0;32m  │  ✓ testDepositStateTransitionPendingToApproved[0m
+[0;32m  │  ✓ testDepositStateTransitionPendingToRejected[0m
+[0;32m  │  ✓ testDepositStateTransitionPendingToRejected[0m
+[0;32m  │  ✓ testDepositSubmissionCreatesNotification[0m
+[0;32m  │  ✓ testDepositSubmissionCreatesNotification[0m
+[0;32m  │  ✓ testDepositSubmissionCreatesNotification[0m
+[0;32m  │  ✓ testEmptyPaymentMethodRejected[0m
+[0;32m  │  ✓ testInrDepositConvertedToUsd[0m
+[0;32m  │  ✓ testMinimumDepositEnforcedServerSide[0m
+[0;32m  │  ✓ testMinimumDepositEnforcedServerSide[0m
+[0;32m  │  ✓ testMinimumDepositEnforcedServerSide[0m
+[0;32m  │  ✓ testPspAmountMismatchDetected[0m
+[0;32m  │  ✓ testPspAmountMismatchDetected[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 2 — Financial > IdempotencyTest[0m
+[0;32m  │  ✓ testClientActionRateLimitBlocksExcessiveRequests[0m
+[0;32m  │  ✓ testClientActionRateLimitBlocksExcessiveRequests[0m
+[0;32m  │  ✓ testClientActionRateLimitBlocksExcessiveRequests[0m
+[0;32m  │  ✓ testConcurrentApprovalRaceConditionGuard[0m
+[0;32m  │  ✓ testConcurrentApprovalRaceConditionGuard[0m
+[0;32m  │  ✓ testConcurrentApprovalRaceConditionGuard[0m
+[0;32m  │  ✓ testCsrfAjaxCheckDoesNotRotateToken[0m
+[0;32m  │  ✓ testCsrfCheckAcceptsValidToken[0m
+[0;32m  │  ✓ testCsrfCheckRejectsEmptyToken[0m
+[0;32m  │  ✓ testCsrfCheckRejectsInvalidToken[0m
+[0;32m  │  ✓ testCsrfTokenIsNonEmptyHex[0m
+[0;32m  │  ✓ testCsrfTokenIsNonEmptyHex[0m
+[0;32m  │  ✓ testCsrfTokenIsNonEmptyHex[0m
+[0;32m  │  ✓ testCsrfTokenRotatesAfterSuccessfulCheck[0m
+[0;32m  │  ✓ testDepositIdempotencyKeyPreventsDoubleInsert[0m
+[0;32m  │  ✓ testPasswordResetTokenSingleUse[0m
+[0;32m  │  ✓ testPasswordResetTokenSingleUse[0m
+[0;32m  │  ✓ testPasswordResetTokenSingleUse[0m
+[0;32m  │  ✓ testPasswordResetTokenSingleUse[0m
+[0;32m  │  ✓ testWebhookDeduplicationViaDealId[0m
+[0;32m  │  ✓ testWebhookDeduplicationViaDealId[0m
+[0;32m  │  ✓ testWithdrawalConcurrentApprovalGuard[0m
+[0;32m  │  ✓ testWithdrawalConcurrentApprovalGuard[0m
+[0;31m  │  ✗ testClientActionRateLimitBlocksExcessiveRequests[0m
+[0;31m  │    → 4th request must BE rate-limited (over limit of 3)[0m
+[0;90m  │    @ C:\crm\tests\TestCase.php:301[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 2 — Financial > WithdrawalBoundaryTest[0m
+[0;32m  │  ✓ testDualApprovalRequiresBothFlags[0m
+[0;32m  │  ✓ testDualApprovalRequiresBothFlags[0m
+[0;32m  │  ✓ testFloatingPointArithmeticPrecision[0m
+[0;32m  │  ✓ testFloatingPointArithmeticPrecision[0m
+[0;32m  │  ✓ testFloatingPointArithmeticPrecision[0m
+[0;32m  │  ✓ testHighValueWithdrawalFlaggedAtThreshold[0m
+[0;32m  │  ✓ testJpyConversionRoundingCorrect[0m
+[0;32m  │  ✓ testJpyConversionRoundingCorrect[0m
+[0;32m  │  ✓ testNegativeEquityWithdrawalBlocked[0m
+[0;32m  │  ✓ testNegativeEquityWithdrawalBlocked[0m
+[0;32m  │  ✓ testNegativeEquityWithdrawalBlocked[0m
+[0;32m  │  ✓ testNegativeWithdrawalAmountValidation[0m
+[0;32m  │  ✓ testRejectedWithdrawalAllowsResubmission[0m
+[0;32m  │  ✓ testRejectedWithdrawalAllowsResubmission[0m
+[0;32m  │  ✓ testRejectedWithdrawalAllowsResubmission[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalBoundaryMatrix[0m
+[0;32m  │  ✓ testWithdrawalExactlyEqualToFreeMarginAllowed[0m
+[0;32m  │  ✓ testWithdrawalExceedingBalanceBlockedAtApiCheck[0m
+[0;32m  │  ✓ testWithdrawalFlaggedWhenKYCNotApproved[0m
+[0;32m  │  ✓ testWithdrawalFlaggedWhenKYCNotApproved[0m
+[0;32m  │  ✓ testWithdrawalLimitedToFreeMarginNotBalance[0m
+[0;32m  │  ✓ testWithdrawalLimitedToFreeMarginNotBalance[0m
+[0;32m  │  ✓ testWithdrawalLimitedToFreeMarginNotBalance[0m
+[0;32m  │  ✓ testWithdrawalOneCentOverFreeMarginBlocked[0m
+[0;32m  │  ✓ testWithdrawalVelocityFlaggedAfterThreeIn24h[0m
+[0;32m  │  ✓ testWithdrawalVelocityFlaggedAfterThreeIn24h[0m
+[0;32m  │  ✓ testZeroAmountWithdrawalRejected[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 3 — IB > CircularReferenceTest[0m
+[0;32m  │  ✓ testCircularReferenceDetectionFunction[0m
+[0;32m  │  ✓ testCircularReferenceDetectionFunction[0m
+[0;32m  │  ✓ testIBCannotReferenceItselfAsParent[0m
+[0;32m  │  ✓ testIBCannotReferenceItselfAsParent[0m
+[0;32m  │  ✓ testIBCannotReferenceItselfAsParent[0m
+[0;32m  │  ✓ testIBReassignmentRoutesCommissionsToNewParent[0m
+[0;32m  │  ✓ testIBReassignmentRoutesCommissionsToNewParent[0m
+[0;32m  │  ✓ testIBReassignmentRoutesCommissionsToNewParent[0m
+[0;32m  │  ✓ testIBWithNoRateConfiguredSkippedSilently[0m
+[0;32m  │  ✓ testIBWithNoRateConfiguredSkippedSilently[0m
+[0;32m  │  ✓ testMaxLevelLimitEnforced[0m
+[0;32m  │  ✓ testMaxLevelLimitEnforced[0m
+[0;32m  │  ✓ testMaxLevelLimitEnforced[0m
+[0;32m  │  ✓ testReversedTradeTriggersCommissionClawback[0m
+[0;32m  │  ✓ testReversedTradeTriggersCommissionClawback[0m
+[0;32m  │  ✓ testReversedTradeTriggersCommissionClawback[0m
+[0;32m  │  ✓ testReversedTradeTriggersCommissionClawback[0m
+[0;32m  │  ✓ testThreeNodeCircularChainTerminates[0m
+[0;32m  │  ✓ testThreeNodeCircularChainTerminates[0m
+[0;32m  │  ✓ testThreeNodeCircularChainTerminates[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 3 — IB > CommissionCalculationTest[0m
+[0;32m  │  ✓ testClientWithNoIBProducesNoCommission[0m
+[0;32m  │  ✓ testCommissionNotificationCreatedForIB[0m
+[0;32m  │  ✓ testCommissionNotificationCreatedForIB[0m
+[0;32m  │  ✓ testCommissionRateSnapshotAtTradeTime[0m
+[0;32m  │  ✓ testCommissionRateSnapshotAtTradeTime[0m
+[0;32m  │  ✓ testDeduplicationPreventsDoubleCommission[0m
+[0;32m  │  ✓ testDeduplicationPreventsDoubleCommission[0m
+[0;32m  │  ✓ testFractionalLotCommission[0m
+[0;32m  │  ✓ testIBTotalCommissionUpdatedOnTrade[0m
+[0;32m  │  ✓ testIBTotalCommissionUpdatedOnTrade[0m
+[0;32m  │  ✓ testInactiveIBProducesNoCommission[0m
+[0;32m  │  ✓ testLargeLotCommission[0m
+[0;32m  │  ✓ testMicroLotCommissionNonZero[0m
+[0;32m  │  ✓ testNegativeLotsProducesNoCommission[0m
+[0;32m  │  ✓ testPerIBGroupRateOverridesGlobalRate[0m
+[0;32m  │  ✓ testStandardLotCommissionOneFullLot[0m
+[0;32m  │  ✓ testUnknownGroupProducesNoCommission[0m
+[0;32m  │  ✓ testZeroLotsProducesNoCommission[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 3 — IB > HierarchyTest[0m
+[0;32m  │  ✓ testCircularReferenceInIBChainDoesNotInfiniteLoop[0m
+[0;32m  │  ✓ testCircularReferenceInIBChainDoesNotInfiniteLoop[0m
+[0;32m  │  ✓ testCommissionLevelNumberStoredCorrectly[0m
+[0;32m  │  ✓ testCommissionLevelNumberStoredCorrectly[0m
+[0;32m  │  ✓ testCommissionLevelNumberStoredCorrectly[0m
+[0;32m  │  ✓ testCommissionRateSanityCheck[0m
+[0;32m  │  ✓ testCommissionRateSanityCheck[0m
+[0;32m  │  ✓ testCommissionRecordsSumMatchesIBTotalCommission[0m
+[0;32m  │  ✓ testCommissionRecordsSumMatchesIBTotalCommission[0m
+[0;32m  │  ✓ testMultipleClientsUnderSameIB[0m
+[0;32m  │  ✓ testSuspendedIBInChainStopsCommissionPropagation[0m
+[0;32m  │  ✓ testSuspendedIBInChainStopsCommissionPropagation[0m
+[0;32m  │  ✓ testSuspendedIBInChainStopsCommissionPropagation[0m
+[0;32m  │  ✓ testSymbolStoredInCommissionRecord[0m
+[0;32m  │  ✓ testThreeTierHierarchyAllTiersReceiveCommission[0m
+[0;32m  │  ✓ testThreeTierHierarchyAllTiersReceiveCommission[0m
+[0;32m  │  ✓ testThreeTierHierarchyAllTiersReceiveCommission[0m
+[0;32m  │  ✓ testThreeTierHierarchyAllTiersReceiveCommission[0m
+[0;32m  │  ✓ testTwoTierHierarchyCommissionFlow[0m
+[0;32m  │  ✓ testTwoTierHierarchyCommissionFlow[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 4 — Security > InputValidationTest[0m
+[0;32m  │  ✓ testCSPHeaderDefined[0m
+[0;32m  │  ✓ testCSPHeaderDefined[0m
+[0;32m  │  ✓ testCSPHeaderDefined[0m
+[0;32m  │  ✓ testCsrfFieldRendersCorrectHTMLInput[0m
+[0;32m  │  ✓ testCsrfFieldRendersCorrectHTMLInput[0m
+[0;32m  │  ✓ testCsrfFieldRendersCorrectHTMLInput[0m
+[0;32m  │  ✓ testCsrfFieldRendersCorrectHTMLInput[0m
+[0;32m  │  ✓ testCsrfFieldRendersCorrectHTMLInput[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEmailValidationFiltersInvalidAddresses[0m
+[0;32m  │  ✓ testEscapeEncodesAllHtmlSpecialChars[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testFileExtensionValidation[0m
+[0;32m  │  ✓ testMoneyFunctionOutputSafe[0m
+[0;32m  │  ✓ testMoneyFunctionOutputSafe[0m
+[0;32m  │  ✓ testMoneyFunctionOutputSafe[0m
+[0;32m  │  ✓ testMoneyFunctionOutputSafe[0m
+[0;32m  │  ✓ testMoneyFunctionOutputSafe[0m
+[0;32m  │  ✓ testPathTraversalFilenameDetected[0m
+[0;32m  │  ✓ testPathTraversalFilenameDetected[0m
+[0;32m  │  ✓ testPathTraversalFilenameDetected[0m
+[0;32m  │  ✓ testPathTraversalFilenameDetected[0m
+[0;32m  │  ✓ testPathTraversalFilenameDetected[0m
+[0;32m  │  ✓ testSQLInjectionCannotDropTables[0m
+[0;32m  │  ✓ testSQLInjectionCannotDropTables[0m
+[0;32m  │  ✓ testSQLInjectionCannotDropTables[0m
+[0;32m  │  ✓ testSQLInjectionPrevention[0m
+[0;32m  │  ✓ testSQLInjectionPrevention[0m
+[0;32m  │  ✓ testSQLInjectionPrevention[0m
+[0;32m  │  ✓ testSQLInjectionPrevention[0m
+[0;32m  │  ✓ testSQLInjectionPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testSSRFPrevention[0m
+[0;32m  │  ✓ testTOTPCodeValidation[0m
+[0;32m  │  ✓ testTOTPCodeValidation[0m
+[0;32m  │  ✓ testTOTPCodeValidation[0m
+[0;32m  │  ✓ testTOTPCodeValidation[0m
+[0;32m  │  ✓ testTOTPCodeValidation[0m
+[0;32m  │  ✓ testTOTPWrongCodeRejected[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;32m  │  ✓ testXSSPayloadEncodedByEscapeFunction[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 4 — Security > RBACTest[0m
+[0;32m  │  ✓ testAdminWithPermissionsAccessesAllowedSection[0m
+[0;32m  │  ✓ testAdminWithPermissionsAccessesAllowedSection[0m
+[0;32m  │  ✓ testAdminWithPermissionsAccessesAllowedSection[0m
+[0;32m  │  ✓ testAdminWithPermissionsAccessesAllowedSection[0m
+[0;32m  │  ✓ testAdminWithPermissionsBlockedFromUnlistedSection[0m
+[0;32m  │  ✓ testAdminWithPermissionsBlockedFromUnlistedSection[0m
+[0;32m  │  ✓ testAuditLogCreatedOnSensitiveActions[0m
+[0;32m  │  ✓ testAuditLogCreatedOnSensitiveActions[0m
+[0;32m  │  ✓ testAuditLogCreatedOnSensitiveActions[0m
+[0;32m  │  ✓ testAuditLogCreatedOnSensitiveActions[0m
+[0;32m  │  ✓ testBulkExportRestrictedToAuthorizedRoles[0m
+[0;32m  │  ✓ testBulkExportRestrictedToAuthorizedRoles[0m
+[0;32m  │  ✓ testDocumentAccessRequiresOwnershipCheck[0m
+[0;32m  │  ✓ testDocumentAccessRequiresOwnershipCheck[0m
+[0;32m  │  ✓ testErrorMessagesDoNotLeakPII[0m
+[0;32m  │  ✓ testErrorMessagesDoNotLeakPII[0m
+[0;32m  │  ✓ testErrorMessagesDoNotLeakPII[0m
+[0;32m  │  ✓ testIDORClientCannotAccessOtherClientsDeposits[0m
+[0;32m  │  ✓ testIDORClientCannotAccessOtherClientsDeposits[0m
+[0;32m  │  ✓ testKYCManualOverrideAllowedForSuperadmin[0m
+[0;32m  │  ✓ testKYCManualOverrideRequiresSuperadmin[0m
+[0;32m  │  ✓ testMassAssignmentProtection[0m
+[0;32m  │  ✓ testMassAssignmentProtection[0m
+[0;32m  │  ✓ testMassAssignmentProtection[0m
+[0;32m  │  ✓ testMassAssignmentProtection[0m
+[0;32m  │  ✓ testRoleComesFromDatabaseNotFromRequest[0m
+[0;32m  │  ✓ testRoleComesFromDatabaseNotFromRequest[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSensitiveDataMaskedForLowPrivilegeRole[0m
+[0;32m  │  ✓ testSuperadminAlwaysHasAccess[0m
+[0;32m  │  ✓ testSuperadminAlwaysHasAccess[0m
+[0;32m  │  ✓ testSuperadminAlwaysHasAccess[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 4 — Security > SessionTest[0m
+[0;32m  │  ✓ testAuthenticatedAdminSessionRecognized[0m
+[0;32m  │  ✓ testAuthenticatedAdminSessionRecognized[0m
+[0;32m  │  ✓ testClientSessionIsolation[0m
+[0;32m  │  ✓ testClientSessionIsolation[0m
+[0;32m  │  ✓ testClientSessionIsolation[0m
+[0;32m  │  ✓ testExpiredPasswordResetTokenRejected[0m
+[0;32m  │  ✓ testJWTAlgorithmWhitelistingRequired[0m
+[0;32m  │  ✓ testJWTAlgorithmWhitelistingRequired[0m
+[0;32m  │  ✓ testLoginRateLimitAppliedPerIPAndIdentifier[0m
+[0;32m  │  ✓ testLoginRateLimitAppliedPerIPAndIdentifier[0m
+[0;32m  │  ✓ testLoginRateLimitAppliedPerIPAndIdentifier[0m
+[0;32m  │  ✓ testPasswordResetTokenIsSecurelyGenerated[0m
+[0;32m  │  ✓ testPasswordResetTokenIsSecurelyGenerated[0m
+[0;32m  │  ✓ testPasswordResetTokenIsSecurelyGenerated[0m
+[0;32m  │  ✓ testPasswordResetTokenStoredAsHash[0m
+[0;32m  │  ✓ testPasswordResetTokenStoredAsHash[0m
+[0;32m  │  ✓ testPasswordResetTokenStoredAsHash[0m
+[0;32m  │  ✓ testPermissionsLoadedFreshFromDatabase[0m
+[0;32m  │  ✓ testPermissionsLoadedFreshFromDatabase[0m
+[0;32m  │  ✓ testPermissionsLoadedFreshFromDatabase[0m
+[0;32m  │  ✓ testPermissionsLoadedFreshFromDatabase[0m
+[0;32m  │  ✓ testSessionDestroyedOnLogout[0m
+[0;32m  │  ✓ testSessionDestroyedOnLogout[0m
+[0;32m  │  ✓ testSessionIdRegeneratesOnLogin[0m
+[0;32m  │  ✓ testSessionIdRegeneratesOnLogin[0m
+[0;32m  │  ✓ testUnauthenticatedAdminAccessRedirects[0m
+[0;32m  │  ✓ testUsedPasswordResetTokenRejectedOnReuse[0m
+[0;32m  │  ✓ testUsedPasswordResetTokenRejectedOnReuse[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 5 — KYC > DataAccuracyTest[0m
+[0;32m  │  ✓ testActiveBannersReturnedForCorrectTarget[0m
+[0;32m  │  ✓ testActiveBannersReturnedForCorrectTarget[0m
+[0;32m  │  ✓ testActiveBannersReturnedForCorrectTarget[0m
+[0;32m  │  ✓ testActiveBannersReturnedForCorrectTarget[0m
+[0;32m  │  ✓ testAmountFormattingPrecision[0m
+[0;32m  │  ✓ testAmountFormattingPrecision[0m
+[0;32m  │  ✓ testAmountFormattingPrecision[0m
+[0;32m  │  ✓ testAmountFormattingPrecision[0m
+[0;32m  │  ✓ testCOALESCEPreventsNullInAggregates[0m
+[0;32m  │  ✓ testCOALESCEPreventsNullInAggregates[0m
+[0;32m  │  ✓ testClientTagsIsolatedPerClient[0m
+[0;32m  │  ✓ testClientTagsIsolatedPerClient[0m
+[0;32m  │  ✓ testClientTagsIsolatedPerClient[0m
+[0;32m  │  ✓ testClientTagsIsolatedPerClient[0m
+[0;32m  │  ✓ testClientTagsIsolatedPerClient[0m
+[0;32m  │  ✓ testDateBoundaryConsistentWithUTC[0m
+[0;32m  │  ✓ testDepositTotalMatchesSumOfApprovedDeposits[0m
+[0;32m  │  ✓ testDuplicateTagNotCreated[0m
+[0;32m  │  ✓ testDuplicateTagNotCreated[0m
+[0;32m  │  ✓ testEmptyDataStateProducesNoNaN[0m
+[0;32m  │  ✓ testEmptyDataStateProducesNoNaN[0m
+[0;32m  │  ✓ testEmptyDataStateProducesNoNaN[0m
+[0;32m  │  ✓ testEmptyDataStateProducesNoNaN[0m
+[0;32m  │  ✓ testKYCTransitionCreatesAuditLogEntry[0m
+[0;32m  │  ✓ testKYCTransitionCreatesAuditLogEntry[0m
+[0;32m  │  ✓ testKYCTransitionCreatesAuditLogEntry[0m
+[0;32m  │  ✓ testKYCTransitionCreatesAuditLogEntry[0m
+[0;32m  │  ✓ testKYCTransitionCreatesAuditLogEntry[0m
+[0;32m  │  ✓ testNetFlowCalculationAccurate[0m
+[0;32m  │  ✓ testNotificationsIsolatedToUser[0m
+[0;32m  │  ✓ testNotificationsIsolatedToUser[0m
+[0;32m  │  ✓ testNotificationsIsolatedToUser[0m
+[0;32m  │  ✓ testNotificationsIsolatedToUser[0m
+[0;32m  │  ✓ testPercentageCalculationWithZeroBase[0m
+[0;32m  │  ✓ testSettingFunctionReturnsCorrectValues[0m
+[0;32m  │  ✓ testSettingFunctionReturnsCorrectValues[0m
+[0;32m  │  ✓ testSettingFunctionReturnsCorrectValues[0m
+[0;32m  │  ✓ testTimestampsStoredInUTC[0m
+[0;32m  │  ✓ testTimestampsStoredInUTC[0m
+[0;32m  │  ✓ testTimestampsStoredInUTC[0m
+[0;32m  │  ✓ testUnreadNotificationCountAccurate[0m
+[0;32m  │  ✓ testUnreadNotificationCountAccurate[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 5 — KYC > DocumentUploadTest[0m
+[0;32m  │  ✓ testCorruptedPDFRejected[0m
+[0;32m  │  ✓ testDocumentStoredNameIsSystemGenerated[0m
+[0;32m  │  ✓ testDocumentStoredNameIsSystemGenerated[0m
+[0;32m  │  ✓ testDocumentStoredNameIsSystemGenerated[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testFileTypeValidationMatrix[0m
+[0;32m  │  ✓ testKYCDocumentsNotDirectlyWebAccessible[0m
+[0;32m  │  ✓ testKYCDocumentsNotDirectlyWebAccessible[0m
+[0;32m  │  ✓ testKYCDocumentsNotDirectlyWebAccessible[0m
+[0;32m  │  ✓ testKYCDocumentsNotDirectlyWebAccessible[0m
+[0;32m  │  ✓ testMultipleDocumentTypesCanBeUploaded[0m
+[0;32m  │  ✓ testOversizedFileRejected[0m
+[0;32m  │  ✓ testOversizedFileRejected[0m
+[0;32m  │  ✓ testOversizedFileRejected[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testPathTraversalFilenamesSanitized[0m
+[0;32m  │  ✓ testRenamedExeFileRejectedByMagicBytes[0m
+[0;32m  │  ✓ testRenamedExeFileRejectedByMagicBytes[0m
+[0;32m  │  ✓ testRenamedExeFileRejectedByMagicBytes[0m
+[0;32m  │  ✓ testSVGFileBlockedDueToXSSRisk[0m
+[0;32m  │  ✓ testUploadedFileStoredWithAutoGeneratedName[0m
+[0;32m  │  ✓ testUploadedFileStoredWithAutoGeneratedName[0m
+[0;32m  │  ✓ testUploadedFileStoredWithAutoGeneratedName[0m
+[0;32m  │  ✓ testValidJpegPassesAllChecks[0m
+[0;32m  │  ✓ testValidJpegPassesAllChecks[0m
+[0;32m  │  ✓ testValidJpegPassesAllChecks[0m
+[0;32m  │  ✓ testZeroByteFileRejected[0m
+[0;32m  │  ✓ testZeroByteFileRejected[0m
+[0;90m  └─────────────────────[0m
+[0;36m
+  ┌─ Domain 5 — KYC > KYCStateMachineTest[0m
+[0;32m  │  ✓ testAllDocumentsApprovedSetsClientApproved[0m
+[0;32m  │  ✓ testAllDocumentsApprovedSetsClientApproved[0m
+[0;32m  │  ✓ testAllDocumentsApprovedSetsClientApproved[0m
+[0;32m  │  ✓ testAllDocumentsApprovedSetsClientApproved[0m
+[0;32m  │  ✓ testApprovedStatusCannotRegressToNone[0m
+[0;32m  │  ✓ testApprovedStatusCannotRegressToNone[0m
+[0;32m  │  ✓ testConcurrentKYCReviewHandled[0m
+[0;32m  │  ✓ testConcurrentKYCReviewHandled[0m
+[0;32m  │  ✓ testConcurrentKYCReviewHandled[0m
+[0;32m  │  ✓ testDocumentUploadSetsPendingStatus[0m
+[0;32m  │  ✓ testDocumentUploadSetsPendingStatus[0m
+[0;32m  │  ✓ testKYCOverrideRequiresReason[0m
+[0;32m  │  ✓ testKYCOverrideRequiresReason[0m
+[0;32m  │  ✓ testKYCStatusConsistentAfterApproval[0m
+[0;32m  │  ✓ testKYCStatusConsistentAfterApproval[0m
+[0;32m  │  ✓ testKYCStatusConsistentAfterApproval[0m
+[0;32m  │  ✓ testKYCStatusConsistentAfterApproval[0m
+[0;32m  │  ✓ testMixedApprovedAndPendingLeavesStatusPending[0m
+[0;32m  │  ✓ testMixedApprovedAndPendingLeavesStatusPending[0m
+[0;32m  │  ✓ testMixedApprovedAndPendingLeavesStatusPending[0m
+[0;32m  │  ✓ testReUploadAfterRejectionResetsToPending[0m
+[0;32m  │  ✓ testReUploadAfterRejectionResetsToPending[0m
+[0;32m  │  ✓ testReUploadAfterRejectionResetsToPending[0m
+[0;32m  │  ✓ testReUploadAfterRejectionResetsToPending[0m
+[0;32m  │  ✓ testRejectedDocumentSetsClientRejected[0m
+[0;32m  │  ✓ testRejectionReasonStoredWithDocument[0m
+[0;32m  │  ✓ testRejectionReasonStoredWithDocument[0m
+[0;32m  │  ✓ testSuspendedClientLockedOut[0m
+[0;32m  │  ✓ testSuspendedClientLockedOut[0m
+[0;32m  │  ✓ testSuspendedClientLockedOut[0m
+[0;32m  │  ✓ testSuspendedClientLockedOut[0m
+[0;90m  └─────────────────────[0m
+[0m[0m
+[0;90m══════════════════════════════════════════════════════[0m
+[1;37m  Results: 489 tests · 229.621s[0m
+[0;32m  ✓ Passed:  488[0m
+[0;31m  ✗ Failed:  1[0m
+[0;90m══════════════════════════════════════════════════════[0m
+[0m[0m
+[0;31m  1 TEST(S) FAILED — see details above[0m
+[0m[0m
+
+  HTML report: C:\crm\tests/reports/report_20260517_131452.html

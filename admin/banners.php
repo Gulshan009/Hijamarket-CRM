@@ -55,9 +55,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             if (!$title)     { $msg = 'Banner title is required.'; $msgType = 'danger'; }
             elseif (!$imageUrl) { $msg = 'Please upload an image or provide a valid image URL.'; $msgType = 'danger'; }
             else {
-                dbExec("INSERT INTO crm_banners (title, image_url, link_url, target, starts_at, expires_at, is_active, created_by)
-                        VALUES (?,?,?,?,?,?,1,?)",
-                    [$title, $imageUrl, $linkUrl, $target, $startsAt, $expiresAt, $admin->id]);
+                $targetCountries  = array_filter(array_map('trim', explode(',', $_POST['target_countries']??'')));
+                $targetKycLevels  = array_filter(array_map('intval', explode(',', $_POST['target_kyc_levels']??'')));
+                $targetClientTypes= array_filter(array_map('intval', explode(',', $_POST['target_client_types']??'')));
+                $priority         = (int)($_POST['priority']??0);
+                dbExec("INSERT INTO crm_banners (title, image_url, link_url, target, starts_at, expires_at, is_active, created_by, target_countries, target_kyc_levels, target_client_types, priority)
+                        VALUES (?,?,?,?,?,?,1,?,?,?,?,?)",
+                    [$title, $imageUrl, $linkUrl, $target, $startsAt, $expiresAt, $admin->id,
+                     $targetCountries ? json_encode($targetCountries) : null,
+                     $targetKycLevels ? json_encode($targetKycLevels) : null,
+                     $targetClientTypes ? json_encode($targetClientTypes) : null,
+                     $priority]);
                 audit($admin->id, $admin->name, 'create_banner', 'banner', 0, "Created banner: $title → $target");
                 $msg = 'Banner created successfully.'; $msgType = 'success';
             }
@@ -94,8 +102,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
         $startsAt = trim($_POST['starts_at'] ?? '') ?: null;
         $expiresAt= trim($_POST['expires_at'] ?? '') ?: null;
         if ($title && $id) {
-            dbAffect("UPDATE crm_banners SET title=?,link_url=?,target=?,starts_at=?,expires_at=? WHERE id=?",
-                [$title, $linkUrl, $target, $startsAt, $expiresAt, $id]);
+            $targetCountries  = array_filter(array_map('trim', explode(',', $_POST['target_countries']??'')));
+            $targetKycLevels  = array_filter(array_map('intval', explode(',', $_POST['target_kyc_levels']??'')));
+            $targetClientTypes= array_filter(array_map('intval', explode(',', $_POST['target_client_types']??'')));
+            $priority         = (int)($_POST['priority']??0);
+            dbAffect("UPDATE crm_banners SET title=?,link_url=?,target=?,starts_at=?,expires_at=?,target_countries=?,target_kyc_levels=?,target_client_types=?,priority=? WHERE id=?",
+                [$title, $linkUrl, $target, $startsAt, $expiresAt,
+                 $targetCountries ? json_encode($targetCountries) : null,
+                 $targetKycLevels ? json_encode($targetKycLevels) : null,
+                 $targetClientTypes ? json_encode($targetClientTypes) : null,
+                 $priority, $id]);
             $msg = 'Banner updated.'; $msgType = 'success';
         }
     }
@@ -312,7 +328,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function editBanner(d) {
   document.getElementById('eb-id').value     = d.id;
   document.getElementById('eb-title').value  = d.title;

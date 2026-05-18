@@ -243,7 +243,7 @@ ob_start(); ?>
   .btn-xs{padding:3px 6px;font-size:10px}
 }
 </style>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function toggle(id){
   const el=document.getElementById(id);
   const arr=document.getElementById('arr-'+id);

@@ -139,7 +139,7 @@ if ($ctProfitDue)       $actionItems[] = ['label' => "CT profit deduction not do
   <span style="font-size:12px;color:var(--red)"><i class="fa-solid fa-triangle-exclamation" style="margin-right:4px"></i><?= $apiHealth['totalFailedTrades'] ?> failed</span>
   <?php endif; ?>
   <?php if($apiHealth['lastError']): ?>
-  <span style="font-size:11px;color:var(--red);max-width:300px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap" title="<?= e($apiHealth['lastError']) ?>">
+  <span style="font-size:11px;color:var(--red);max-width:min(300px,100%);text-overflow:ellipsis;overflow:hidden;white-space:nowrap" title="<?= e($apiHealth['lastError']) ?>">
     <i class="fa-solid fa-bug" style="margin-right:4px"></i><?= e(substr($apiHealth['lastError'],0,60)) ?>…
   </span>
   <?php endif; ?>
@@ -252,7 +252,7 @@ if ($ctProfitDue)       $actionItems[] = ['label' => "CT profit deduction not do
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   const labels = <?= json_encode($chartLabels) ?>;
   const depData = <?= json_encode($chartDep) ?>;

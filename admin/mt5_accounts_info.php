@@ -253,7 +253,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 // ── Cached live data (login → data object) ─────────────
 const _cache = {};
 const _rows  = Array.from(document.querySelectorAll('#acct-tbody tr[data-login]'));

@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         if (!password_verify($cur,$row->password??'')) { $msg='Current password incorrect.'; $msgType='danger'; }
         elseif (strlen($new1)<6) { $msg='New password must be at least 6 characters.'; $msgType='danger'; }
         elseif ($new1!==$new2) { $msg='Passwords do not match.'; $msgType='danger'; }
-        else { dbAffect("UPDATE crm_clients SET password=?,plain_password=? WHERE id=?",[password_hash($new1,PASSWORD_BCRYPT),$new1,$client->id]); $msg='Password changed.'; $msgType='success'; }
+        else { dbAffect("UPDATE crm_clients SET password=? WHERE id=?",[password_hash($new1,PASSWORD_BCRYPT),$client->id]); $msg='Password changed successfully.'; $msgType='success'; }
     }
 }
 

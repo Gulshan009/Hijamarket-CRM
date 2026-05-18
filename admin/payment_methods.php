@@ -277,7 +277,7 @@ ob_start(); ?>
 </div>
 
 <?php if(!$edit): ?>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 document.addEventListener('DOMContentLoaded',function(){
   <?php if($msg && $msgType==='success'): ?>
   // auto-close modal on success

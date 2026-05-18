@@ -1,4 +1,4 @@
-﻿<?php
+﻿﻿<?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $ib = require_ib();
@@ -8,7 +8,7 @@ $levelFilter = (int)($_GET['lvl']??0);  // 0 = all
 $page        = max(1,(int)($_GET['p']??1));
 $perPage     = 50;
 
-// â”€â”€ Recursive IB-tree: walk downline IBs up to 20 levels deep â”€â”€
+// â"€â"€ Recursive IB-tree: walk downline IBs up to 20 levels deep â"€â"€
 // Level 1 = current IB's own clients
 // Level 2 = clients of direct sub-IBs, etc.
 $treeStmt = $crm_db->prepare("
@@ -33,7 +33,7 @@ foreach ($treeRows as $row) {
     if ((int)$row['level'] > $maxLevel) $maxLevel = (int)$row['level'];
 }
 
-// â”€â”€ Level summary stats â”€â”€
+// â"€â"€ Level summary stats â"€â"€
 $levelStats = [];
 if ($ibLevelMap) {
     $ph = implode(',', array_keys($ibLevelMap));
@@ -56,7 +56,7 @@ if ($ibLevelMap) {
 }
 $totalClients = array_sum(array_column($levelStats, 'cnt'));
 
-// â”€â”€ Build filtered WHERE + fetch rows â”€â”€
+// â"€â"€ Build filtered WHERE + fetch rows â"€â"€
 $allIbIds = array_keys($ibLevelMap) ?: [0];
 $activeIds = ($levelFilter > 0 && isset($levelIbMap[$levelFilter]))
     ? $levelIbMap[$levelFilter]
@@ -93,7 +93,7 @@ $clients = $ibLevelMap ? dbRows(
 ) : [];
 $pages = max(1,ceil($total/$perPage));
 
-// â”€â”€ MT5 accounts for this page â”€â”€
+// â"€â"€ MT5 accounts for this page â"€â"€
 $clientIds = array_map(fn($c) => (int)$c->id, $clients);
 $mt5Map = [];
 if ($clientIds) {
@@ -122,7 +122,7 @@ ob_start();
   <div style="font-size:.85rem;color:var(--fg2)"><?= number_format($totalClients) ?> total clients</div>
 </div>
 
-<!-- â”€â”€ Level summary cards â”€â”€ -->
+<!-- â"€â"€ Level summary cards â"€â"€ -->
 <?php if($levelStats): ?>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">
   <a href="?q=<?= urlencode($search) ?>&lvl=0" style="text-decoration:none">
@@ -146,7 +146,7 @@ ob_start();
 </div>
 <?php endif; ?>
 
-<!-- â”€â”€ Filter bar â”€â”€ -->
+<!-- â"€â"€ Filter bar â"€â"€ -->
 <div class="card" style="margin-bottom:14px">
   <div style="padding:12px 16px">
     <form method="get" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -168,7 +168,7 @@ ob_start();
   </div>
 </div>
 
-<!-- â”€â”€ Client Table â”€â”€ -->
+<!-- â"€â"€ Client Table â"€â"€ -->
 <div class="card">
   <div class="card-header">
     <h2><i class="fa-solid fa-list"></i>
@@ -207,26 +207,26 @@ ob_start();
         </td>
         <td style="font-weight:600"><?= e($c->first_name.' '.$c->last_name) ?></td>
         <td style="font-size:.83rem;color:var(--fg2)"><?= e($c->email) ?></td>
-        <td style="font-size:.83rem;color:var(--fg2)"><?= e($c->country??'â€”') ?></td>
+        <td style="font-size:.83rem;color:var(--fg2)"><?= e($c->country??' - ') ?></td>
         <td>
           <?php if($logins): foreach($logins as $ml): ?>
             <code class="mt5-login-tag" style="display:block;font-size:.81rem"><?= $ml ?></code>
-          <?php endforeach; else: ?><span style="color:var(--fg3)">â€”</span><?php endif; ?>
+          <?php endforeach; else: ?><span style="color:var(--fg3)"> - </span><?php endif; ?>
         </td>
         <td style="font-weight:600;color:var(--green)">
           <?php if($logins): foreach($logins as $ml): ?>
             <span class="mt5-val mt5-balance-<?= $ml ?>" style="display:block;font-size:.83rem"><i class="fa-solid fa-circle-notch fa-spin" style="font-size:.7rem;color:var(--fg3)"></i></span>
-          <?php endforeach; else: ?>â€”<?php endif; ?>
+          <?php endforeach; else: ?> - <?php endif; ?>
         </td>
         <td style="font-weight:600;color:#38bdf8">
           <?php if($logins): foreach($logins as $ml): ?>
             <span class="mt5-val mt5-equity-<?= $ml ?>" style="display:block;font-size:.83rem"><i class="fa-solid fa-circle-notch fa-spin" style="font-size:.7rem;color:var(--fg3)"></i></span>
-          <?php endforeach; else: ?>â€”<?php endif; ?>
+          <?php endforeach; else: ?> - <?php endif; ?>
         </td>
         <td>
           <?php if($logins): foreach($logins as $ml): ?>
             <span class="mt5-val mt5-profit-<?= $ml ?>" style="display:block;font-size:.83rem"><i class="fa-solid fa-circle-notch fa-spin" style="font-size:.7rem;color:var(--fg3)"></i></span>
-          <?php endforeach; else: ?>â€”<?php endif; ?>
+          <?php endforeach; else: ?> - <?php endif; ?>
         </td>
         <td><?= badge($c->status) ?></td>
         <td><?= badge($c->kyc_status) ?></td>
@@ -253,7 +253,7 @@ ob_start();
 </div>
 
 <?php if($allLogins): ?>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   var logins = <?= json_encode(array_values($allLogins)) ?>;
   if(!logins.length) return;
@@ -274,7 +274,7 @@ ob_start();
       var st=document.getElementById('mt5-load-status'); if(st) st.remove();
     })
     .catch(function(){
-      document.querySelectorAll('.mt5-val').forEach(el=>el.innerHTML='<span style="color:var(--fg3);font-size:.75rem">â€”</span>');
+      document.querySelectorAll('.mt5-val').forEach(el=>el.innerHTML='<span style="color:var(--fg3);font-size:.75rem"> - </span>');
       var st=document.getElementById('mt5-load-status');
       if(st) st.innerHTML='<span style="color:#f87171">MT5 offline</span>';
     });

@@ -1,11 +1,31 @@
-﻿<?php
+﻿﻿<?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
 $msg = $msgType = '';
 
-// â”€â”€ Single approve/reject â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Auto-approval helper ──────────────────────────────────────────────────────
+function tryAutoApproveDeposit(object $dep): bool {
+    $autoOn  = setting('auto_approve_deposits','0') === '1';
+    $maxAmt  = (float)(setting('auto_approve_max_amount','0') ?: 0);
+    $kycReq  = setting('auto_approve_kyc_required','1') !== '0';
+    if (!$autoOn || $maxAmt <= 0) return false;
+    if ((float)$dep->amount > $maxAmt) return false;
+    if ($kycReq) {
+        $kyc = dbVal("SELECT kyc_status FROM crm_clients WHERE id=?", [(int)$dep->client_id]);
+        if ($kyc !== 'approved') return false;
+    }
+    $res = apiPost('/api/balance/deposit', ['login'=>(int)$dep->mt5_login,'amount'=>(float)$dep->amount,'comment'=>"Auto-approved deposit #{$dep->id}"]);
+    if (!($res['success'] ?? false)) return false;
+    dbAffect("UPDATE crm_deposits SET status='approved',processed_at=NOW(),deal_id=?,auto_approved=1 WHERE id=?",
+        [$res['dealId']??0, $dep->id]);
+    notify('client',(int)$dep->client_id,'Deposit Approved','Your deposit of $'.number_format($dep->amount,2).' has been approved automatically.');
+    logClientEvent((int)$dep->client_id,'DEPOSIT_AUTO_APPROVED',"Auto-approved deposit #{$dep->id} \${$dep->amount}",0);
+    return true;
+}
+
+// ── Single approve/reject ─────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $action = $_POST['action']??'';
 
@@ -20,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                     [$admin->id,$res['dealId']??0,$did]);
                 notify('client',(int)$dep->client_id,'Deposit Approved','Your deposit of $'.number_format($dep->amount,2).' has been approved.');
                 logClientEvent((int)$dep->client_id,'DEPOSIT_APPROVED',"Admin {$admin->name} approved deposit #{$did} \${$dep->amount}",$admin->id);
+                fireEventNotification('deposit_approved',['client_id'=>$dep->client_id,'amount'=>$dep->amount,'deposit_id'=>$did]);
                 // MLM: propagate deposit to mlm_transactions and recheck referrer level
                 try {
                     if (!defined('RUNNING_CRON')) define('RUNNING_CRON', true);
@@ -46,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         }
     }
 
-    // â”€â”€ Bulk approve â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // â"€â"€ Bulk approve â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     elseif ($action === 'bulk_approve') {
         $ids = array_map('intval', (array)($_POST['sel']??[]));
         $ok=0; $fail=0;
@@ -196,7 +217,7 @@ ob_start(); ?>
       <td>
         <?php if($d->receipt_file): ?>
         <a onclick="viewReceipt('<?= UPLOAD_URL.'receipts/'.e($d->receipt_file) ?>')" href="javascript:void(0)" class="btn btn-xs btn-outline" title="View receipt"><i class="fa-solid fa-image"></i></a>
-        <?php else: ?><span style="color:var(--fg2);font-size:11px">â€”</span><?php endif; ?>
+        <?php else: ?><span style="color:var(--fg2);font-size:11px"> - </span><?php endif; ?>
       </td>
       <td><?= badge($d->status) ?></td>
       <td style="white-space:nowrap">
@@ -244,7 +265,7 @@ ob_start(); ?>
   </div>
 </div></div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function quickApprove(id){
   if(!confirm('Approve this deposit? This will credit the MT5 account.')) return;
   document.getElementById('approve-dep-id').value=id;

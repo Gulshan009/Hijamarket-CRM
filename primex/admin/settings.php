@@ -1,4 +1,4 @@
-﻿<?php
+﻿﻿<?php
 require_once dirname(__DIR__).'/bootstrap.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_px_admin();
@@ -216,7 +216,7 @@ include __DIR__.'/_layout.php';
                class="form-control" placeholder="e.g. real\USD\PrimeX" style="<?=empty($settings['mt5_primex_group']??'') ? 'border-color:#f87171' : ''?>">
         <div style="font-size:11px;color:var(--fg3);margin-top:4px">The MT5 server group name for new PrimeX accounts. Must match exactly (case-sensitive).</div>
         <?php if(empty($settings['mt5_primex_group']??'')): ?>
-        <div style="font-size:12px;color:#f87171;margin-top:4px"><i class="fa fa-triangle-exclamation"></i> Not configured â€” users cannot open new MT5 accounts until this is set.</div>
+        <div style="font-size:12px;color:#f87171;margin-top:4px"><i class="fa fa-triangle-exclamation"></i> Not configured  -  users cannot open new MT5 accounts until this is set.</div>
         <?php endif; ?>
       </div>
       <div class="form-group">
@@ -230,7 +230,7 @@ include __DIR__.'/_layout.php';
                class="form-control" step="0.01" min="0" max="100">
       </div>
       <div class="form-group">
-        <label class="form-label">Regular Company Share % <small>(company portion; auto = 100 âˆ’ user%)</small></label>
+        <label class="form-label">Regular Company Share % <small>(company portion; auto = 100 âˆ' user%)</small></label>
         <input type="number" name="regular_company_share_pct" value="<?=e($settings['regular_company_share_pct']??'50')?>"
                class="form-control" step="0.01" min="0" max="100">
       </div>

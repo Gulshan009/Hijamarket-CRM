@@ -20,3 +20,10 @@ Thumbs.db
 
 # Extra files
 extra_files/
+
+# Environment secrets
+.env
+.env.*
+
+# Claude settings
+.claude/settings.local.json

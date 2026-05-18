@@ -282,7 +282,7 @@ ob_start(); ?>
   <?php endif; ?>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   const labels = <?= json_encode($chartLabels) ?>;
   const comm   = <?= json_encode($chartComm) ?>;

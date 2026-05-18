@@ -1099,7 +1099,7 @@ $grpCfgsByMstr = array_filter($grpConfigs, fn($c)=>(int)($c['masterLogin']??0)==
 
 <div id="cta-toast"></div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 const _csrf = <?= json_encode($csrf) ?>;
 const _pfML = <?= (int)$pfMasterLogin ?>;
 

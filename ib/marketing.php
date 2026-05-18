@@ -134,7 +134,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function copy(id,btn){
   var el=document.getElementById(id);
   if(el.select){el.select();}

@@ -387,7 +387,7 @@ ob_start(); ?>
     <div class="modal-body" id="ib-mt5-modal-body"></div>
   </div>
 </div>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function renderMt5Detail(data){
   if(data.error)return '<div class="alert alert-danger">'+data.error+'</div>';
   const a=data.account||data, ps=data.openPositions||[], dc=data.recentDealsCount??'&mdash;';

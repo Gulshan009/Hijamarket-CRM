@@ -75,7 +75,7 @@ ob_start(); ?>
     <div class="lbl">Open Positions</div>
   </div>
 </div>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   function fmt(n){return'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
   fetch('<?= IB_BASE ?>/ajax_mt5_stats.php')

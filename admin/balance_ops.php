@@ -352,7 +352,7 @@ ob_start(); ?>
   <?php endif; ?>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 const csrf = <?= json_encode(csrf_token()) ?>;
 
 // Account preview lookup
@@ -512,7 +512,7 @@ document.getElementById('form-balop').addEventListener('submit', function(e) {
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   'use strict';
   function fmt(n){if(n===null||n===undefined||n==='')return '<span class="text-muted">—</span>';return '$'+parseFloat(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -794,7 +794,7 @@ document.getElementById('form-balop').addEventListener('submit', function(e) {
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   'use strict';
 
@@ -1131,7 +1131,7 @@ document.getElementById('form-balop').addEventListener('submit', function(e) {
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   'use strict';
   let pdtData = []; // stores fetched rows

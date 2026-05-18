@@ -1,4 +1,4 @@
-﻿<?php
+﻿﻿<?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $client = require_client();
@@ -17,7 +17,7 @@ $masterAcc = $selectedLogin ? dbRow(
     "SELECT * FROM crm_master_accounts WHERE client_id=? OR mt5_login=? LIMIT 1",
     [$client->id, $selectedLogin]) : null;
 
-// â”€â”€ AJAX: unsubscribe â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ AJAX: unsubscribe â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_ajax']) && csrf_check()) {
     header('Content-Type: application/json');
     $act = $_POST['action'] ?? '';
@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_ajax']) && csrf_che
     echo json_encode(['ok'=>false,'msg'=>'Unknown action']); exit;
 }
 
-// â”€â”€ Handle subscribe form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Handle subscribe form â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax']) && csrf_check()) {
     $act = $_POST['action'] ?? '';
     if ($act === 'subscribe' && $selectedLogin) {
@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax']) && csrf_chec
                 notify('admin', 0, 'Master Payout Request',
                     "{$client->first_name} {$client->last_name} requested a performance fee payout of \${$amount}.",
                     ADMIN_URL.'/copy_trading');
-                $msg = 'Payout request of $'.number_format($amount,2).' submitted. Admin will process it within 1â€“2 business days.';
+                $msg = 'Payout request of $'.number_format($amount,2).' submitted. Admin will process it within 1 - 2 business days.';
                 $msgType = 'success';
                 $masterPayout = dbRow("SELECT * FROM crm_master_withdrawals WHERE master_id=? AND status='pending' LIMIT 1",[(int)$masterAcc->id]);
             }
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax']) && csrf_chec
     }
 }
 
-// â”€â”€ Load live data â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Load live data â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 $subscriptions = $masterSubs = $openPos = [];
 $acct          = [];
 
@@ -134,7 +134,7 @@ if ($selectedLogin) {
     $openPos    = $posR['positions'] ?? [];
 }
 
-// â”€â”€ Master earnings & payout data â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Master earnings & payout data â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 $masterEarnings     = [];
 $masterPayout     ??= null;  // may already be set by POST handler
 $masterAvailable    = 0;
@@ -218,7 +218,7 @@ ob_start(); ?>
 </div>
 <?php endif; ?>
 
-<!-- â”€â”€ MASTER ACCOUNT PANEL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ MASTER ACCOUNT PANEL â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php if ($masterAcc): ?>
 <div class="card" style="margin-bottom:18px;border:1px solid rgba(245,158,11,0.25)">
   <div class="card-header" style="border-bottom:1px solid rgba(245,158,11,0.15)">
@@ -256,9 +256,9 @@ ob_start(); ?>
     <tbody>
     <?php foreach ($masterEarnings as $me): ?>
     <tr>
-      <td style="font-size:11px;color:var(--fg2)"><?= $me->deal_closed_at ? date('d M Y',strtotime($me->deal_closed_at)) : 'â€”' ?></td>
+      <td style="font-size:11px;color:var(--fg2)"><?= $me->deal_closed_at ? date('d M Y',strtotime($me->deal_closed_at)) : ' - ' ?></td>
       <td style="font-family:monospace">#<?= $me->follower_mt5_login ?></td>
-      <td><?= e($me->symbol ?: 'â€”') ?></td>
+      <td><?= e($me->symbol ?: ' - ') ?></td>
       <td class="text-green">$<?= number_format((float)$me->follower_profit,2) ?></td>
       <td style="font-weight:700;color:#f59e0b">$<?= number_format((float)$me->fee_amount,2) ?></td>
       <td><?= badge($me->status) ?></td>
@@ -275,7 +275,7 @@ ob_start(); ?>
 </div>
 <?php endif; // $masterAcc ?>
 
-<!-- â”€â”€ SUBSCRIPTIONS AS FOLLOWER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ SUBSCRIPTIONS AS FOLLOWER â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <div class="card" style="margin-bottom:18px">
   <div class="card-header">
     <h2><i class="fa-solid fa-users"></i>
@@ -333,7 +333,7 @@ ob_start(); ?>
           <span class="badge badge-<?= $isActive ? 'active' : 'warning' ?>"><?= $isActive ? 'Copying' : 'Paused' ?></span>
         </td>
         <td style="font-size:11px;color:var(--fg2)">
-          <?= isset($sub['createdAt']) ? date('d M Y', strtotime($sub['createdAt'])) : 'â€”' ?>
+          <?= isset($sub['createdAt']) ? date('d M Y', strtotime($sub['createdAt'])) : ' - ' ?>
         </td>
         <td>
           <button class="btn btn-xs btn-danger" onclick="unsubscribe(<?= $sub['id'] ?>, <?= (int)$sub['masterLogin'] ?>, this)">
@@ -348,7 +348,7 @@ ob_start(); ?>
   <?php endif; ?>
 </div>
 
-<!-- â”€â”€ AS MASTER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ AS MASTER â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php if (!empty($masterSubs)): ?>
 <div class="card" style="margin-bottom:18px">
   <div class="card-header">
@@ -361,14 +361,14 @@ ob_start(); ?>
       <?php foreach ($masterSubs as $sub): ?>
       <tr>
         <td style="font-family:monospace;font-weight:600">#<?= (int)$sub['followerLogin'] ?></td>
-        <td><?= e($sub['followerName'] ?? 'â€”') ?></td>
+        <td><?= e($sub['followerName'] ?? ' - ') ?></td>
         <td style="font-size:12px"><?= e(ucfirst($sub['copyMode'] ?? 'proportional')) ?></td>
         <td style="font-size:12px">
           <?php if (($sub['fixedLots'] ?? 0) > 0): ?>Fixed: <?= $sub['fixedLots'] ?>
           <?php else: ?><?= $sub['lotMultiplier'] ?? 1 ?>Ã—<?php endif; ?>
         </td>
         <td><span class="badge badge-<?= ($sub['isActive'] ?? false) ? 'active' : 'warning' ?>"><?= ($sub['isActive'] ?? false) ? 'Active' : 'Paused' ?></span></td>
-        <td style="font-size:11px;color:var(--fg2)"><?= isset($sub['createdAt']) ? date('d M Y', strtotime($sub['createdAt'])) : 'â€”' ?></td>
+        <td style="font-size:11px;color:var(--fg2)"><?= isset($sub['createdAt']) ? date('d M Y', strtotime($sub['createdAt'])) : ' - ' ?></td>
       </tr>
       <?php endforeach; ?>
       </tbody>
@@ -377,7 +377,7 @@ ob_start(); ?>
 </div>
 <?php endif; ?>
 
-<!-- â”€â”€ OPEN POSITIONS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ OPEN POSITIONS â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php if (!empty($openPos)): ?>
 <div class="card">
   <div class="card-header"><h2><i class="fa-solid fa-chart-line"></i>Open Positions (<?= count($openPos) ?>)</h2></div>
@@ -390,14 +390,14 @@ ob_start(); ?>
         $typeRaw = strtoupper($p['type'] ?? (match((int)($p['action'] ?? -1)) { 0=>'BUY', 1=>'SELL', default=>'' }));
       ?>
       <tr>
-        <td style="font-family:monospace;font-size:12px"><?= e($p['position'] ?? $p['ticket'] ?? 'â€”') ?></td>
-        <td style="font-weight:600"><?= e($p['symbol'] ?? 'â€”') ?></td>
-        <td><span class="badge badge-<?= str_contains($typeRaw,'BUY')?'active':'danger' ?>"><?= $typeRaw ?: 'â€”' ?></span></td>
+        <td style="font-family:monospace;font-size:12px"><?= e($p['position'] ?? $p['ticket'] ?? ' - ') ?></td>
+        <td style="font-weight:600"><?= e($p['symbol'] ?? ' - ') ?></td>
+        <td><span class="badge badge-<?= str_contains($typeRaw,'BUY')?'active':'danger' ?>"><?= $typeRaw ?: ' - ' ?></span></td>
         <td><?= number_format((float)($p['volume'] ?? 0) / 10000, 2) ?> lots</td>
         <td style="font-family:monospace;font-size:12px"><?= number_format((float)($p['priceOpen'] ?? $p['openPrice'] ?? 0), 5) ?></td>
         <td class="<?= $fl >= 0 ? 'text-green' : 'text-red' ?>" style="font-weight:700"><?= ($fl >= 0 ? '+' : '') . number_format($fl, 2) ?></td>
         <td style="font-size:11px;color:var(--fg2)">
-          <?= isset($p['timeCreate']) ? date('d M Y H:i', strtotime($p['timeCreate'])) : (isset($p['openTime']) ? date('d M Y H:i', strtotime($p['openTime'])) : 'â€”') ?>
+          <?= isset($p['timeCreate']) ? date('d M Y H:i', strtotime($p['timeCreate'])) : (isset($p['openTime']) ? date('d M Y H:i', strtotime($p['openTime'])) : ' - ') ?>
         </td>
       </tr>
       <?php endforeach; ?>
@@ -409,7 +409,7 @@ ob_start(); ?>
 
 <?php endif; // end mt5_login check ?>
 
-<!-- â”€â”€ PAYOUT REQUEST MODAL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ PAYOUT REQUEST MODAL â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php if ($masterAcc && $masterAvailable >= 10 && !$masterPayout): ?>
 <div id="modal-payout" class="modal-overlay">
   <div class="modal" style="max-width:460px">
@@ -452,7 +452,7 @@ ob_start(); ?>
 </div>
 <?php endif; ?>
 
-<!-- â”€â”€ SUBSCRIBE MODAL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- â"€â"€ SUBSCRIBE MODAL â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <div id="modal-subscribe" class="modal-overlay">
   <div class="modal" style="max-width:500px">
     <div class="modal-header">
@@ -513,7 +513,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 const _csrf = <?= json_encode(csrf_token()) ?>;
 
 function unsubscribe(subId, masterLogin, btn) {

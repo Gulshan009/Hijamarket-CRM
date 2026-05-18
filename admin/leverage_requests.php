@@ -159,7 +159,7 @@ ob_start(); ?>
 .tab-btn{padding:8px 16px;border-radius:8px;border:1px solid var(--bor);background:transparent;color:var(--fg2);cursor:pointer;font-size:13px;font-weight:500;transition:.15s;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .tab-btn.active,.tab-btn:hover{background:var(--acc);color:#fff;border-color:var(--acc)}
 </style>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function openAction(id,act){
   document.getElementById('modal-req-id').value=id;
   document.getElementById('modal-action').value=act;

@@ -285,7 +285,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function copyGroup(g) {
   navigator.clipboard.writeText(g).then(function(){
     var el = document.getElementById('mt5GroupInput');

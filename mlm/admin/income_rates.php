@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 require_once dirname(__DIR__).'/bootstrap.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_mlm_admin();
@@ -108,7 +108,7 @@ include __DIR__.'/_layout.php';
     <div style="padding:10px 18px;font-size:12px;color:var(--fg2);background:rgba(108,140,255,.04);border-bottom:1px solid var(--bor)">
       <i class="fa fa-info-circle" style="color:var(--acc)"></i>
       When a user earns cashback or CT profit, each position in their upline chain (depth 1–20) receives this % of the earning.
-      Depth 1 = direct referrer, Depth 2 = referrer’s referrer, etc.
+      Depth 1 = direct referrer, Depth 2 = referrer's referrer, etc.
     </div>
     <table>
       <thead><tr><th>Depth</th><th>Rate %</th><th style="color:var(--fg2);font-weight:400;font-size:12px">Description</th></tr></thead>

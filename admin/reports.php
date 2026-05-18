@@ -1,15 +1,15 @@
-<?php
+﻿<?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
 // --- XLSX Export (generated server-side from CRM database) ---
 if (isset($_GET['download_xlsx'])) {
-    if (!csrf_check()) { die('Invalid security token.'); }
+    // Auth via require_admin() is sufficient for GET downloads.
     $from   = preg_replace('/[^0-9\-]/', '', $_GET['from'] ?? date('Y-m-01'));
     $to     = preg_replace('/[^0-9\-]/', '', $_GET['to']   ?? date('Y-m-d'));
     $sheets = trim($_GET['sheets'] ?? 'copy,balance');
-    $allowedSheets = ['perf','instant','profit','admin','copy','balance','leads','tickets','leverage'];
+    $allowedSheets = ['perf','instant','profit','admin','copy','balance','leads','tickets','leverage','tasks','campaigns','aml','contests'];
     $sheetArr = array_filter(array_map('trim', explode(',', $sheets)), fn($s) => in_array($s, $allowedSheets));
     if (empty($sheetArr)) $sheetArr = ['copy','balance'];
 
@@ -143,6 +143,78 @@ if (isset($_GET['download_xlsx'])) {
                     'headers' => ['ID','Client Name','Email','MT5 Login','Current Leverage','Requested Leverage','Status','Reason','Admin Note','Created','Processed'],
                     'rows'    => $rows,
                     'keys'    => ['id','client_name','email','mt5_login','current_leverage','requested_leverage','status','reason','admin_note','created_at','processed_at'],
+                ];
+                break;
+            case 'tasks':
+                try {
+                    $rows = dbRows(
+                        "SELECT t.id,t.title,t.description,t.priority,t.status,
+                         CONCAT(COALESCE(c.first_name,''),' ',COALESCE(c.last_name,'')) AS related_client,
+                         COALESCE(a.name,'—') AS assigned_to,t.due_date,t.created_at,t.completed_at
+                         FROM crm_tasks t
+                         LEFT JOIN crm_clients c ON c.id=t.related_client_id
+                         LEFT JOIN crm_admins a ON a.id=t.assigned_to
+                         WHERE DATE(t.created_at) BETWEEN ? AND ? ORDER BY t.created_at DESC LIMIT 10000",
+                        [$from,$to]);
+                } catch (\Throwable $e) { $rows = []; }
+                $sheetsData[] = [
+                    'title'   => 'Tasks',
+                    'headers' => ['ID','Title','Description','Priority','Status','Related Client','Assigned To','Due Date','Created','Completed'],
+                    'rows'    => $rows,
+                    'keys'    => ['id','title','description','priority','status','related_client','assigned_to','due_date','created_at','completed_at'],
+                ];
+                break;
+            case 'campaigns':
+                try {
+                    $rows = dbRows(
+                        "SELECT c.id,c.name,c.subject,c.status,c.total_sent,c.total_opened,c.total_clicked,
+                         COALESCE(a.name,'—') AS created_by,c.scheduled_at,c.sent_at,c.created_at
+                         FROM crm_campaigns c
+                         LEFT JOIN crm_admins a ON a.id=c.created_by
+                         WHERE DATE(c.created_at) BETWEEN ? AND ? ORDER BY c.created_at DESC LIMIT 5000",
+                        [$from,$to]);
+                } catch (\Throwable $e) { $rows = []; }
+                $sheetsData[] = [
+                    'title'   => 'Email Campaigns',
+                    'headers' => ['ID','Name','Subject','Status','Sent','Opened','Clicked','Created By','Scheduled','Sent At','Created'],
+                    'rows'    => $rows,
+                    'keys'    => ['id','name','subject','status','total_sent','total_opened','total_clicked','created_by','scheduled_at','sent_at','created_at'],
+                ];
+                break;
+            case 'aml':
+                try {
+                    $rows = dbRows(
+                        "SELECT a.id,CONCAT(c.first_name,' ',c.last_name) AS client_name,c.email,
+                         a.check_type,a.result,a.risk_level,a.details,a.reviewed_by,a.created_at
+                         FROM crm_aml_checks a
+                         JOIN crm_clients c ON c.id=a.client_id
+                         WHERE DATE(a.created_at) BETWEEN ? AND ? ORDER BY a.created_at DESC LIMIT 10000",
+                        [$from,$to]);
+                } catch (\Throwable $e) { $rows = []; }
+                $sheetsData[] = [
+                    'title'   => 'AML Checks',
+                    'headers' => ['ID','Client Name','Email','Check Type','Result','Risk Level','Details','Reviewed By','Created'],
+                    'rows'    => $rows,
+                    'keys'    => ['id','client_name','email','check_type','result','risk_level','details','reviewed_by','created_at'],
+                ];
+                break;
+            case 'contests':
+                try {
+                    $rows = dbRows(
+                        "SELECT co.name AS contest,co.type,co.status,
+                         CONCAT(c.first_name,' ',c.last_name) AS trader,c.email,
+                         p.mt5_login,p.initial_balance,p.current_balance,p.profit_pct,p.rank,p.prize_won
+                         FROM crm_contest_participants p
+                         JOIN crm_contests co ON co.id=p.contest_id
+                         JOIN crm_clients c ON c.id=p.client_id
+                         ORDER BY co.id DESC, p.rank ASC LIMIT 10000",
+                        []);
+                } catch (\Throwable $e) { $rows = []; }
+                $sheetsData[] = [
+                    'title'   => 'Contest Results',
+                    'headers' => ['Contest','Type','Status','Trader','Email','MT5 Login','Start Balance','Current Balance','Profit %','Rank','Prize Won'],
+                    'rows'    => $rows,
+                    'keys'    => ['contest','type','status','trader','email','mt5_login','initial_balance','current_balance','profit_pct','rank','prize_won'],
                 ];
                 break;
             case 'instant':
@@ -333,11 +405,46 @@ $acctByStatus   = dbRows("SELECT status, COUNT(*) AS cnt FROM crm_client_account
 $totalAccounts  = (int)dbVal("SELECT COUNT(*) FROM crm_client_accounts");
 $multiAcctCount = (int)dbVal("SELECT COUNT(*) FROM (SELECT client_id FROM crm_client_accounts GROUP BY client_id HAVING COUNT(*)>1) _t");
 
-// --- Login Activity (last 30 days) ---
-$loginByCountry = dbRows("SELECT country, COUNT(*) AS cnt FROM login_history WHERE country!='' AND country IS NOT NULL AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) GROUP BY country ORDER BY cnt DESC LIMIT 8");
-$loginOk30      = (int)dbVal("SELECT COUNT(*) FROM login_history WHERE status=1 AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)");
-$loginFail30    = (int)dbVal("SELECT COUNT(*) FROM login_history WHERE status=0 AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)");
-$totalLogins30  = $loginOk30 + $loginFail30;
+// --- Login Activity (last 30 days) — table may not exist on all installs ---
+$loginByCountry = []; $loginOk30 = 0; $loginFail30 = 0;
+try {
+    $loginByCountry = dbRows("SELECT country, COUNT(*) AS cnt FROM login_history WHERE country!='' AND country IS NOT NULL AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) GROUP BY country ORDER BY cnt DESC LIMIT 8");
+    $loginOk30      = (int)dbVal("SELECT COUNT(*) FROM login_history WHERE status=1 AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)");
+    $loginFail30    = (int)dbVal("SELECT COUNT(*) FROM login_history WHERE status=0 AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)");
+} catch (\Throwable $e) { /* login_history table not available */ }
+$totalLogins30 = $loginOk30 + $loginFail30;
+
+// --- New Feature Stats (graceful degradation) ---
+$tasksPending = $tasksOverdue = $tasksCompletedToday = 0;
+try {
+    $tasksPending       = (int)dbVal("SELECT COUNT(*) FROM crm_tasks WHERE status NOT IN ('completed','cancelled')");
+    $tasksOverdue       = (int)dbVal("SELECT COUNT(*) FROM crm_tasks WHERE status NOT IN ('completed','cancelled') AND due_date < NOW()");
+    $tasksCompletedToday= (int)dbVal("SELECT COUNT(*) FROM crm_tasks WHERE status='completed' AND DATE(completed_at)=CURDATE()");
+} catch (\Throwable $_e) {}
+
+$campaignsSent = $campaignsTotalSent = $campaignsAvgOpenRate = 0;
+try {
+    $campaignsSent      = (int)dbVal("SELECT COUNT(*) FROM crm_campaigns WHERE status='sent'");
+    $campaignsTotalSent = (int)dbVal("SELECT COALESCE(SUM(total_sent),0) FROM crm_campaigns WHERE status='sent'");
+    $totalOpened        = (int)dbVal("SELECT COALESCE(SUM(total_opened),0) FROM crm_campaigns WHERE status='sent'");
+    $campaignsAvgOpenRate = $campaignsTotalSent > 0 ? round($totalOpened / $campaignsTotalSent * 100, 1) : 0;
+} catch (\Throwable $_e) {}
+
+$amlPending = $amlFlagged = $amlCleared = 0;
+try {
+    $amlPending = (int)dbVal("SELECT COUNT(*) FROM crm_aml_checks WHERE result='pending'");
+    $amlFlagged = (int)dbVal("SELECT COUNT(*) FROM crm_aml_checks WHERE result='flagged'");
+    $amlCleared = (int)dbVal("SELECT COUNT(*) FROM crm_aml_checks WHERE result='cleared'");
+} catch (\Throwable $_e) {}
+
+$dormant30 = $dormant60 = 0;
+try {
+    $dormant30 = (int)dbVal("SELECT COUNT(DISTINCT c.id) FROM crm_clients c WHERE c.status='active' AND NOT EXISTS (SELECT 1 FROM login_history lh WHERE lh.user_id=c.id AND lh.user_type='client' AND lh.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY))");
+    $dormant60 = (int)dbVal("SELECT COUNT(DISTINCT c.id) FROM crm_clients c WHERE c.status='active' AND NOT EXISTS (SELECT 1 FROM login_history lh WHERE lh.user_id=c.id AND lh.user_type='client' AND lh.created_at >= DATE_SUB(NOW(), INTERVAL 60 DAY))");
+} catch (\Throwable $_e) {}
+
+$contestsActive = 0;
+try { $contestsActive = (int)dbVal("SELECT COUNT(*) FROM crm_contests WHERE status IN ('open','active')"); } catch (\Throwable $_e) {}
 
 $pageTitle='Reports & Analytics'; $pageSection='reports';
 ob_start(); ?>
@@ -480,7 +587,8 @@ ob_start(); ?>
 <?php endif; ?>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
+document.addEventListener('DOMContentLoaded',function(){
 Chart.defaults.color = '#7a8299';
 Chart.defaults.borderColor = '#1f2641';
 
@@ -529,8 +637,7 @@ new Chart(document.getElementById('leadSourceChart'), {
   },
   options:{ responsive:true, cutout:'65%', plugins:{ legend:{position:'bottom'} } }
 });
-</script>
-<script>
+}); // end DOMContentLoaded
 function buildSheets() {
   const vals = Array.from(document.querySelectorAll('.xlsx-sheet:checked')).map(c=>c.value);
   document.getElementById('sheets-hidden').value = vals.join(',') || 'copy';
@@ -779,6 +886,89 @@ function setQuick(r) {
   </div>
 </div>
 
+<!-- ── NEW FEATURES OVERVIEW ──────────────────────────────────────────── -->
+<div class="rpt-grid-1-1" style="margin-top:18px">
+  <div class="card" style="margin-bottom:0">
+    <div class="card-header"><h2><i class="fa-solid fa-circle-check"></i> Tasks & Follow-Ups</h2><a href="tasks" class="btn btn-sm btn-outline">Manage</a></div>
+    <div class="card-body">
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid var(--bor);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#f59e0b"><?= $tasksPending ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Pending Tasks</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #ef444433;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#ef4444"><?= $tasksOverdue ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Overdue</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #22c55e33;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#22c55e"><?= $tasksCompletedToday ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Completed Today</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <div class="card-header"><h2><i class="fa-solid fa-envelope-open-text"></i> Email Campaigns</h2><a href="email_campaigns" class="btn btn-sm btn-outline">Manage</a></div>
+    <div class="card-body">
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid var(--bor);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:var(--acc)"><?= $campaignsSent ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Campaigns Sent</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid var(--bor);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#6c8cff"><?= number_format($campaignsTotalSent) ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Total Recipients</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #22c55e33;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#22c55e"><?= $campaignsAvgOpenRate ?>%</div>
+          <div style="font-size:11px;color:var(--fg3)">Avg Open Rate</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="rpt-grid-1-1" style="margin-top:18px">
+  <div class="card" style="margin-bottom:0">
+    <div class="card-header"><h2><i class="fa-solid fa-shield-halved"></i> AML Compliance</h2><a href="aml_checks" class="btn btn-sm btn-outline">Review</a></div>
+    <div class="card-body">
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #f59e0b33;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#f59e0b"><?= $amlPending ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Pending Review</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #ef444433;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#ef4444"><?= $amlFlagged ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Flagged</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #22c55e33;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#22c55e"><?= $amlCleared ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Cleared</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <div class="card-header"><h2><i class="fa-solid fa-person-sleeping"></i> Client Dormancy</h2><a href="clients?status=active" class="btn btn-sm btn-outline">View Clients</a></div>
+    <div class="card-body">
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #f59e0b33;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#f59e0b"><?= $dormant30 ?></div>
+          <div style="font-size:11px;color:var(--fg3)">No Login 30+ days</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid #ef444433;border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:#ef4444"><?= $dormant60 ?></div>
+          <div style="font-size:11px;color:var(--fg3)">No Login 60+ days</div>
+        </div>
+        <div style="flex:1;min-width:90px;background:var(--card2);border:1px solid var(--bor);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:22px;font-weight:800;color:var(--acc)"><?= $contestsActive ?></div>
+          <div style="font-size:11px;color:var(--fg3)">Active Contests</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- XLSX Export Section -->
 <div class="card" style="margin-top:18px">
   <div class="card-header">
@@ -808,6 +998,10 @@ function setQuick(r) {
           <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px"><input type="checkbox" class="xlsx-sheet" value="leads"> Leads</label>
           <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px"><input type="checkbox" class="xlsx-sheet" value="tickets"> Support Tickets</label>
           <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px"><input type="checkbox" class="xlsx-sheet" value="leverage"> Leverage Requests</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px"><input type="checkbox" class="xlsx-sheet" value="tasks"> Tasks</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px"><input type="checkbox" class="xlsx-sheet" value="campaigns"> Campaigns</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px"><input type="checkbox" class="xlsx-sheet" value="aml"> AML Checks</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px"><input type="checkbox" class="xlsx-sheet" value="contests"> Contest Results</label>
         </div>
         <input type="hidden" name="sheets" id="sheets-hidden" value="copy,balance">
       </div>

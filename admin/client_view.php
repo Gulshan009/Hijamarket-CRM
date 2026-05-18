@@ -31,8 +31,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             $pw = $_POST['password']??'';
             if (!$pw) { $msg='Password required for new client.'; $msgType='danger'; }
             else {
-                $id = dbExec("INSERT INTO crm_clients (first_name,last_name,email,phone,country,city,mt5_login,ib_id,status,password,plain_password) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                    array_merge(array_values($f),[password_hash($pw,PASSWORD_BCRYPT),$pw]));
+                $id = dbExec("INSERT INTO crm_clients (first_name,last_name,email,phone,country,city,mt5_login,ib_id,status,password,email_verified) VALUES (?,?,?,?,?,?,?,?,?,?,1)",
+                    array_merge(array_values($f),[password_hash($pw,PASSWORD_BCRYPT)]));
                 header("Location: client_view.php?id=$id&created=1"); exit;
             }
         }
@@ -125,6 +125,83 @@ $ibs         = dbRows("SELECT id,name,email FROM crm_ibs WHERE status='active' O
 $clientTags  = $id ? getClientTags($id) : [];
 $activityLog = $id ? dbRows("SELECT e.*,a.name AS admin_name FROM crm_client_events e LEFT JOIN crm_admins a ON a.id=e.admin_id WHERE e.client_id=? ORDER BY e.created_at DESC LIMIT 40",[$id]) : [];
 $mt5Groups   = fetchMT5Groups();
+// New tabs data
+$clientDevices    = $id ? dbRows("SELECT * FROM crm_client_devices WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]) : [];
+$clientComments   = $id ? dbRows("SELECT cc.*,a.name AS admin_name FROM crm_client_comments cc LEFT JOIN crm_admins a ON a.id=cc.created_by WHERE cc.client_id=? ORDER BY cc.created_at DESC",[$id]) : [];
+$clientPerms      = $id ? dbRow("SELECT * FROM crm_client_permissions WHERE client_id=?",[$id]) : null;
+$mailingLog       = $id ? dbRows("SELECT * FROM crm_mailing_log WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]) : [];
+$loginHistory     = $id ? (function() use ($id) { try { return dbRows("SELECT * FROM login_history WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]); } catch(\Throwable $e){ return []; } })() : [];
+$kycLevels        = dbRows("SELECT * FROM crm_kyc_levels ORDER BY level_index ASC");
+$clientTypes      = dbRows("SELECT * FROM crm_client_types WHERE is_enabled=1 ORDER BY sort_order");
+$jurisdictions    = dbRows("SELECT * FROM crm_jurisdictions WHERE is_active=1 ORDER BY caption");
+$exchanges        = $id ? dbRows("SELECT * FROM crm_exchanges WHERE client_id=? ORDER BY created_at DESC LIMIT 20",[$id]) : [];
+$savingsPlans     = $id ? dbRows("SELECT sp.*,pr.name AS preset_name FROM crm_savings_plans sp LEFT JOIN crm_savings_presets pr ON pr.id=sp.preset_id WHERE sp.client_id=? ORDER BY sp.started_at DESC",[$id]) : [];
+// Handle new tab POST actions
+if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check() && $id) {
+    $act2 = $_POST['action2']??'';
+    if ($act2==='add_comment') {
+        $comment = trim($_POST['comment']??'');
+        if ($comment) {
+            dbExec("INSERT INTO crm_client_comments (client_id,comment,created_by) VALUES (?,?,?)",[$id,$comment,$admin->id]);
+            $msg='Comment added.'; $msgType='success';
+            header("Location: client_view.php?id=$id&tab=compliances"); exit;
+        }
+    } elseif ($act2==='delete_comment') {
+        dbAffect("DELETE FROM crm_client_comments WHERE id=? AND client_id=?",[(int)($_POST['comment_id']??0),$id]);
+        header("Location: client_view.php?id=$id&tab=compliances"); exit;
+    } elseif ($act2==='save_permissions') {
+        $perms = [
+            'can_deposit'         => isset($_POST['can_deposit'])?1:0,
+            'can_withdraw'        => isset($_POST['can_withdraw'])?1:0,
+            'can_exchange'        => isset($_POST['can_exchange'])?1:0,
+            'can_transfer'        => isset($_POST['can_transfer'])?1:0,
+            'can_verify'          => isset($_POST['can_verify'])?1:0,
+            'demo_accounts_limit' => max(0,(int)($_POST['demo_accounts_limit']??5)),
+            'live_accounts_limit' => max(0,(int)($_POST['live_accounts_limit']??5)),
+            'updated_by'          => $admin->id,
+        ];
+        dbExec("INSERT INTO crm_client_permissions (client_id,can_deposit,can_withdraw,can_exchange,can_transfer,can_verify,demo_accounts_limit,live_accounts_limit,updated_by)
+                VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE can_deposit=VALUES(can_deposit),can_withdraw=VALUES(can_withdraw),can_exchange=VALUES(can_exchange),can_transfer=VALUES(can_transfer),can_verify=VALUES(can_verify),demo_accounts_limit=VALUES(demo_accounts_limit),live_accounts_limit=VALUES(live_accounts_limit),updated_by=VALUES(updated_by)",
+            [$id,$perms['can_deposit'],$perms['can_withdraw'],$perms['can_exchange'],$perms['can_transfer'],$perms['can_verify'],$perms['demo_accounts_limit'],$perms['live_accounts_limit'],$perms['updated_by']]);
+        audit($admin->id,$admin->name,'PERMISSION_CHANGE','client',$id,'Updated client permissions');
+        $msg='Permissions saved.'; $msgType='success';
+        header("Location: client_view.php?id=$id&tab=settings"); exit;
+    } elseif ($act2==='save_profile_ext') {
+        $upd = [
+            'type_id'      => (int)($_POST['type_id']??0) ?: null,
+            'jurisdiction_id' => (int)($_POST['jurisdiction_id']??0) ?: null,
+            'risk_level'   => in_array($_POST['risk_level']??'',['low','medium','high']) ? $_POST['risk_level'] : 'low',
+            'language'     => preg_replace('/[^a-z]/','',$_POST['language']??'en'),
+            'birthday'     => $_POST['birthday']??null ?: null,
+            'manager_id'   => (int)($_POST['manager_id']??0) ?: null,
+        ];
+        dbAffect("UPDATE crm_clients SET type_id=?,jurisdiction_id=?,risk_level=?,language=?,birthday=?,manager_id=? WHERE id=?",
+            [$upd['type_id'],$upd['jurisdiction_id'],$upd['risk_level'],$upd['language'],$upd['birthday'],$upd['manager_id'],$id]);
+        $msg='Profile updated.'; $msgType='success';
+        header("Location: client_view.php?id=$id"); exit;
+    }
+}
+$activeTab = $_GET['tab'] ?? 'positions';
+// Trades history from MT5
+$tradeHistory = [];
+if ($id && $client) {
+    foreach ($clientAccounts as $_acc) {
+        $_login = (int)$_acc->mt5_login;
+        $_hist = apiGet("/api/history/$_login?limit=50") ?: [];
+        foreach (($_hist['deals'] ?? $_hist['history'] ?? []) as $_deal) {
+            $_deal['_mt5_login'] = $_login;
+            $tradeHistory[] = $_deal;
+        }
+    }
+    // Also check legacy login
+    if (!$tradeHistory && $client->mt5_login) {
+        $_hist = apiGet("/api/history/{$client->mt5_login}?limit=50") ?: [];
+        foreach (($_hist['deals'] ?? $_hist['history'] ?? []) as $_deal) {
+            $_deal['_mt5_login'] = $client->mt5_login;
+            $tradeHistory[] = $_deal;
+        }
+    }
+}
 
 $pageTitle = $isNew ? 'Add Client' : 'Client: '.($client->first_name??'').' '.($client->last_name??'');
 $pageSection = 'clients';
@@ -274,15 +351,11 @@ if ($_pxRankProfile): ?>
     <div class="form-group"><label class="form-label">Email</label><input type="email" name="email" class="form-control" required value="<?= e($client->email??'') ?>"></div>
     <?php if($isNew): ?><div class="form-group"><label class="form-label">Password</label><input type="password" name="password" class="form-control" required></div><?php endif; ?>
     <?php if(!$isNew): ?>
-    <div class="form-group"><label class="form-label">Portal Password</label>
-      <?php if($client->plain_password??''): ?>
-      <div style="display:flex;gap:6px;align-items:center">
-        <input type="text" class="form-control" value="<?= e($client->plain_password) ?>" readonly id="cv-portal-pw" style="flex:1;background:var(--bg2);font-family:monospace">
-        <button type="button" class="btn btn-xs btn-outline" onclick="navigator.clipboard.writeText(document.getElementById('cv-portal-pw').value);this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
-      </div>
-      <?php else: ?>
-      <div style="color:var(--muted);font-size:12px;padding:6px 0">Not available — will be stored on next password change</div>
-      <?php endif; ?>
+    <div class="form-group"><label class="form-label">Password Reset</label>
+      <form method="POST" action="ajax_send_password_reset.php" style="display:inline">
+        <?= csrf_field() ?><input type="hidden" name="client_id" value="<?= $client->id ?? '' ?>">
+        <button class="btn btn-xs btn-outline" type="submit"><i class="fa-solid fa-key"></i> Send Password Reset Email</button>
+      </form>
     </div>
     <?php endif; ?>
     <div class="form-row">
@@ -498,16 +571,24 @@ if ($_pxRankProfile): ?>
 <div>
 <!-- Tab nav -->
 <div style="display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap">
-  <button onclick="showTab('tab-positions')" class="tab-btn active" id="btn-tab-positions">Open Positions (<?= count($positions) ?>)</button>
-  <button onclick="showTab('tab-deposits')" class="tab-btn" id="btn-tab-deposits">Deposits</button>
-  <button onclick="showTab('tab-withdrawals')" class="tab-btn" id="btn-tab-withdrawals">Withdrawals</button>
-  <button onclick="showTab('tab-kyc')" class="tab-btn" id="btn-tab-kyc">KYC Docs</button>
-  <button onclick="showTab('tab-balance-ops')" class="tab-btn" id="btn-tab-balance-ops">Balance Ops</button>
-  <button onclick="showTab('tab-activity')" class="tab-btn" id="btn-tab-activity">Activity Log</button>
+  <button onclick="showTab('tab-positions')" class="tab-btn <?= $activeTab==='positions'?'active':'' ?>" id="btn-tab-positions">Positions</button>
+  <button onclick="showTab('tab-deposits')" class="tab-btn <?= $activeTab==='deposits'?'active':'' ?>" id="btn-tab-deposits">Deposits</button>
+  <button onclick="showTab('tab-withdrawals')" class="tab-btn <?= $activeTab==='withdrawals'?'active':'' ?>" id="btn-tab-withdrawals">Withdrawals</button>
+  <button onclick="showTab('tab-kyc')" class="tab-btn <?= $activeTab==='kyc'?'active':'' ?>" id="btn-tab-kyc">KYC (<?= count($docs) ?>)</button>
+  <button onclick="showTab('tab-exchanges')" class="tab-btn <?= $activeTab==='exchanges'?'active':'' ?>" id="btn-tab-exchanges">Exchanges</button>
+  <button onclick="showTab('tab-savings')" class="tab-btn <?= $activeTab==='savings'?'active':'' ?>" id="btn-tab-savings">Savings</button>
+  <button onclick="showTab('tab-balance-ops')" class="tab-btn <?= $activeTab==='balance-ops'?'active':'' ?>" id="btn-tab-balance-ops">Bal. Ops</button>
+  <button onclick="showTab('tab-compliances')" class="tab-btn <?= $activeTab==='compliances'?'active':'' ?>" id="btn-tab-compliances">Notes <span style="background:rgba(255,150,50,.2);color:#f97316;border-radius:10px;padding:1px 6px;font-size:11px"><?= count($clientComments) ?></span></button>
+  <button onclick="showTab('tab-devices')" class="tab-btn <?= $activeTab==='devices'?'active':'' ?>" id="btn-tab-devices">Devices</button>
+  <button onclick="showTab('tab-mailing')" class="tab-btn <?= $activeTab==='mailing'?'active':'' ?>" id="btn-tab-mailing">Emails</button>
+  <button onclick="showTab('tab-history')" class="tab-btn <?= $activeTab==='history'?'active':'' ?>" id="btn-tab-history">History</button>
+  <button onclick="showTab('tab-trades')" class="tab-btn <?= $activeTab==='trades'?'active':'' ?>" id="btn-tab-trades">Trades</button>
+  <button onclick="showTab('tab-settings-client')" class="tab-btn <?= $activeTab==='settings'?'active':'' ?>" id="btn-tab-settings-client">Settings</button>
+  <button onclick="showTab('tab-activity')" class="tab-btn <?= $activeTab==='activity'?'active':'' ?>" id="btn-tab-activity">Activity</button>
 </div>
 
 <!-- Open Positions -->
-<div id="tab-positions" class="card tab-panel">
+<div id="tab-positions" class="card tab-panel" <?= $activeTab!=='positions'?'style="display:none"':'' ?>>
   <div class="card-header"><h2><i class="fa-solid fa-chart-line"></i>Open Positions (<?= count($positions) ?>)</h2></div>
   <?php if(!$positions): ?><div class="empty"><i class="fa-solid fa-chart-line"></i><p>No open positions</p></div><?php else: ?>
   <div class="table-wrap"><table class="data-table"><thead><tr><?= count($clientAccounts)>1?'<th>MT5</th>':'' ?><th>Symbol</th><th>Type</th><th>Volume</th><th>Open Price</th><th>Current P&L</th></tr></thead><tbody>
@@ -525,7 +606,7 @@ if ($_pxRankProfile): ?>
 </div>
 
 <!-- Deposits -->
-<div id="tab-deposits" class="card tab-panel" style="display:none">
+<div id="tab-deposits" class="card tab-panel" <?= $activeTab!=='deposits'?'style="display:none"':'' ?>>
   <div class="card-header"><h2><i class="fa-solid fa-download"></i>Deposits</h2><a href="deposits.php?client=<?= $id ?>" class="btn btn-sm btn-outline">All</a></div>
   <?php if(!$deposits): ?><div class="empty"><i class="fa-solid fa-inbox"></i><p>No deposits</p></div><?php else: ?>
   <table><thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Status</th></tr></thead><tbody>
@@ -539,7 +620,7 @@ if ($_pxRankProfile): ?>
 </div>
 
 <!-- Withdrawals -->
-<div id="tab-withdrawals" class="card tab-panel" style="display:none">
+<div id="tab-withdrawals" class="card tab-panel" <?= $activeTab!=='withdrawals'?'style="display:none"':'' ?>>
   <div class="card-header"><h2><i class="fa-solid fa-upload"></i>Withdrawals</h2><a href="withdrawals.php?client=<?= $id ?>" class="btn btn-sm btn-outline">All</a></div>
   <?php if(!$withdrawals): ?><div class="empty"><i class="fa-solid fa-inbox"></i><p>No withdrawals</p></div><?php else: ?>
   <table><thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Status</th></tr></thead><tbody>
@@ -553,7 +634,7 @@ if ($_pxRankProfile): ?>
 </div>
 
 <!-- KYC Docs -->
-<div id="tab-kyc" class="card tab-panel" style="display:none">
+<div id="tab-kyc" class="card tab-panel" <?= $activeTab!=='kyc'?'style="display:none"':'' ?>>
   <div class="card-header"><h2><i class="fa-solid fa-id-card"></i>KYC Documents</h2></div>
   <?php if(!$docs): ?><div class="empty"><i class="fa-solid fa-folder-open"></i><p>No documents uploaded</p></div><?php else: ?>
   <table><thead><tr><th>Type</th><th>File</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>
@@ -576,7 +657,7 @@ if ($_pxRankProfile): ?>
 </div>
 
 <!-- Balance Ops History -->
-<div id="tab-balance-ops" class="card tab-panel" style="display:none">
+<div id="tab-balance-ops" class="card tab-panel" <?= $activeTab!=='balance-ops'?'style="display:none"':'' ?>>
   <div class="card-header"><h2><i class="fa-solid fa-clock-rotate-left"></i>Balance Op History</h2></div>
   <?php if(!$balanceOps): ?><div class="empty"><i class="fa-solid fa-inbox"></i><p>No operations</p></div><?php else: ?>
   <table><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Comment</th><th>Status</th></tr></thead><tbody>
@@ -620,6 +701,265 @@ if ($_pxRankProfile): ?>
   <?php endforeach; ?>
   </div>
   <?php endif; ?>
+</div>
+
+<!-- ── EXCHANGES TAB ─────────────────────────────────────────────── -->
+<div id="tab-exchanges" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-arrow-right-arrow-left"></i>Currency Exchanges</h2>
+    <a href="exchanges.php?client=<?= $id ?>" class="btn btn-sm btn-outline">All Exchanges</a>
+  </div>
+  <?php if(!$exchanges): ?><div class="empty"><i class="fa-solid fa-arrows-rotate"></i><p>No exchanges yet.</p></div><?php else: ?>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>From</th><th>To</th><th>Rate</th><th>Status</th></tr></thead><tbody>
+  <?php foreach($exchanges as $ex): ?>
+  <tr>
+    <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y H:i',strtotime($ex->created_at)) ?></td>
+    <td><?= money($ex->from_amount) ?> <span style="color:var(--fg2)"><?= e($ex->from_currency) ?></span></td>
+    <td><?= money($ex->to_amount) ?> <span style="color:var(--fg2)"><?= e($ex->to_currency) ?></span></td>
+    <td style="font-size:12px"><?= number_format($ex->rate,6) ?><?php if($ex->markup_pct>0): ?> <small style="color:var(--ora)">+<?= $ex->markup_pct ?>%</small><?php endif; ?></td>
+    <td><?= badge($ex->status) ?></td>
+  </tr>
+  <?php endforeach; ?></tbody></table></div>
+  <?php endif; ?>
+</div>
+
+<!-- ── SAVINGS TAB ────────────────────────────────────────────────── -->
+<div id="tab-savings" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-piggy-bank"></i>Savings Plans</h2>
+    <a href="savings.php?action=new&client_id=<?= $id ?>" class="btn btn-sm btn-primary"><i class="fa-solid fa-plus"></i> Enroll</a>
+  </div>
+  <?php if(!$savingsPlans): ?><div class="empty"><i class="fa-solid fa-piggy-bank"></i><p>No savings plans.</p></div><?php else: ?>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Plan</th><th>Amount</th><th>Rate</th><th>Status</th><th>Started</th><th>Matures</th><th>Interest Paid</th></tr></thead><tbody>
+  <?php foreach($savingsPlans as $sp): ?>
+  <tr>
+    <td><?= e($sp->preset_name??'—') ?></td>
+    <td><?= money($sp->amount) ?> <span style="color:var(--fg2)"><?= e($sp->currency) ?></span></td>
+    <td><?= number_format($sp->interest_rate,2) ?>% p.a.</td>
+    <td><?= badge($sp->status) ?></td>
+    <td style="font-size:12px"><?= date('d M Y',strtotime($sp->started_at)) ?></td>
+    <td style="font-size:12px"><?= $sp->matures_at ? date('d M Y',strtotime($sp->matures_at)) : '—' ?></td>
+    <td class="text-green"><?= money($sp->total_interest_paid) ?></td>
+  </tr>
+  <?php endforeach; ?></tbody></table></div>
+  <?php endif; ?>
+</div>
+
+<!-- ── COMPLIANCES TAB (internal notes) ──────────────────────────── -->
+<div id="tab-compliances" class="card tab-panel" <?= $activeTab==='compliances'?'':'style="display:none"' ?>>
+  <div class="card-header"><h2><i class="fa-solid fa-shield-halved"></i>Internal Notes</h2></div>
+  <div style="padding:16px 18px 0">
+    <form method="post">
+      <?= csrf_field() ?><input type="hidden" name="action2" value="add_comment">
+      <div style="display:flex;gap:8px;align-items:flex-end">
+        <textarea name="comment" class="form-control" rows="2" placeholder="Add internal compliance note (not visible to client)…" style="flex:1;resize:vertical" required></textarea>
+        <button class="btn btn-primary" style="height:40px"><i class="fa-solid fa-plus"></i> Add</button>
+      </div>
+    </form>
+  </div>
+  <?php if(!$clientComments): ?>
+  <div class="empty" style="padding:30px"><i class="fa-solid fa-note-sticky"></i><p>No internal notes yet.</p></div>
+  <?php else: ?>
+  <div style="padding:12px 0">
+  <?php foreach($clientComments as $c): ?>
+  <div style="padding:12px 18px;border-bottom:1px solid var(--bor);display:flex;gap:12px;align-items:flex-start">
+    <div style="flex:1">
+      <div style="font-size:13px;line-height:1.5"><?= nl2br(e($c->comment)) ?></div>
+      <div style="font-size:11px;color:var(--fg2);margin-top:4px">
+        <i class="fa-solid fa-user" style="margin-right:3px"></i><?= e($c->admin_name??'Admin') ?>
+        &nbsp;·&nbsp;<?= date('d M Y H:i',strtotime($c->created_at)) ?>
+      </div>
+    </div>
+    <form method="post">
+      <?= csrf_field() ?><input type="hidden" name="action2" value="delete_comment">
+      <input type="hidden" name="comment_id" value="<?= $c->id ?>">
+      <button class="btn btn-xs btn-outline" style="color:var(--red);border-color:var(--red)" title="Delete note" onclick="return confirm('Delete this note?')"><i class="fa-solid fa-trash"></i></button>
+    </form>
+  </div>
+  <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</div>
+
+<!-- ── DEVICES TAB ────────────────────────────────────────────────── -->
+<div id="tab-devices" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-laptop"></i>Devices &amp; Login Sessions</h2></div>
+  <?php if(!$clientDevices): ?>
+  <div class="empty"><i class="fa-solid fa-laptop"></i><p>No device sessions recorded.<br><small style="color:var(--fg2)">Sessions are tracked from the next login.</small></p></div>
+  <?php else: ?>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>IP Address</th><th>OS / Browser</th><th>Location</th><th>Status</th><th>Date</th></tr></thead><tbody>
+  <?php foreach($clientDevices as $dv): ?>
+  <tr>
+    <td style="font-family:monospace;font-size:12px"><?= e($dv->ip_address??'—') ?></td>
+    <td style="font-size:12px"><?= e($dv->os??'') ?><?= $dv->browser ? ' / '.e($dv->browser) : '' ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= e($dv->city??'') ?><?= $dv->country ? ', '.e($dv->country) : '' ?></td>
+    <td><?= $dv->login_status==='failed'?'<span class="badge badge-red">Failed</span>':'<span class="badge badge-green">Success</span>' ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y H:i',strtotime($dv->created_at)) ?></td>
+  </tr>
+  <?php endforeach; ?></tbody></table></div>
+  <?php endif; ?>
+</div>
+
+<!-- ── MAILING LOG TAB ────────────────────────────────────────────── -->
+<div id="tab-mailing" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-envelope"></i>Email Log</h2></div>
+  <?php if(!$mailingLog): ?>
+  <div class="empty"><i class="fa-solid fa-envelope"></i><p>No emails sent to this client yet.</p></div>
+  <?php else: ?>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Subject</th><th>Template</th><th>Status</th><th>Date</th></tr></thead><tbody>
+  <?php foreach($mailingLog as $ml): ?>
+  <tr>
+    <td style="font-size:13px"><?= e($ml->subject) ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= e($ml->template_key??'—') ?></td>
+    <td>
+      <?php if($ml->status==='sent'): ?><span class="badge badge-green">Sent</span>
+      <?php elseif($ml->status==='failed'): ?><span class="badge badge-red" title="<?= e($ml->error_message??'') ?>">Failed</span>
+      <?php else: ?><span class="badge badge-orange">Queued</span><?php endif; ?>
+    </td>
+    <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y H:i',strtotime($ml->created_at)) ?></td>
+  </tr>
+  <?php endforeach; ?></tbody></table></div>
+  <?php endif; ?>
+</div>
+
+<!-- ── HISTORY TAB ────────────────────────────────────────────────── -->
+<div id="tab-history" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-clock-rotate-left"></i>Account History</h2></div>
+  <?php
+  // Login history
+  $loginHist = [];
+  try { $loginHist = dbRows("SELECT * FROM login_history WHERE client_id=? ORDER BY created_at DESC LIMIT 30",[$id]); } catch(\Throwable $e){}
+  ?>
+  <div style="padding:0 18px 8px">
+    <div style="font-size:12px;font-weight:600;text-transform:uppercase;color:var(--fg2);letter-spacing:.5px;margin:16px 0 8px">Login Sessions</div>
+    <?php if(!$loginHist): ?><p style="font-size:13px;color:var(--fg2)">No login history.</p>
+    <?php else: ?>
+    <table class="data-table" style="margin-bottom:16px"><thead><tr><th>Date</th><th>IP</th><th>Status</th></tr></thead><tbody>
+    <?php foreach($loginHist as $lh): ?>
+    <tr>
+      <td style="font-size:12px"><?= date('d M Y H:i',strtotime($lh->created_at)) ?></td>
+      <td style="font-family:monospace;font-size:12px"><?= e($lh->ip_address??'—') ?></td>
+      <td><?= ($lh->success??1)?'<span class="badge badge-green">Success</span>':'<span class="badge badge-red">Failed</span>' ?></td>
+    </tr>
+    <?php endforeach; ?></tbody></table>
+    <?php endif; ?>
+
+    <div style="font-size:12px;font-weight:600;text-transform:uppercase;color:var(--fg2);letter-spacing:.5px;margin:16px 0 8px">Verification Level History</div>
+    <?php
+    $kycHistory = dbRows("SELECT k.*,a.name AS admin_name FROM crm_kyc_overrides k LEFT JOIN crm_admins a ON a.id=k.override_by WHERE k.client_id=? ORDER BY k.created_at DESC",[$id]);
+    ?>
+    <?php if(!$kycHistory): ?><p style="font-size:13px;color:var(--fg2)">No KYC level changes.</p>
+    <?php else: ?>
+    <table class="data-table" style="margin-bottom:16px"><thead><tr><th>Date</th><th>Change</th><th>Reason</th><th>By</th></tr></thead><tbody>
+    <?php foreach($kycHistory as $kh): ?>
+    <tr>
+      <td style="font-size:12px"><?= date('d M Y H:i',strtotime($kh->created_at)) ?></td>
+      <td><?= badge($kh->new_status??$kh->action??'') ?></td>
+      <td style="font-size:12px;color:var(--fg2)"><?= e($kh->reason??'—') ?></td>
+      <td style="font-size:12px"><?= e($kh->admin_name??'System') ?></td>
+    </tr>
+    <?php endforeach; ?></tbody></table>
+    <?php endif; ?>
+  </div>
+</div>
+
+<!-- ── TRADES TAB ─────────────────────────────────────────────────── -->
+<div id="tab-trades" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-chart-line"></i>Trade History</h2>
+    <?php if($clientAccounts): ?><span style="font-size:12px;color:var(--fg2)">Last 50 deals per account</span><?php endif; ?>
+  </div>
+  <?php if(!$tradeHistory): ?>
+  <div class="empty"><i class="fa-solid fa-chart-line"></i><p>No trade history available.<br><small style="color:var(--fg2)">MT5 history API may not be enabled, or no trades recorded.</small></p></div>
+  <?php else: ?>
+  <div class="table-wrap"><table class="data-table"><thead><tr>
+    <?= count($clientAccounts)>1?'<th>MT5</th>':'' ?>
+    <th>Deal #</th><th>Symbol</th><th>Type</th><th>Volume</th><th>Price</th><th>Profit</th><th>Commission</th><th>Date</th>
+  </tr></thead><tbody>
+  <?php foreach(array_slice($tradeHistory,0,100) as $tr):
+    $profit = (float)($tr['profit'] ?? $tr['Profit'] ?? 0);
+    $vol    = $tr['volume'] ?? $tr['Volume'] ?? $tr['lots'] ?? '—';
+    $symbol = $tr['symbol'] ?? $tr['Symbol'] ?? '—';
+    $price  = $tr['price'] ?? $tr['Price'] ?? 0;
+    $comm   = (float)($tr['commission'] ?? $tr['Commission'] ?? 0);
+    $type   = $tr['type'] ?? $tr['Action'] ?? 0;
+    $date   = $tr['time'] ?? $tr['Time'] ?? $tr['created_at'] ?? '';
+  ?>
+  <tr>
+    <?= count($clientAccounts)>1?'<td style="font-family:monospace;font-size:11px">#'.($tr['_mt5_login']??'').'</td>':'' ?>
+    <td style="font-family:monospace;font-size:12px"><?= $tr['deal'] ?? $tr['Deal'] ?? $tr['id'] ?? '—' ?></td>
+    <td><strong><?= e($symbol) ?></strong></td>
+    <td>
+      <?php if(is_numeric($type)): ?>
+        <?= (int)$type===0?'<span class="badge badge-green">Buy</span>':(((int)$type===1)?'<span class="badge badge-red">Sell</span>':'<span class="badge">'.e($type).'</span>') ?>
+      <?php else: ?><span class="badge"><?= e($type) ?></span><?php endif; ?>
+    </td>
+    <td><?= is_numeric($vol)?number_format((float)$vol,2):e($vol) ?></td>
+    <td><?= is_numeric($price)?number_format((float)$price,5):e($price) ?></td>
+    <td class="<?= $profit>=0?'text-green':'text-red' ?>" style="font-weight:600"><?= $profit>=0?'+':'' ?><?= money($profit) ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= $comm?money($comm):'—' ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= $date?date('d M Y H:i',is_numeric($date)?(int)$date:strtotime($date)):'—' ?></td>
+  </tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
+  <?php endif; ?>
+</div>
+
+<!-- ── SETTINGS TAB (per-client permissions) ─────────────────────── -->
+<div id="tab-settings-client" class="card tab-panel" <?= $activeTab==='settings'?'':'style="display:none"' ?>>
+  <div class="card-header"><h2><i class="fa-solid fa-sliders"></i>Client Settings &amp; Permissions</h2></div>
+  <div style="padding:18px">
+  <div class="grid-2">
+    <!-- Permissions -->
+    <div>
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--fg2);letter-spacing:.5px;margin-bottom:14px">Feature Permissions</div>
+      <form method="post">
+        <?= csrf_field() ?><input type="hidden" name="action2" value="save_permissions">
+        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px">
+          <?php foreach(['can_deposit'=>'Allow Deposits','can_withdraw'=>'Allow Withdrawals','can_exchange'=>'Allow Currency Exchange','can_transfer'=>'Allow Internal Transfers','can_verify'=>'Allow KYC Verification'] as $field=>$label): ?>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
+            <input type="checkbox" name="<?= $field ?>" <?= ($clientPerms?($clientPerms->$field??1):1)?'checked':'' ?>>
+            <span style="font-size:13px"><?= $label ?></span>
+          </label>
+          <?php endforeach; ?>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Max Demo Accounts</label><input type="number" name="demo_accounts_limit" class="form-control" min="0" max="50" value="<?= $clientPerms?($clientPerms->demo_accounts_limit??5):5 ?>"></div>
+          <div class="form-group"><label class="form-label">Max Live Accounts</label><input type="number" name="live_accounts_limit" class="form-control" min="0" max="50" value="<?= $clientPerms?($clientPerms->live_accounts_limit??5):5 ?>"></div>
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Save Permissions</button>
+      </form>
+    </div>
+    <!-- Profile extension -->
+    <div>
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--fg2);letter-spacing:.5px;margin-bottom:14px">Profile Classification</div>
+      <form method="post">
+        <?= csrf_field() ?><input type="hidden" name="action2" value="save_profile_ext">
+        <div class="form-group"><label class="form-label">Client Type</label>
+          <select name="type_id" class="form-control">
+            <option value="">— None —</option>
+            <?php foreach($clientTypes as $ct): ?><option value="<?= $ct->id ?>" <?= $client&&$client->type_id==$ct->id?'selected':'' ?>><?= e($ct->name) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Jurisdiction</label>
+          <select name="jurisdiction_id" class="form-control">
+            <option value="">— None —</option>
+            <?php foreach($jurisdictions as $jur): ?><option value="<?= $jur->id ?>" <?= $client&&$client->jurisdiction_id==$jur->id?'selected':'' ?>><?= e($jur->caption) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Risk Level</label>
+          <select name="risk_level" class="form-control">
+            <?php foreach(['low'=>'Low','medium'=>'Medium','high'=>'High'] as $k=>$v): ?><option value="<?= $k ?>" <?= ($client->risk_level??'low')===$k?'selected':'' ?>><?= $v ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Language</label>
+          <select name="language" class="form-control">
+            <?php foreach(['en'=>'English','ar'=>'Arabic','zh'=>'Chinese','ru'=>'Russian','es'=>'Spanish','fr'=>'French','hi'=>'Hindi'] as $k=>$v): ?><option value="<?= $k ?>" <?= ($client->language??'en')===$k?'selected':'' ?>><?= $v ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Birthday</label><input type="date" name="birthday" class="form-control" value="<?= e($client->birthday??'') ?>"></div>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Save Profile</button>
+      </form>
+    </div>
+  </div>
+  </div>
 </div>
 
 </div><!-- /right col -->
@@ -961,7 +1301,7 @@ if ($_pxRankProfile): ?>
 .cv-ajax-msg.ok {background:rgba(34,197,94,.07);border-color:rgba(34,197,94,.25);color:#22c55e}
 .cv-ajax-msg.err{background:rgba(239,68,68,.07) ;border-color:rgba(239,68,68,.25);color:#ef4444}
 </style>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 const clientId = <?= $id ?>;
 const csrf = '<?= csrf_token() ?>';
 

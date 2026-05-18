@@ -123,7 +123,7 @@ ob_start(); ?>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   const ctx = document.getElementById('commChart').getContext('2d');
   new Chart(ctx,{

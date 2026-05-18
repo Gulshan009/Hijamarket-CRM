@@ -27,73 +27,68 @@ $pendingWit = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pen
 // Leverage requests pending
 $pendingLev = (int)dbVal("SELECT COUNT(*) FROM crm_leverage_requests WHERE status='pending'");
 
-// ── Fetch MT5 data for margin call analysis ───────────────────
-// Include all accounts (primary + secondary)
-$clients = dbRows("SELECT id,first_name,last_name,mt5_login,email FROM crm_clients WHERE status='active' AND mt5_login>0 ORDER BY mt5_login LIMIT 100");
-$loginToClient = [];
-foreach ($clients as $c) $loginToClient[(int)$c->mt5_login] = $c;
+// ── Fetch MT5 margin data — cached 5 minutes in session ──────────
+// Prevents N+1 API calls (2× per client) from hammering MT5 on every load.
+// Force-refresh by appending ?refresh=1 to the URL.
+$_riskCacheKey = '_risk_cache';
+$_riskCacheTS  = '_risk_cache_ts';
+$_riskTTL      = 300; // 5 minutes
+$_forceRefresh = !empty($_GET['refresh']);
 
-// Add secondary accounts
-$secondaryAccts = dbRows("SELECT ca.mt5_login, c.id, c.first_name, c.last_name, c.email
-    FROM crm_client_accounts ca
-    JOIN crm_clients c ON c.id = ca.client_id
-    WHERE c.status='active' AND ca.status='active' AND ca.mt5_login != COALESCE(c.mt5_login,0)
-    ORDER BY ca.mt5_login LIMIT 200");
-foreach ($secondaryAccts as $sa) {
-    if (!isset($loginToClient[(int)$sa->mt5_login])) {
-        $loginToClient[(int)$sa->mt5_login] = $sa;
+if ($_forceRefresh || empty($_SESSION[$_riskCacheKey]) || (time() - ($_SESSION[$_riskCacheTS] ?? 0)) > $_riskTTL) {
+    $clients = dbRows("SELECT id,first_name,last_name,mt5_login,email FROM crm_clients WHERE status='active' AND mt5_login>0 ORDER BY mt5_login LIMIT 200");
+    $loginToClient = [];
+    foreach ($clients as $c) $loginToClient[(int)$c->mt5_login] = $c;
+    $secondaryAccts = dbRows("SELECT ca.mt5_login, c.id, c.first_name, c.last_name, c.email
+        FROM crm_client_accounts ca JOIN crm_clients c ON c.id=ca.client_id
+        WHERE c.status='active' AND ca.status='active' AND ca.mt5_login != COALESCE(c.mt5_login,0)
+        ORDER BY ca.mt5_login LIMIT 300");
+    foreach ($secondaryAccts as $sa) {
+        if (!isset($loginToClient[(int)$sa->mt5_login])) $loginToClient[(int)$sa->mt5_login] = $sa;
     }
-}
-$allLogins = array_keys($loginToClient);
 
-$marginCallClients  = [];  // margin level < 120%
-$atRiskClients      = [];  // margin level 120-200%
-$totalNetPL         = 0.0;
-$totalOpenPositions = 0;
-$totalExposure      = ['buy_lots'=>0,'sell_lots'=>0];
-
-foreach ($allLogins as $_login) {
-    $c = $loginToClient[$_login];
-    try {
-        $acct = apiGet("/api/account/{$_login}");
-        if (!isset($acct['balance'])) continue;
-
-        $equity  = (float)($acct['equity']  ?? 0);
-        $margin  = (float)($acct['margin']  ?? 0);
-        $balance = (float)($acct['balance'] ?? 0);
-        $ml      = $margin > 0 ? round($equity / $margin * 100, 1) : 0;
-
-        $posRes  = apiGet("/api/position/{$_login}");
-        $positions = $posRes['positions'] ?? [];
-        $clientPL  = array_sum(array_column($positions, 'profit'));
-        $openCount = count($positions);
-
-        $totalNetPL         += $clientPL;
-        $totalOpenPositions += $openCount;
-
-        foreach ($positions as $p) {
-            $lots = (float)($p['volume'] ?? 0);
-            if (($p['type'] ?? 0) == 0) $totalExposure['buy_lots']  += $lots;
-            else                         $totalExposure['sell_lots'] += $lots;
-        }
-
-        $info = [
-            'id'=>$c->id,'name'=>$c->first_name.' '.$c->last_name,
-            'email'=>$c->email,'mt5_login'=>$_login,
-            'balance'=>$balance,'equity'=>$equity,'margin'=>$margin,
-            'margin_level'=>$ml,'open_positions'=>$openCount,'float_pl'=>round($clientPL,2),
-            'leverage'=>$acct['leverage']??'—'
-        ];
-
-        if ($margin > 0 && $ml < 120)       $marginCallClients[] = $info;
-        elseif ($margin > 0 && $ml < 200)   $atRiskClients[]     = $info;
-
-    } catch (\Throwable $e) { /* skip unreachable accounts */ }
+    $_riskData = ['mc'=>[],'ar'=>[],'pl'=>0.0,'pos'=>0,'exp'=>['buy_lots'=>0,'sell_lots'=>0],'computed_at'=>time()];
+    foreach (array_keys($loginToClient) as $_login) {
+        $c = $loginToClient[$_login];
+        try {
+            $acct = apiGet("/api/account/{$_login}");
+            if (!isset($acct['balance'])) continue;
+            $equity=$acct['equity']??0; $margin=$acct['margin']??0; $balance=$acct['balance']??0;
+            $ml = $margin>0 ? round($equity/$margin*100,1) : 0;
+            $posRes    = apiGet("/api/position/{$_login}");
+            $positions = $posRes['positions'] ?? [];
+            $clientPL  = (float)array_sum(array_column($positions,'profit'));
+            $openCount = count($positions);
+            $_riskData['pl']  += $clientPL;
+            $_riskData['pos'] += $openCount;
+            foreach ($positions as $p) {
+                $lots=(float)($p['volume']??0);
+                if(($p['type']??0)==0) $_riskData['exp']['buy_lots']+=$lots;
+                else $_riskData['exp']['sell_lots']+=$lots;
+            }
+            $info = ['id'=>$c->id,'name'=>$c->first_name.' '.$c->last_name,'email'=>$c->email,
+                'mt5_login'=>$_login,'balance'=>$balance,'equity'=>$equity,'margin'=>$margin,
+                'margin_level'=>$ml,'open_positions'=>$openCount,'float_pl'=>round($clientPL,2),
+                'leverage'=>$acct['leverage']??'—'];
+            if ($margin>0&&$ml<120)      $_riskData['mc'][]=$info;
+            elseif ($margin>0&&$ml<200) $_riskData['ar'][]=$info;
+        } catch (\Throwable $e) {}
+    }
+    usort($_riskData['mc'], fn($a,$b)=>$a['margin_level']<=>$b['margin_level']);
+    usort($_riskData['ar'], fn($a,$b)=>$a['margin_level']<=>$b['margin_level']);
+    $_SESSION[$_riskCacheKey] = $_riskData;
+    $_SESSION[$_riskCacheTS]  = time();
+} else {
+    $_riskData = $_SESSION[$_riskCacheKey];
 }
 
-// Sort by margin level ascending (worst first)
-usort($marginCallClients, fn($a,$b) => $a['margin_level'] <=> $b['margin_level']);
-usort($atRiskClients,     fn($a,$b) => $a['margin_level'] <=> $b['margin_level']);
+$marginCallClients  = $_riskData['mc'];
+$atRiskClients      = $_riskData['ar'];
+$totalNetPL         = $_riskData['pl'];
+$totalOpenPositions = $_riskData['pos'];
+$totalExposure      = $_riskData['exp'];
+$_cacheAge          = max(0, time() - ($_SESSION[$_riskCacheTS] ?? time()));
+unset($_riskData, $_riskCacheKey, $_riskCacheTS, $_riskTTL, $_forceRefresh);
 
 // Recent audit log events for risk-relevant actions
 $riskAudit = dbRows("SELECT * FROM crm_audit_log WHERE action IN ('CLIENT_FLAGGED','MT5_PASSWORD_RESET','MT5_LEVERAGE_CHANGE') ORDER BY created_at DESC LIMIT 15");
@@ -104,7 +99,10 @@ ob_start(); ?>
 <div class="page-hdr">
   <div><h1><i class="fa-solid fa-shield-halved"></i>Risk Management Dashboard</h1>
   <div style="font-size:13px;color:var(--fg2)">Live broker risk overview — refreshes on page load</div></div>
-  <a href="javascript:location.reload()" class="btn btn-outline"><i class="fa-solid fa-rotate"></i> Refresh</a>
+  <div style="display:flex;align-items:center;gap:8px">
+    <span style="font-size:11px;color:var(--fg2)"><i class="fa-solid fa-clock"></i> Cached <?= $_cacheAge ?>s ago (5 min TTL)</span>
+    <a href="?refresh=1" class="btn btn-outline btn-sm"><i class="fa-solid fa-rotate"></i> Force Refresh</a>
+  </div>
 </div>
 
 <!-- KPI cards -->

@@ -36,13 +36,17 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $lid=(int)$_POST['lead_id'];
         $lead=dbRow("SELECT * FROM crm_leads WHERE id=?",[$lid]);
         if ($lead && $lead->status!=='converted') {
-            $pw=password_hash('Welcome@123',PASSWORD_BCRYPT);
-            $cid=dbExec("INSERT IGNORE INTO crm_clients (email,password,first_name,last_name,phone,country,status) VALUES (?,?,?,?,?,?,'pending')",
-                [$lead->email,$pw,$lead->first_name,$lead->last_name,$lead->phone,$lead->country]);
+            // No default password — client sets their own via emailed reset link
+            $cid=dbExec("INSERT IGNORE INTO crm_clients (email,password,first_name,last_name,phone,country,status,email_verified) VALUES (?,?,?,?,?,?,'pending',1)",
+                [$lead->email,'*LOCKED*',$lead->first_name,$lead->last_name,$lead->phone,$lead->country]);
             if ($cid) {
                 dbAffect("UPDATE crm_leads SET status='converted',converted_client_id=? WHERE id=?",[$cid,$lid]);
                 audit($admin->id,$admin->name,'lead_converted','lead',$lid,"Client #$cid created");
-                $msg="Lead converted to client #$cid. Default password: Welcome@123"; $msgType='success';
+                // Send set-password email
+                $token   = generatePasswordResetToken($lead->email);
+                $resetUrl = USER_URL.'/reset_password.php?token='.urlencode($token);
+                $emailSent = sendPasswordResetEmail($lead->email, $lead->first_name, $resetUrl);
+                $msg="Lead converted to client #$cid. ".($emailSent?"Password-setup email sent to {$lead->email}.":'Email could not be sent — share the reset link manually.'); $msgType='success';
             } else { $msg='Email already registered as client.'; $msgType='danger'; }
         }
     }

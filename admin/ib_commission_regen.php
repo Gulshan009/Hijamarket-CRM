@@ -426,7 +426,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 let clientsList = [];
 let cancelled   = false;
 let currentMode = 'add_missing';

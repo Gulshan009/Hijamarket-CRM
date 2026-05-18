@@ -389,7 +389,7 @@ ob_start(); ?>
   </div>
 </details>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 // Rotate arrow on details open/close
 const det = document.getElementById('advanced-overrides');
 const arw = document.getElementById('adv-arrow');

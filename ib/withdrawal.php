@@ -247,7 +247,7 @@ ob_start(); ?>
 
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function switchTab(tab) {
     document.getElementById('form-bank').style.display = tab === 'bank' ? '' : 'none';
     document.getElementById('form-mt5').style.display  = tab === 'mt5'  ? '' : 'none';

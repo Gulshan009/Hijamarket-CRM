@@ -13,6 +13,18 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         } elseif ($row && password_verify($p,$row->password)) {
             // Reset failed attempts on success
             dbAffect("UPDATE crm_admins SET failed_logins=0, locked_until=NULL WHERE id=?",[$row->id]);
+            // ── 2FA check ────────────────────────────────────────────────────
+            $tfa = dbRow("SELECT secret,enabled FROM crm_admin_2fa WHERE admin_id=? AND enabled=1", [$row->id]);
+            if ($tfa) {
+                // Store pre-auth state — 2FA code required before session is granted
+                $_SESSION['_2fa_pending_id']   = $row->id;
+                $_SESSION['_2fa_pending_name'] = $row->name;
+                $_SESSION['_2fa_pending_role'] = $row->role;
+                $_SESSION['_2fa_secret']       = $tfa->secret;
+                session_write_close();
+                header('Location: two_factor_verify.php'); exit;
+            }
+            // No 2FA — proceed with full login
             session_regenerate_id(true);
             $_SESSION['crm_admin_id']   = $row->id;
             $_SESSION['crm_admin_name'] = $row->name;
@@ -24,7 +36,6 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             if ($row->role !== 'superadmin' && $row->permissions !== null) {
                 $permsArr = json_decode($row->permissions, true);
                 if (is_array($permsArr) && !in_array('dashboard', $permsArr, true)) {
-                    // Find first permitted section that maps to a real page
                     $navPages = ['clients','leads','deposits','withdrawals','kyc','tickets','trading_accounts','ibs','ib_tree',
                                  'reports','risk_dashboard','risk_analysis','copy_trading','trade_monitor','bonuses',
                                  'balance_ops','leverage_requests','payment_methods','account_types','broadcast',

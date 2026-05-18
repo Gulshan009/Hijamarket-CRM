@@ -122,6 +122,8 @@ ob_start(); ?>
 
 <div class="page-hdr"><div><h1><i class="fa-solid fa-gauge"></i>Welcome back, <?= e($client->first_name) ?>!</h1></div></div>
 
+<?php include __DIR__.'/_onboarding_widget.php'; ?>
+
 <!-- Stats -->
 <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:18px">
   <div class="stat-card green">
@@ -163,7 +165,7 @@ ob_start(); ?>
   <div style="padding:10px"><canvas id="balChart" height="100"></canvas></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){
   const labels = <?= json_encode($chartLabels) ?>;
   const values = <?= json_encode($chartValues) ?>;

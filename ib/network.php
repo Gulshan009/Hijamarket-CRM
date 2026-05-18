@@ -131,7 +131,7 @@ ob_start(); ?>
   .dl-meta .badge{font-size:10px;padding:2px 6px}
 }
 </style>
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function toggle(id){
   const el=document.getElementById(id);
   const arr=document.getElementById('arr-'+id);

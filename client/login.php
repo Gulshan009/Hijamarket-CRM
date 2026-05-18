@@ -50,7 +50,16 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                 $cl = dbRow("SELECT * FROM crm_clients WHERE email=?", [$email]);
                 if ($cl && password_verify($pass, $cl->password)) {
                     clearLoginFails($rlKey);
+                    // Record device/session
+                    try {
+                        $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+                        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+                        $os = preg_match('/Windows/i',$ua)?'Windows':(preg_match('/Mac OS/i',$ua)?'macOS':(preg_match('/Linux/i',$ua)?'Linux':(preg_match('/Android/i',$ua)?'Android':(preg_match('/iOS|iPhone|iPad/i',$ua)?'iOS':'Unknown'))));
+                        $br = preg_match('/Chrome/i',$ua)&&!preg_match('/Chromium|OPR|Edge/i',$ua)?'Chrome':(preg_match('/Firefox/i',$ua)?'Firefox':(preg_match('/Safari/i',$ua)&&!preg_match('/Chrome/i',$ua)?'Safari':(preg_match('/Edge/i',$ua)?'Edge':(preg_match('/OPR/i',$ua)?'Opera':'Other'))));
+                        dbExec("INSERT INTO crm_client_devices (client_id,ip_address,user_agent,os,browser,login_status) VALUES (?,?,?,?,?,'success')",[$cl->id,$ip,$ua,$os,$br]);
+                    } catch(\Throwable $e){}
                     if ($cl->status === 'suspended') {
+                        try { dbAffect("UPDATE crm_client_devices SET login_status='failed' WHERE client_id=? ORDER BY id DESC LIMIT 1",[$cl->id]); } catch(\Throwable $e){}
                         $err = 'Your account is suspended. Contact support.';
                     } elseif (setting('otp_login', '0') === '1') {
                         // Generate OTP and send by email
@@ -78,6 +87,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                         header('Location: '.USER_BASE.'/index'); exit;
                     }
                 } else {
+                    // Record failed device attempt
+                    try {
+                        $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+                        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+                        if ($cl) dbExec("INSERT INTO crm_client_devices (client_id,ip_address,user_agent,login_status) VALUES (?,?,?,'failed')",[$cl->id,$ip,$ua]);
+                    } catch(\Throwable $e){}
                     $fails = recordLoginFail($rlKey);
                     $remaining = max(0, 5 - $fails);
                     $err = $remaining > 0

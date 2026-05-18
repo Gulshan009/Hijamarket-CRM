@@ -122,7 +122,7 @@ ob_start(); ?>
   <?php endif; ?>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 // ── Live search ──────────────────────────────────────────────────────────
 (function(){
   var inp = document.getElementById('liveSearch');

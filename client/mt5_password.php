@@ -170,7 +170,7 @@ ob_start(); ?>
 
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function toggleVis(id,btn){
   const el=document.getElementById(id);
   const ic=btn.querySelector('i');

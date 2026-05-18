@@ -14,6 +14,39 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         dbAffect("UPDATE crm_clients SET status=? WHERE id=?",[$st,$cid]);
         notify('client',$cid,'Account Status Updated','Your account status has been updated to: '.ucfirst($st));
         $msg="Client status updated."; $msgType='success';
+    } elseif ($act==='bulk_status') {
+        $ids = array_map('intval', (array)($_POST['sel']??[]));
+        $st  = in_array($_POST['bulk_status_val']??'',['active','pending','suspended']) ? $_POST['bulk_status_val'] : null;
+        if ($st && $ids) {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            dbAffect("UPDATE crm_clients SET status=? WHERE id IN ($placeholders)", array_merge([$st], $ids));
+            foreach ($ids as $cid2) notify('client',$cid2,'Account Status Updated','Your account status has been updated to: '.ucfirst($st));
+            audit($admin->id,$admin->name,'bulk_status_change','client',0,count($ids)." clients → $st");
+            $msg=count($ids)." client(s) set to '$st'."; $msgType='success';
+        }
+    } elseif ($act==='bulk_export') {
+        $ids = array_map('intval', (array)($_POST['sel']??[]));
+        if ($ids) {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $rows = dbRows("SELECT id,first_name,last_name,email,phone,country,status,kyc_status,mt5_login,created_at FROM crm_clients WHERE id IN ($placeholders) ORDER BY id", $ids);
+            header('Content-Type: text/csv');
+            header('Content-Disposition: attachment; filename="clients_export_'.date('Ymd_His').'.csv"');
+            echo "ID,First Name,Last Name,Email,Phone,Country,Status,KYC,MT5 Login,Registered\n";
+            foreach ($rows as $r) {
+                echo implode(',', array_map(fn($v)=>'"'.str_replace('"','""',(string)$v).'"',
+                    [$r->id,$r->first_name,$r->last_name,$r->email,$r->phone,$r->country,$r->status,$r->kyc_status,$r->mt5_login,$r->created_at]))."\n";
+            }
+            exit;
+        }
+    } elseif ($act==='bulk_assign_agent') {
+        $ids     = array_map('intval', (array)($_POST['sel']??[]));
+        $agentId = (int)($_POST['bulk_agent_id']??0);
+        if ($agentId && $ids) {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            dbAffect("UPDATE crm_clients SET assigned_agent=? WHERE id IN ($placeholders)", array_merge([$agentId], $ids));
+            audit($admin->id,$admin->name,'bulk_agent_assign','client',0,count($ids)." clients → agent #$agentId");
+            $msg=count($ids)." client(s) assigned."; $msgType='success';
+        }
     } elseif ($act==='delete' && $cid) {
         // Cascade delete related records
         dbAffect("DELETE FROM crm_client_accounts WHERE client_id=?",[$cid]);
@@ -97,6 +130,24 @@ ob_start(); ?>
 
 <div class="card">
 <?php if(!$clients): ?><div class="empty"><i class="fa-solid fa-users-slash"></i><p>No clients found</p></div><?php else: ?>
+
+<!-- Bulk action bar -->
+<form method="POST" id="bulkForm">
+<?= csrf_field() ?>
+<div id="bulkBar" style="display:none;padding:10px 16px;background:var(--acc-g);border-bottom:1px solid var(--bor-acc);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+  <span id="selCount" style="font-size:12px;font-weight:600;color:var(--acc)">0 selected</span>
+  <div style="flex:1"></div>
+  <select name="bulk_status_val" class="form-control" style="height:32px;font-size:12px;width:130px">
+    <option value="">Set status…</option>
+    <option value="active">Active</option>
+    <option value="suspended">Suspended</option>
+    <option value="pending">Pending</option>
+  </select>
+  <button type="submit" name="action" value="bulk_status" class="btn btn-sm btn-outline" onclick="return confirmBulk('Change status for selected clients?')"><i class="fa-solid fa-circle-dot"></i> Apply</button>
+  <button type="submit" name="action" value="bulk_export" class="btn btn-sm btn-outline"><i class="fa-solid fa-download"></i> Export CSV</button>
+  <button type="button" onclick="clearSel()" class="btn btn-sm btn-outline" style="color:var(--fg2)">✕ Clear</button>
+</div>
+
 <div class="table-wrap">
 <?php
 function thC($lbl,$key,$sort,$dir,$get,$extra=''){
@@ -108,6 +159,7 @@ function thC($lbl,$key,$sort,$dir,$get,$extra=''){
 ?>
 <table>
 <thead><tr>
+  <th style="width:36px"><input type="checkbox" id="selAll" title="Select all" style="accent-color:var(--acc);width:15px;height:15px"></th>
   <th>#</th>
   <?php thC('Client','name',$sort,$dir,$_GET) ?>
   <?php thC('Email','email',$sort,$dir,$_GET) ?>
@@ -122,9 +174,10 @@ function thC($lbl,$key,$sort,$dir,$get,$extra=''){
 <tbody>
 <?php foreach($clients as $c): ?>
 <tr>
+  <td><input type="checkbox" name="sel[]" value="<?= $c->id ?>" class="row-sel" style="accent-color:var(--acc);width:15px;height:15px"></td>
   <td class="text-muted tbl-mono"><?= $c->id ?></td>
-  <td class="tbl-client"><a href="client_view.php?id=<?= $c->id ?>"><?= e($c->first_name.' '.$c->last_name) ?></a></td>
-  <td class="text-sm text-muted"><?= e($c->email) ?></td>
+  <td class="tbl-client"><a href="client_view.php?id=<?= $c->id ?>"><?= !empty($admin->mask_data) ? '████ ████' : e($c->first_name.' '.$c->last_name) ?></a></td>
+  <td class="text-sm text-muted"><?= !empty($admin->mask_data) ? '****@****.***' : e($c->email) ?></td>
   <td class="mono"><?php
     $acctCount = (int)($c->acct_count ?? 0);
     if ($c->mt5_login) {
@@ -147,6 +200,36 @@ function thC($lbl,$key,$sort,$dir,$get,$extra=''){
 <?php endforeach; ?>
 </tbody></table>
 </div>
+</form>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
+(function(){
+  var selAll=document.getElementById('selAll');
+  var bar=document.getElementById('bulkBar');
+  var cnt=document.getElementById('selCount');
+  function updateBar(){
+    var n=document.querySelectorAll('.row-sel:checked').length;
+    cnt.textContent=n+' selected';
+    bar.style.display=n>0?'flex':'none';
+    selAll.indeterminate=n>0&&n<document.querySelectorAll('.row-sel').length;
+    selAll.checked=n>0&&n===document.querySelectorAll('.row-sel').length;
+  }
+  selAll.addEventListener('change',function(){
+    document.querySelectorAll('.row-sel').forEach(function(cb){cb.checked=selAll.checked;});
+    updateBar();
+  });
+  document.querySelectorAll('.row-sel').forEach(function(cb){
+    cb.addEventListener('change',updateBar);
+  });
+  window.clearSel=function(){
+    document.querySelectorAll('.row-sel').forEach(function(cb){cb.checked=false;});
+    selAll.checked=false; updateBar();
+  };
+  window.confirmBulk=function(msg){
+    var n=document.querySelectorAll('.row-sel:checked').length;
+    return n>0?confirm(msg+' ('+n+' clients)'):false;
+  };
+})();
+</script>
 <!-- Pagination -->
 <div class="pg">
   <span>Showing <?= (($page-1)*$pp)+1 ?>–<?= min($page*$pp,$total) ?> of <?= $total ?></span>
@@ -176,7 +259,7 @@ function thC($lbl,$key,$sort,$dir,$get,$extra=''){
   </form>
 </div></div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function changeStatus(id, current) {
   document.getElementById('status-cid').value = id;
   document.querySelector('#status-modal select[name=status]').value = current;

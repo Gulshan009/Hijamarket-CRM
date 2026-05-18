@@ -1435,7 +1435,7 @@ ob_start(); ?>
   </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 const csrf = <?= json_encode(csrf_token()) ?>;
 
 function ajax(data, cb) {

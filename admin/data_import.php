@@ -51,7 +51,7 @@ if ($action === 'import_withdrawals') {
 
 if ($action === 'import_ib_commissions') {
     // Import IB commissions from downline_commission_log
-    // Map: parent_email â†’ IB, downline_email â†’ client
+    // Map: parent_email â†' IB, downline_email â†' client
     $sql = "
         INSERT INTO forex_crm.crm_ib_commissions (ib_id, client_id, commission_type, amount, notes, status, created_at, level)
         SELECT i.id, c.id, 'lot', dl.value, 
@@ -122,73 +122,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $result) {
 
 // --- Stats queries ---
 $stats = [];
+$oldCrmAvailable = false;
 
-// Users
+// Users (CRM only — always available)
 $stats['users_total'] = $crm_db->query("SELECT COUNT(*) FROM forex_crm.crm_clients")->fetchColumn();
-$stats['users_old_crm'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user")->fetchColumn();
-$stats['users_only_in_old'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user u WHERE NOT EXISTS (SELECT 1 FROM forex_crm.crm_clients c WHERE LOWER(c.email)=LOWER(u.email))")->fetchColumn();
 
-// Deposits
+// Check if old_crm database exists before running cross-DB queries
+try {
+    $crm_db->query("SELECT 1 FROM old_crm.tbl_user LIMIT 1");
+    $oldCrmAvailable = true;
+} catch (PDOException $e) { /* old_crm not available */ }
+
+if (!$oldCrmAvailable) {
+    // Populate all old_crm stats as N/A so the page still loads
+    $oldCrmKeys = ['users_old_crm','users_only_in_old','old_deposits','old_deposit_total',
+        'missing_deposits','missing_deposit_total','old_withdrawals','old_withdrawal_total',
+        'missing_withdrawals','missing_withdrawal_total','old_accounts','missing_accounts',
+        'old_ib_transfers','old_ib_total','old_commission_log_rows','old_commission_log_value',
+        'importable_commissions','old_users_with_ib1','old_unique_referrers',
+        'old_valid_referral_pairs','commission_log_levels','partner_reg','partner_reg_unique',
+        'investment_accounts'];
+    foreach ($oldCrmKeys as $k) $stats[$k] = 'N/A';
+    $depth = []; $topReferrers = []; $missingDepsDetail = []; $commLevels = [];
+}
+
+// CRM-only stats (always available)
 $stats['crm_deposits'] = $crm_db->query("SELECT COUNT(*) FROM forex_crm.crm_deposits WHERE status='approved'")->fetchColumn();
 $stats['crm_deposit_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM forex_crm.crm_deposits WHERE status='approved'")->fetchColumn();
-$stats['old_deposits'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_transaction WHERE transaction_type='Deposit' AND status=1")->fetchColumn();
-$stats['old_deposit_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM old_crm.tbl_transaction WHERE transaction_type='Deposit' AND status=1")->fetchColumn();
-
-// Missing deposits — match by reference (transaction_id) which is how they were imported
-$missingDepsSql = "SELECT COUNT(*) FROM old_crm.tbl_transaction t JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(t.email) WHERE t.transaction_type='Deposit' AND t.status=1 AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_deposits d WHERE d.client_id=c.id AND d.reference=t.transaction_id)";
-$stats['missing_deposits'] = $crm_db->query($missingDepsSql)->fetchColumn();
-$missingDepsAmtSql = str_replace("COUNT(*)", "COALESCE(SUM(t.amount),0)", $missingDepsSql);
-$stats['missing_deposit_total'] = $crm_db->query($missingDepsAmtSql)->fetchColumn();
-
-// Withdrawals
 $stats['crm_withdrawals'] = $crm_db->query("SELECT COUNT(*) FROM forex_crm.crm_withdrawals WHERE status='approved'")->fetchColumn();
 $stats['crm_withdrawal_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM forex_crm.crm_withdrawals WHERE status='approved'")->fetchColumn();
-$stats['old_withdrawals'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_transaction WHERE transaction_type IN('Withdrawal','Withdraw') AND status=1")->fetchColumn();
-$stats['old_withdrawal_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM old_crm.tbl_transaction WHERE transaction_type IN('Withdrawal','Withdraw') AND status=1")->fetchColumn();
-$missingWdSql = "SELECT COUNT(*) FROM old_crm.tbl_transaction t JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(t.email) WHERE t.transaction_type IN('Withdrawal','Withdraw') AND t.status=1 AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_withdrawals w WHERE w.client_id=c.id AND ABS(w.amount-t.amount)<1 AND ABS(TIMESTAMPDIFF(HOUR, w.created_at, CASE WHEN t.Date < '2000-01-01' THEN NOW() ELSE t.Date END))<720)";
-$stats['missing_withdrawals'] = $crm_db->query($missingWdSql)->fetchColumn();
-$stats['missing_withdrawal_total'] = $crm_db->query(str_replace("COUNT(*)", "COALESCE(SUM(t.amount),0)", $missingWdSql))->fetchColumn();
-
-// MT5 Accounts
 $stats['crm_accounts'] = $crm_db->query("SELECT COUNT(*) FROM forex_crm.crm_client_accounts")->fetchColumn();
-$stats['old_accounts'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_liveaccounts")->fetchColumn();
-$stats['missing_accounts'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_liveaccounts la JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(la.email) WHERE la.tradeid IS NOT NULL AND la.tradeid!='' AND la.tradeid!='0' AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_client_accounts ca WHERE ca.mt5_login=CAST(la.tradeid AS UNSIGNED) AND ca.client_id=c.id)")->fetchColumn();
-
-// IB commissions
 $stats['crm_ib_commissions'] = $crm_db->query("SELECT COUNT(*) FROM forex_crm.crm_ib_commissions")->fetchColumn();
-$stats['old_ib_transfers'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_transaction WHERE transaction_type='IB' AND status=1")->fetchColumn();
-$stats['old_ib_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM old_crm.tbl_transaction WHERE transaction_type='IB' AND status=1")->fetchColumn();
-$stats['old_commission_log_rows'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_downline_commission_log")->fetchColumn();
-$stats['old_commission_log_value'] = $crm_db->query("SELECT COALESCE(SUM(value),0) FROM old_crm.tbl_downline_commission_log")->fetchColumn();
-$stats['importable_commissions'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_downline_commission_log dl JOIN forex_crm.crm_ibs i ON LOWER(i.email)=LOWER(dl.parent_email) JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(dl.downline_email) WHERE dl.value>0")->fetchColumn();
-
-// Referral tree
 $stats['clients_with_ib'] = $crm_db->query("SELECT COUNT(*) FROM forex_crm.crm_clients WHERE ib_id IS NOT NULL AND ib_id>0")->fetchColumn();
 $stats['clients_without_ib'] = $crm_db->query("SELECT COUNT(*) FROM forex_crm.crm_clients WHERE ib_id IS NULL OR ib_id=0")->fetchColumn();
-$stats['old_users_with_ib1'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user WHERE ib1 IS NOT NULL AND ib1!=''")->fetchColumn();
-$stats['old_unique_referrers'] = $crm_db->query("SELECT COUNT(DISTINCT ib1) FROM old_crm.tbl_user WHERE ib1 IS NOT NULL AND ib1!=''")->fetchColumn();
-$stats['old_valid_referral_pairs'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user u WHERE ib1 IS NOT NULL AND ib1!='' AND EXISTS(SELECT 1 FROM old_crm.tbl_user p WHERE LOWER(p.email)=LOWER(u.ib1))")->fetchColumn();
-$stats['commission_log_levels'] = $crm_db->query("SELECT MAX(level) FROM old_crm.tbl_downline_commission_log")->fetchColumn();
 
-// Partner registrations
-$stats['partner_reg'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.partner_reg")->fetchColumn();
-$stats['partner_reg_unique'] = $crm_db->query("SELECT COUNT(DISTINCT LOWER(email)) FROM old_crm.partner_reg")->fetchColumn();
-
-// Investment accounts
-$stats['investment_accounts'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_investment_account")->fetchColumn();
-
-// Referral chain depth
-$depthStmt = $crm_db->query("SELECT SUM(CASE WHEN ib1!='' AND ib1 IS NOT NULL THEN 1 ELSE 0 END) l1,SUM(CASE WHEN ib2!='' AND ib2 IS NOT NULL THEN 1 ELSE 0 END) l2,SUM(CASE WHEN ib3!='' AND ib3 IS NOT NULL THEN 1 ELSE 0 END) l3,SUM(CASE WHEN ib4!='' AND ib4 IS NOT NULL THEN 1 ELSE 0 END) l4,SUM(CASE WHEN ib5!='' AND ib5 IS NOT NULL THEN 1 ELSE 0 END) l5,SUM(CASE WHEN ib10!='' AND ib10 IS NOT NULL THEN 1 ELSE 0 END) l10,SUM(CASE WHEN ib15!='' AND ib15 IS NOT NULL THEN 1 ELSE 0 END) l15 FROM old_crm.tbl_user");
-$depth = $depthStmt->fetch(PDO::FETCH_ASSOC);
-
-// Top referrers from old_crm
-$topReferrers = $crm_db->query("SELECT u.ib1, COUNT(*) as cnt, p.fullname FROM old_crm.tbl_user u LEFT JOIN old_crm.tbl_user p ON LOWER(p.email)=LOWER(u.ib1) WHERE u.ib1 IS NOT NULL AND u.ib1!='' GROUP BY u.ib1 ORDER BY cnt DESC LIMIT 15")->fetchAll(PDO::FETCH_ASSOC);
-
-// Missing deposits detail (top 20) — match by reference
-$missingDepsDetail = $crm_db->query("SELECT t.email, t.tradeid, t.amount, COALESCE(NULLIF(t.method,''),'N/A') method, t.Date, c.id crm_id FROM old_crm.tbl_transaction t JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(t.email) WHERE t.transaction_type='Deposit' AND t.status=1 AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_deposits d WHERE d.client_id=c.id AND d.reference=t.transaction_id) ORDER BY t.amount DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
-
-// Commission level breakdown
-$commLevels = $crm_db->query("SELECT level, COUNT(*) cnt, SUM(value) total_val FROM old_crm.tbl_downline_commission_log GROUP BY level ORDER BY level")->fetchAll(PDO::FETCH_ASSOC);
+if ($oldCrmAvailable) {
+    $stats['users_old_crm'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user")->fetchColumn();
+    $stats['users_only_in_old'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user u WHERE NOT EXISTS (SELECT 1 FROM forex_crm.crm_clients c WHERE LOWER(c.email)=LOWER(u.email))")->fetchColumn();
+    $stats['old_deposits'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_transaction WHERE transaction_type='Deposit' AND status=1")->fetchColumn();
+    $stats['old_deposit_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM old_crm.tbl_transaction WHERE transaction_type='Deposit' AND status=1")->fetchColumn();
+    $missingDepsSql = "SELECT COUNT(*) FROM old_crm.tbl_transaction t JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(t.email) WHERE t.transaction_type='Deposit' AND t.status=1 AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_deposits d WHERE d.client_id=c.id AND d.reference=t.transaction_id)";
+    $stats['missing_deposits'] = $crm_db->query($missingDepsSql)->fetchColumn();
+    $stats['missing_deposit_total'] = $crm_db->query(str_replace("COUNT(*)", "COALESCE(SUM(t.amount),0)", $missingDepsSql))->fetchColumn();
+    $stats['old_withdrawals'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_transaction WHERE transaction_type IN('Withdrawal','Withdraw') AND status=1")->fetchColumn();
+    $stats['old_withdrawal_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM old_crm.tbl_transaction WHERE transaction_type IN('Withdrawal','Withdraw') AND status=1")->fetchColumn();
+    $missingWdSql = "SELECT COUNT(*) FROM old_crm.tbl_transaction t JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(t.email) WHERE t.transaction_type IN('Withdrawal','Withdraw') AND t.status=1 AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_withdrawals w WHERE w.client_id=c.id AND ABS(w.amount-t.amount)<1 AND ABS(TIMESTAMPDIFF(HOUR, w.created_at, CASE WHEN t.Date < '2000-01-01' THEN NOW() ELSE t.Date END))<720)";
+    $stats['missing_withdrawals'] = $crm_db->query($missingWdSql)->fetchColumn();
+    $stats['missing_withdrawal_total'] = $crm_db->query(str_replace("COUNT(*)", "COALESCE(SUM(t.amount),0)", $missingWdSql))->fetchColumn();
+    $stats['old_accounts'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_liveaccounts")->fetchColumn();
+    $stats['missing_accounts'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_liveaccounts la JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(la.email) WHERE la.tradeid IS NOT NULL AND la.tradeid!='' AND la.tradeid!='0' AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_client_accounts ca WHERE ca.mt5_login=CAST(la.tradeid AS UNSIGNED) AND ca.client_id=c.id)")->fetchColumn();
+    $stats['old_ib_transfers'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_transaction WHERE transaction_type='IB' AND status=1")->fetchColumn();
+    $stats['old_ib_total'] = $crm_db->query("SELECT COALESCE(SUM(amount),0) FROM old_crm.tbl_transaction WHERE transaction_type='IB' AND status=1")->fetchColumn();
+    $stats['old_commission_log_rows'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_downline_commission_log")->fetchColumn();
+    $stats['old_commission_log_value'] = $crm_db->query("SELECT COALESCE(SUM(value),0) FROM old_crm.tbl_downline_commission_log")->fetchColumn();
+    $stats['importable_commissions'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_downline_commission_log dl JOIN forex_crm.crm_ibs i ON LOWER(i.email)=LOWER(dl.parent_email) JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(dl.downline_email) WHERE dl.value>0")->fetchColumn();
+    $stats['old_users_with_ib1'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user WHERE ib1 IS NOT NULL AND ib1!=''")->fetchColumn();
+    $stats['old_unique_referrers'] = $crm_db->query("SELECT COUNT(DISTINCT ib1) FROM old_crm.tbl_user WHERE ib1 IS NOT NULL AND ib1!=''")->fetchColumn();
+    $stats['old_valid_referral_pairs'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_user u WHERE ib1 IS NOT NULL AND ib1!='' AND EXISTS(SELECT 1 FROM old_crm.tbl_user p WHERE LOWER(p.email)=LOWER(u.ib1))")->fetchColumn();
+    $stats['commission_log_levels'] = $crm_db->query("SELECT MAX(level) FROM old_crm.tbl_downline_commission_log")->fetchColumn();
+    $stats['partner_reg'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.partner_reg")->fetchColumn();
+    $stats['partner_reg_unique'] = $crm_db->query("SELECT COUNT(DISTINCT LOWER(email)) FROM old_crm.partner_reg")->fetchColumn();
+    $stats['investment_accounts'] = $crm_db->query("SELECT COUNT(*) FROM old_crm.tbl_investment_account")->fetchColumn();
+    $depthStmt = $crm_db->query("SELECT SUM(CASE WHEN ib1!='' AND ib1 IS NOT NULL THEN 1 ELSE 0 END) l1,SUM(CASE WHEN ib2!='' AND ib2 IS NOT NULL THEN 1 ELSE 0 END) l2,SUM(CASE WHEN ib3!='' AND ib3 IS NOT NULL THEN 1 ELSE 0 END) l3,SUM(CASE WHEN ib4!='' AND ib4 IS NOT NULL THEN 1 ELSE 0 END) l4,SUM(CASE WHEN ib5!='' AND ib5 IS NOT NULL THEN 1 ELSE 0 END) l5,SUM(CASE WHEN ib10!='' AND ib10 IS NOT NULL THEN 1 ELSE 0 END) l10,SUM(CASE WHEN ib15!='' AND ib15 IS NOT NULL THEN 1 ELSE 0 END) l15 FROM old_crm.tbl_user");
+    $depth = $depthStmt->fetch(PDO::FETCH_ASSOC);
+    $topReferrers = $crm_db->query("SELECT u.ib1, COUNT(*) as cnt, p.fullname FROM old_crm.tbl_user u LEFT JOIN old_crm.tbl_user p ON LOWER(p.email)=LOWER(u.ib1) WHERE u.ib1 IS NOT NULL AND u.ib1!='' GROUP BY u.ib1 ORDER BY cnt DESC LIMIT 15")->fetchAll(PDO::FETCH_ASSOC);
+    $missingDepsDetail = $crm_db->query("SELECT t.email, t.tradeid, t.amount, COALESCE(NULLIF(t.method,''),'N/A') method, t.Date, c.id crm_id FROM old_crm.tbl_transaction t JOIN forex_crm.crm_clients c ON LOWER(c.email)=LOWER(t.email) WHERE t.transaction_type='Deposit' AND t.status=1 AND NOT EXISTS (SELECT 1 FROM forex_crm.crm_deposits d WHERE d.client_id=c.id AND d.reference=t.transaction_id) ORDER BY t.amount DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
+    $commLevels = $crm_db->query("SELECT level, COUNT(*) cnt, SUM(value) total_val FROM old_crm.tbl_downline_commission_log GROUP BY level ORDER BY level")->fetchAll(PDO::FETCH_ASSOC);
+}
 
 $pageTitle = 'Legacy Data Import'; $pageSection = 'data_import';
 ob_start();
@@ -200,6 +200,9 @@ ob_start();
     <div class="breadcrumb">Source: <code>old_crm</code> → <code>forex_crm</code> &mdash; Last analyzed: <?= date('Y-m-d H:i:s') ?></div>
   </div>
 </div>
+<?php if (!$oldCrmAvailable): ?>
+<div class="alert alert-warning"><i class="fa-solid fa-triangle-exclamation"></i> <strong>Legacy database unavailable.</strong> The <code>old_crm</code> database was not found. CRM stats are shown below; legacy comparison stats are not available.</div>
+<?php endif; ?>
 
 
 <?php if ($result): ?>
@@ -411,7 +414,7 @@ ob_start();
   <div id="import-toast-msg" style="font-size:13px;color:var(--fg)"></div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 async function doImport(action, btn) {
   const orig = btn.textContent;
   btn.disabled = true;

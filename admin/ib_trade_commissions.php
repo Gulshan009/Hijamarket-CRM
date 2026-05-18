@@ -267,7 +267,7 @@ $processedSet = array_map(fn($r) => (int)$r->deal_id, $processedDealIds);
 </div><!-- end main -->
 </div><!-- end grid -->
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 const LOGIN     = <?= $selectedClient ? (int)$selectedClient->mt5_login : 0 ?>;
 const CSRF      = '<?= csrf_token() ?>';
 const PROCESSED = new Set(<?= json_encode($processedSet ?? []) ?>);

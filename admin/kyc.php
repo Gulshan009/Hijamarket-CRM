@@ -10,16 +10,33 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $action   = $_POST['action'] ?? '';
     $clientId = (int)($_POST['client_id'] ?? 0);
 
-    // Manual KYC override (no document required)
+    // Manual KYC override — superadmin only + reason required
     if ($action === 'override_kyc' && $clientId) {
-        $reason = trim($_POST['override_reason'] ?? '');
-        dbAffect("UPDATE crm_clients SET kyc_status='approved' WHERE id=?", [$clientId]);
-        $c = dbRow("SELECT first_name,last_name,email FROM crm_clients WHERE id=?", [$clientId]);
-        audit($admin->id, $admin->name, 'kyc_manual_override', 'client', $clientId,
-            "KYC manually approved for ".($c ? $c->first_name.' '.$c->last_name : "client #$clientId").
-            ($reason ? " — Reason: $reason" : ""));
-        notify('client', $clientId, 'KYC Approved', '🎉 Your identity verification has been approved!');
-        $msg = "KYC manually approved for client #{$clientId}."; $msgType = 'success';
+        if ($admin->role !== 'superadmin') {
+            $msg = 'Manual KYC override requires superadmin access.'; $msgType = 'danger';
+        } else {
+            $reason = trim($_POST['override_reason'] ?? '');
+            if (!$reason) { $msg='Override reason is required.'; $msgType='danger'; }
+            else {
+                dbAffect("UPDATE crm_clients SET kyc_status='approved' WHERE id=?", [$clientId]);
+                $c = dbRow("SELECT first_name,last_name,email FROM crm_clients WHERE id=?", [$clientId]);
+                audit($admin->id, $admin->name, 'kyc_manual_override', 'client', $clientId,
+                    "MANUAL OVERRIDE — ".($c ? $c->first_name.' '.$c->last_name : "client #$clientId").
+                    " — Reason: $reason");
+                notify('client', $clientId, 'KYC Approved', 'Your identity verification has been approved.');
+                fireEventNotification('kyc_approved',['client_id'=>$clientId]);
+                $msg = "KYC manually approved for client #{$clientId}."; $msgType = 'success';
+            }
+        }
+    }
+
+    // Document expiry date update
+    if ($action === 'set_expiry' && $docId) {
+        $expiry = trim($_POST['doc_expiry_date'] ?? '');
+        if ($expiry && strtotime($expiry) !== false) {
+            dbAffect("UPDATE crm_documents SET doc_expiry_date=? WHERE id=?",[$expiry,$docId]);
+            $msg="Document expiry date set to ".date('d M Y',strtotime($expiry)).'.'; $msgType='success';
+        }
     }
 
     $doc = $docId ? dbRow("SELECT * FROM crm_documents WHERE id=?", [$docId]) : null;
@@ -233,7 +250,7 @@ ob_start(); ?>
   </form>
 </div></div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function openReject(id){document.getElementById('rej-doc-id').value=id;document.getElementById('reject-modal').classList.add('open');}
 function openOverride(clientId, name){
     document.getElementById('override-client-id').value = clientId;

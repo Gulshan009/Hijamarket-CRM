@@ -29,14 +29,16 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             $msg='Note added.'; $msgType='success';
         }
     } elseif ($act==='convert') {
-        $pw=password_hash('Welcome@123',PASSWORD_BCRYPT);
-        $cid=dbExec("INSERT IGNORE INTO crm_clients (email,password,first_name,last_name,phone,country,status) VALUES (?,?,?,?,?,?,'pending')",
-            [$lead->email,$pw,$lead->first_name,$lead->last_name,$lead->phone,$lead->country]);
+        $cid=dbExec("INSERT IGNORE INTO crm_clients (email,password,first_name,last_name,phone,country,status,email_verified) VALUES (?,?,?,?,?,?,'pending',1)",
+            [$lead->email,'*LOCKED*',$lead->first_name,$lead->last_name,$lead->phone,$lead->country]);
         if ($cid) {
             dbAffect("UPDATE crm_leads SET status='converted',converted_client_id=? WHERE id=?",[$cid,$id]);
             $lead=dbRow("SELECT * FROM crm_leads WHERE id=?",[$id]);
             audit($admin->id,$admin->name,'lead_converted','lead',$id,"Client #$cid");
-            $msg="Converted! Client #$cid created. Default password: <strong>Welcome@123</strong>. Please activate client."; $msgType='success';
+            $token    = generatePasswordResetToken($lead->email);
+            $resetUrl = USER_URL.'/reset_password.php?token='.urlencode($token);
+            $emailSent = sendPasswordResetEmail($lead->email, $lead->first_name, $resetUrl);
+            $msg="Converted! Client #$cid created. ".($emailSent?"Password-setup email sent to {$lead->email}.":'Email failed — share reset link: '.e($resetUrl)); $msgType='success';
         } else { $msg='Email already registered.'; $msgType='danger'; }
     }
 }

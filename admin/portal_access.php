@@ -476,7 +476,7 @@ ob_start();
 </div>
 <?php endif;?>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function selAll(v){
   document.querySelectorAll('input[name="sel[]"]').forEach(function(cb){cb.checked=v});
   var sa = document.getElementById('sel-all'); if(sa) sa.checked=v;

@@ -251,7 +251,7 @@ ob_start(); ?>
 </div>
 </div>
 
-<script>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function showTab(tab) {
   document.getElementById('panel-positions').style.display = tab === 'positions' ? '' : 'none';
   document.getElementById('panel-deals').style.display     = tab === 'deals'     ? '' : 'none';

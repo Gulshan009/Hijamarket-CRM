@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1280">
+<title>ForexCRM Pro — Classic Edition</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ============================================================
+   RESET & ROOT
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:        #f0efe8;
+  --bg-panel:  #e8e7e0;
+  --bg-row2:   #ebebе4;
+  --sidebar:   #28364a;
+  --sidebar-dk:#1e2a3a;
+  --sidebar-hv:#344560;
+  --hdr:       #2e3f58;
+  --border:    #a8a8a0;
+  --border-lt: #c8c8c0;
+  --text:      #2c3040;
+  --text-sm:   #5a5860;
+  --text-inv:  #d8dce8;
+  --accent:    #3a6ea8;
+  --pos:       #2e7a2e;
+  --neg:       #8a2c2c;
+  --warn:      #7a5c10;
+  --shadow:    2px 3px 8px rgba(0,0,0,.18);
+  --rad:       3px;
+}
+html,body { height:100%; font:13px/1.4 "Segoe UI",Tahoma,Geneva,Verdana,sans-serif; background:var(--bg); color:var(--text); }
+
+/* ============================================================
+   LAYOUT SHELL
+   ============================================================ */
+#shell { display:flex; flex-direction:column; height:100%; }
+#topbar {
+  display:flex; align-items:center; justify-content:space-between;
+  background:linear-gradient(to bottom,#3a5070,#2a3e58);
+  border-bottom:2px solid #1a2a3a;
+  box-shadow:0 2px 6px rgba(0,0,0,.4);
+  padding:0 14px; height:44px; flex-shrink:0; z-index:100;
+}
+#body-row { display:flex; flex:1; overflow:hidden; }
+
+/* ============================================================
+   TOPBAR
+   ============================================================ */
+.tb-brand { display:flex; align-items:center; gap:10px; }
+.tb-brand .logo-box {
+  width:32px; height:32px; background:linear-gradient(135deg,#5a9fd4,#2a6ea8);
+  border:1px solid #1a4a78; border-radius:3px;
+  display:flex; align-items:center; justify-content:center; color:#fff; font-size:16px;
+  box-shadow:1px 1px 3px rgba(0,0,0,.4);
+}
+.tb-brand span { font-size:15px; font-weight:700; color:#d8e8f8; letter-spacing:.5px; }
+.tb-brand small { font-size:10px; color:#8aa8c8; }
+.tb-right { display:flex; align-items:center; gap:18px; }
+.tb-clock { color:#a8c0d8; font-size:12px; text-align:right; line-height:1.3; }
+.tb-clock b { color:#d0e4f4; font-size:13px; }
+.tb-notif {
+  position:relative; cursor:pointer;
+  width:32px; height:32px; display:flex; align-items:center; justify-content:center;
+  color:#a8c0d8; font-size:16px;
+}
+.tb-notif .badge {
+  position:absolute; top:3px; right:3px;
+  background:#c04040; color:#fff; font-size:9px; font-weight:700;
+  border-radius:8px; padding:1px 4px; line-height:1;
+}
+.tb-user {
+  display:flex; align-items:center; gap:8px; cursor:pointer;
+  padding:4px 8px; border-radius:3px;
+  border:1px solid rgba(255,255,255,.1);
+}
+.tb-user:hover { background:rgba(255,255,255,.08); }
+.tb-avatar {
+  width:28px; height:28px; border-radius:50%;
+  background:linear-gradient(135deg,#5a8ab4,#3a6090);
+  border:1px solid #6a9ac4;
+  display:flex; align-items:center; justify-content:center;
+  color:#d8eaf8; font-size:13px;
+}
+.tb-user span { color:#c8ddf0; font-size:12px; }
+#sidebar-toggle {
+  background:none; border:none; color:#a8c0d8; font-size:18px;
+  cursor:pointer; padding:4px 8px; border-radius:3px;
+}
+#sidebar-toggle:hover { background:rgba(255,255,255,.08); }
+
+/* ============================================================
+   SIDEBAR
+   ============================================================ */
+#sidebar {
+  width:220px; flex-shrink:0;
+  background:linear-gradient(to bottom,var(--sidebar),var(--sidebar-dk));
+  border-right:2px solid #1a2a3a;
+  display:flex; flex-direction:column;
+  overflow-y:auto; overflow-x:hidden;
+  transition:width .2s; z-index:50;
+}
+#sidebar.collapsed { width:50px; }
+.sb-section-label {
+  padding:10px 14px 4px;
+  font-size:10px; font-weight:700; letter-spacing:1.2px;
+  color:#607898; text-transform:uppercase;
+  white-space:nowrap; overflow:hidden;
+}
+#sidebar.collapsed .sb-section-label { opacity:0; }
+.nav-item {
+  display:flex; align-items:center; gap:10px;
+  padding:9px 14px; cursor:pointer;
+  color:#9ab4cc; font-size:13px;
+  border-left:3px solid transparent;
+  transition:background .15s, color .15s;
+  white-space:nowrap;
+}
+.nav-item i { width:18px; text-align:center; flex-shrink:0; font-size:14px; }
+.nav-item:hover { background:var(--sidebar-hv); color:#d0e4f4; }
+.nav-item.active {
+  background:rgba(58,110,168,.25);
+  border-left-color:#5a9fd4;
+  color:#d0e8ff;
+}
+.nav-item .nav-label { transition:opacity .15s; }
+#sidebar.collapsed .nav-label { opacity:0; width:0; overflow:hidden; }
+.nav-divider { border:none; border-top:1px solid #2a3e58; margin:6px 0; }
+.sb-footer {
+  margin-top:auto; padding:12px 14px;
+  border-top:1px solid #2a3e58;
+  color:#506070; font-size:11px; white-space:nowrap;
+}
+#sidebar.collapsed .sb-footer span { display:none; }
+
+/* ============================================================
+   MAIN CONTENT
+   ============================================================ */
+#main {
+  flex:1; overflow-y:auto; overflow-x:hidden;
+  padding:18px 20px;
+  background:var(--bg);
+}
+.section { display:none; }
+.section.active { display:block; }
+.page-title {
+  font-size:17px; font-weight:700; color:#283048;
+  border-bottom:2px solid var(--border);
+  padding-bottom:8px; margin-bottom:16px;
+  display:flex; align-items:center; gap:8px;
+}
+.page-title i { color:var(--accent); }
+
+/* ============================================================
+   STAT CARDS
+   ============================================================ */
+.stat-row { display:flex; gap:14px; margin-bottom:18px; flex-wrap:wrap; }
+.stat-card {
+  flex:1; min-width:180px;
+  background:linear-gradient(to bottom,#eceae2,#dddbd3);
+  border:1px solid var(--border);
+  border-top-color:#e0dfd8; border-left-color:#e0dfd8;
+  border-bottom-color:#909088; border-right-color:#909088;
+  border-radius:var(--rad);
+  box-shadow:var(--shadow);
+  padding:14px 16px;
+}
+.stat-card .sc-label { font-size:11px; color:var(--text-sm); text-transform:uppercase; letter-spacing:.8px; }
+.stat-card .sc-val { font-size:24px; font-weight:700; margin:4px 0 2px; color:#1a2840; }
+.stat-card .sc-sub { font-size:11px; color:var(--text-sm); }
+.stat-card .sc-icon {
+  float:right; width:38px; height:38px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:16px; margin-top:-4px;
+}
+.sc-icon.blue  { background:#d0e4f8; color:#2a5a90; border:1px solid #b0cce8; }
+.sc-icon.green { background:#d0ecd0; color:#1e6020; border:1px solid #a8d8a8; }
+.sc-icon.red   { background:#f0d8d8; color:#802020; border:1px solid #ddb8b8; }
+.sc-icon.amber { background:#f0e4c0; color:#705010; border:1px solid #d8c888; }
+.sc-trend { font-size:11px; }
+.sc-trend.up   { color:var(--pos); }
+.sc-trend.down { color:var(--neg); }
+
+/* ============================================================
+   PANELS / CARDS
+   ============================================================ */
+.panel {
+  background:linear-gradient(to bottom,#eceae2,#e4e2da);
+  border:1px solid var(--border);
+  border-top-color:#dddbd4; border-left-color:#dddbd4;
+  border-bottom-color:#989890; border-right-color:#989890;
+  border-radius:var(--rad);
+  box-shadow:var(--shadow);
+  margin-bottom:18px;
+}
+.panel-head {
+  padding:8px 14px;
+  background:linear-gradient(to bottom,#d8d6ce,#c8c6be);
+  border-bottom:1px solid var(--border);
+  border-radius:var(--rad) var(--rad) 0 0;
+  font-size:12px; font-weight:700; color:#303848;
+  display:flex; align-items:center; justify-content:space-between;
+}
+.panel-head i { margin-right:6px; color:var(--accent); }
+.panel-body { padding:14px; }
+.panel-body.no-pad { padding:0; }
+.charts-row { display:flex; gap:14px; margin-bottom:18px; flex-wrap:wrap; }
+.chart-panel { flex:1; min-width:300px; }
+.chart-wrap { position:relative; height:220px; }
+
+/* ============================================================
+   CLASSIC TABLES
+   ============================================================ */
+.tbl-wrap { overflow-x:auto; }
+table.classic {
+  width:100%; border-collapse:collapse; font-size:12px;
+}
+table.classic th {
+  background:linear-gradient(to bottom,#d0cec6,#bebcb4);
+  border:1px solid #a0a098;
+  border-top-color:#d8d6ce; border-left-color:#d8d6ce;
+  padding:7px 10px; text-align:left; font-weight:700;
+  color:#303040; white-space:nowrap; cursor:pointer;
+  user-select:none;
+}
+table.classic th:hover { background:linear-gradient(to bottom,#c8c6be,#b8b6ae); }
+table.classic th .sort-icon { color:#808080; margin-left:4px; font-size:10px; }
+table.classic td {
+  padding:6px 10px; border:1px solid #c8c6be;
+  vertical-align:middle;
+}
+table.classic tr:nth-child(even) td { background:#ebebе3; }
+table.classic tr:nth-child(odd)  td { background:#f2f0e8; }
+table.classic tr:hover td { background:#dde4ee !important; cursor:default; }
+table.classic td.num { text-align:right; font-variant-numeric:tabular-nums; }
+.badge-status {
+  display:inline-block; padding:2px 8px; border-radius:2px;
+  font-size:11px; font-weight:700; border:1px solid;
+}
+.badge-active  { background:#d0ecd0; color:#1a5c1a; border-color:#90c890; }
+.badge-pending { background:#f0e4c0; color:#6a4a08; border-color:#d0b860; }
+.badge-inactive{ background:#e0dcd8; color:#506068; border-color:#b8b4b0; }
+.badge-reject  { background:#f0d0d0; color:#802020; border-color:#d09090; }
+.badge-approved{ background:#d0ecd0; color:#1a5c1a; border-color:#90c890; }
+.badge-processing{ background:#d8e8f8; color:#1a4a80; border-color:#90b8d8; }
+
+/* ============================================================
+   CLASSIC BUTTONS
+   ============================================================ */
+.btn {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:5px 14px; font-size:12px; font-weight:600;
+  border-radius:var(--rad); cursor:pointer;
+  background:linear-gradient(to bottom,#e8e6de,#d0cec6);
+  border:1px solid #a0a098;
+  border-top-color:#d8d6ce; border-left-color:#d8d6ce;
+  border-bottom-color:#787870; border-right-color:#787870;
+  box-shadow:1px 1px 0 rgba(255,255,255,.6) inset;
+  color:#303040; transition:background .1s;
+}
+.btn:hover { background:linear-gradient(to bottom,#dddbd3,#c8c6be); }
+.btn:active {
+  background:linear-gradient(to bottom,#c0beb6,#d0cec6);
+  border-top-color:#787870; border-left-color:#787870;
+  border-bottom-color:#d8d6ce; border-right-color:#d8d6ce;
+  box-shadow:1px 1px 3px rgba(0,0,0,.2) inset;
+  transform:translateY(1px);
+}
+.btn-primary {
+  background:linear-gradient(to bottom,#4a84c4,#2e5e9a);
+  border-color:#1e4878; border-top-color:#6aa0d8; border-left-color:#6aa0d8;
+  color:#fff; text-shadow:0 1px 1px rgba(0,0,0,.3);
+}
+.btn-primary:hover { background:linear-gradient(to bottom,#5a94d4,#3a6ea8); }
+.btn-primary:active { background:linear-gradient(to bottom,#2a5888,#4a80c0); }
+.btn-danger {
+  background:linear-gradient(to bottom,#d46060,#a83030);
+  border-color:#802020; border-top-color:#e08080; border-left-color:#e08080;
+  color:#fff; text-shadow:0 1px 1px rgba(0,0,0,.3);
+}
+.btn-sm { padding:3px 9px; font-size:11px; }
+.btn-xs { padding:2px 7px; font-size:11px; }
+
+/* ============================================================
+   TOOLBAR (above tables)
+   ============================================================ */
+.toolbar {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  padding:8px 12px;
+  background:linear-gradient(to bottom,#d8d6ce,#c8c6be);
+  border-bottom:1px solid var(--border);
+}
+.toolbar-right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+
+/* ============================================================
+   FORM INPUTS
+   ============================================================ */
+.form-group { margin-bottom:14px; }
+.form-group label { display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:#383840; }
+input[type=text], input[type=email], input[type=password], input[type=number],
+input[type=date], input[type=search], select, textarea {
+  padding:5px 8px; font-size:12px; font-family:inherit;
+  background:#f4f3ec;
+  border:1px solid #a0a098;
+  border-top-color:#808078; border-left-color:#808078;
+  border-bottom-color:#c8c6be; border-right-color:#c8c6be;
+  box-shadow:inset 1px 1px 3px rgba(0,0,0,.15);
+  border-radius:2px; color:var(--text);
+  width:100%; outline:none;
+}
+input:focus, select:focus, textarea:focus {
+  border-color:#3a6ea8;
+  box-shadow:inset 1px 1px 3px rgba(0,0,0,.15), 0 0 0 2px rgba(58,110,168,.2);
+}
+.search-input { width:220px !important; }
+select { cursor:pointer; }
+.inline-form { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.form-row { display:flex; gap:16px; flex-wrap:wrap; }
+.form-row .form-group { flex:1; min-width:180px; }
+
+/* ============================================================
+   TABS
+   ============================================================ */
+.tab-bar {
+  display:flex;
+  border-bottom:2px solid var(--border);
+  background:linear-gradient(to bottom,#d8d6ce,#c8c6be);
+  padding:0 12px;
+}
+.tab-item {
+  padding:8px 16px; cursor:pointer; font-size:12px; font-weight:600;
+  color:#505060; border:1px solid transparent;
+  border-bottom:none; margin-bottom:-2px; border-radius:3px 3px 0 0;
+  position:relative; top:1px;
+}
+.tab-item:hover { background:#d0cec6; color:#202830; }
+.tab-item.active {
+  background:var(--bg);
+  border-color:var(--border);
+  border-bottom-color:var(--bg);
+  color:#1a2030;
+}
+.tab-pane { display:none; padding:16px; }
+.tab-pane.active { display:block; }
+
+/* ============================================================
+   MODAL
+   ============================================================ */
+.modal-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,.55); z-index:999;
+  align-items:center; justify-content:center;
+}
+.modal-overlay.open { display:flex; }
+.modal-box {
+  background:var(--bg-panel);
+  border:1px solid #888;
+  border-top-color:#c0beb8; border-left-color:#c0beb8;
+  border-bottom-color:#606058; border-right-color:#606058;
+  border-radius:var(--rad);
+  box-shadow:4px 4px 20px rgba(0,0,0,.5);
+  width:500px; max-width:96vw; max-height:90vh;
+  display:flex; flex-direction:column;
+}
+.modal-title {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:9px 14px;
+  background:linear-gradient(to bottom,#3a5070,#2a3e58);
+  border-bottom:1px solid #1a2a3a;
+  border-radius:var(--rad) var(--rad) 0 0;
+  color:#d0e4f8; font-size:13px; font-weight:700;
+}
+.modal-close {
+  background:none; border:none; color:#a0b8d0; font-size:16px; cursor:pointer;
+  padding:0 4px;
+}
+.modal-close:hover { color:#fff; }
+.modal-body { padding:18px; overflow-y:auto; flex:1; }
+.modal-footer {
+  padding:10px 14px;
+  background:linear-gradient(to bottom,#d8d6ce,#c8c6be);
+  border-top:1px solid var(--border);
+  display:flex; justify-content:flex-end; gap:8px;
+  border-radius:0 0 var(--rad) var(--rad);
+}
+
+/* ============================================================
+   PAGINATION
+   ============================================================ */
+.pagination {
+  display:flex; align-items:center; gap:4px;
+  padding:8px 12px;
+  background:linear-gradient(to bottom,#d8d6ce,#c8c6be);
+  border-top:1px solid var(--border);
+  font-size:11px;
+}
+.pg-btn {
+  padding:3px 9px; cursor:pointer; font-size:11px; font-weight:600;
+  background:linear-gradient(to bottom,#e0ded6,#d0cec6);
+  border:1px solid #a0a098;
+  border-top-color:#d8d6ce; border-left-color:#d8d6ce;
+  border-bottom-color:#787870; border-right-color:#787870;
+  border-radius:2px; color:#303040;
+}
+.pg-btn:hover { background:linear-gradient(to bottom,#d8d6ce,#c8c6be); }
+.pg-btn.active {
+  background:linear-gradient(to bottom,#3a6ea8,#2a5088);
+  border-color:#1a3a68; color:#fff;
+}
+.pg-info { margin-left:auto; color:var(--text-sm); }
+
+/* ============================================================
+   DASHBOARD SPECIFIC
+   ============================================================ */
+.activity-item {
+  display:flex; align-items:flex-start; gap:10px;
+  padding:8px 0; border-bottom:1px solid #d8d6ce;
+  font-size:12px;
+}
+.activity-item:last-child { border-bottom:none; }
+.act-icon {
+  width:28px; height:28px; border-radius:50%; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center; font-size:12px;
+}
+.act-icon.dep  { background:#d0ecd0; color:#1a5c1a; border:1px solid #90c890; }
+.act-icon.wdl  { background:#f0d8d8; color:#802020; border:1px solid #d09090; }
+.act-icon.reg  { background:#d8e8f8; color:#1a4a80; border:1px solid #90b8d8; }
+.act-icon.trade{ background:#f0e4c0; color:#6a4a08; border:1px solid #d0b860; }
+.act-time { color:var(--text-sm); font-size:11px; margin-top:2px; }
+
+/* ============================================================
+   KPIS / MINI STATS
+   ============================================================ */
+.kpi-strip {
+  display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px;
+}
+.kpi-box {
+  flex:1; min-width:120px;
+  background:#eceae2;
+  border:1px solid var(--border);
+  border-radius:var(--rad);
+  padding:10px 12px; text-align:center;
+}
+.kpi-box .kpi-val { font-size:20px; font-weight:700; color:#1a2840; }
+.kpi-box .kpi-lbl { font-size:10px; color:var(--text-sm); text-transform:uppercase; letter-spacing:.7px; }
+
+/* ============================================================
+   UTILITY
+   ============================================================ */
+.text-pos  { color:var(--pos); font-weight:600; }
+.text-neg  { color:var(--neg); font-weight:600; }
+.text-sm   { color:var(--text-sm); font-size:11px; }
+.text-right{ text-align:right; }
+.mt-4      { margin-top:4px; }
+.mt-8      { margin-top:8px; }
+.mb-8      { margin-bottom:8px; }
+.flex      { display:flex; }
+.flex-gap  { gap:8px; }
+.hidden    { display:none !important; }
+hr.sep { border:none; border-top:1px solid var(--border-lt); margin:14px 0; }
+.action-btns { display:flex; gap:4px; }
+
+/* ============================================================
+   SCROLLBAR (classic look)
+   ============================================================ */
+::-webkit-scrollbar { width:12px; height:12px; }
+::-webkit-scrollbar-track { background:#d8d6ce; }
+::-webkit-scrollbar-thumb {
+  background:linear-gradient(to right,#a0a098,#888880);
+  border:1px solid #787870;
+  border-radius:2px;
+}
+::-webkit-scrollbar-thumb:hover { background:linear-gradient(to right,#888880,#707068); }
+
+/* ============================================================
+   RESPONSIVE ADJUST
+   ============================================================ */
+@media (max-width:1100px) {
+  #sidebar { width:50px; }
+  #sidebar .nav-label, #sidebar .sb-section-label, #sidebar .sb-footer span { opacity:0; width:0; overflow:hidden; }
+}
+@media (max-width:800px) {
+  .stat-row { flex-direction:column; }
+  .charts-row { flex-direction:column; }
+  .form-row { flex-direction:column; }
+}
+</style>
+</head>
+<body>
+<div id="shell">
+
+<!-- ============================================================
+     TOPBAR
+     ============================================================ -->
+<header id="topbar">
+  <div class="tb-brand">
+    <button id="sidebar-toggle" title="Toggle Sidebar"><i class="fa fa-bars"></i></button>
+    <div class="logo-box"><i class="fa fa-chart-line"></i></div>
+    <div><span>ForexCRM</span><br><small>Pro Edition v3.2</small></div>
+  </div>
+  <div class="tb-right">
+    <div class="tb-clock">
+      <div id="tb-time"><b>00:00:00</b></div>
+      <div id="tb-date">Monday, 1 Jan 2024</div>
+    </div>
+    <div class="tb-notif" title="Notifications" onclick="openModal('notif-modal')">
+      <i class="fa fa-bell"></i>
+      <span class="badge">4</span>
+    </div>
+    <div class="tb-user" onclick="openModal('profile-modal')">
+      <div class="tb-avatar"><i class="fa fa-user"></i></div>
+      <span>Admin</span>
+      <i class="fa fa-chevron-down" style="font-size:10px;color:#8aa8c8;"></i>
+    </div>
+  </div>
+</header>
+
+<div id="body-row">
+
+<!-- ============================================================
+     SIDEBAR
+     ============================================================ -->
+<nav id="sidebar">
+  <div class="sb-section-label">MAIN</div>
+  <div class="nav-item active" data-section="dashboard">
+    <i class="fa fa-home"></i><span class="nav-label">Dashboard</span>
+  </div>
+  <div class="nav-item" data-section="clients">
+    <i class="fa fa-users"></i><span class="nav-label">Clients</span>
+  </div>
+  <div class="nav-item" data-section="accounts">
+    <i class="fa fa-chart-bar"></i><span class="nav-label">Trading Accounts</span>
+  </div>
+  <hr class="nav-divider">
+  <div class="sb-section-label">FINANCE</div>
+  <div class="nav-item" data-section="deposits">
+    <i class="fa fa-arrow-down"></i><span class="nav-label">Deposits</span>
+  </div>
+  <div class="nav-item" data-section="withdrawals">
+    <i class="fa fa-arrow-up"></i><span class="nav-label">Withdrawals</span>
+  </div>
+  <div class="nav-item" data-section="commissions">
+    <i class="fa fa-percent"></i><span class="nav-label">Commissions</span>
+  </div>
+  <hr class="nav-divider">
+  <div class="sb-section-label">ANALYSIS</div>
+  <div class="nav-item" data-section="reports">
+    <i class="fa fa-file-chart-column"></i><span class="nav-label">Reports</span>
+  </div>
+  <hr class="nav-divider">
+  <div class="sb-section-label">ADMIN</div>
+  <div class="nav-item" data-section="settings">
+    <i class="fa fa-gear"></i><span class="nav-label">Settings</span>
+  </div>
+  <div class="sb-footer">
+    <i class="fa fa-circle" style="color:#50c050;font-size:8px;"></i>
+    <span> MT5 Connected &bull; v3.2.1</span>
+  </div>
+</nav>
+
+<!-- ============================================================
+     MAIN CONTENT
+     ============================================================ -->
+<main id="main">
+
+  <!-- ==================== DASHBOARD ==================== -->
+  <div id="sec-dashboard" class="section active">
+    <div class="page-title"><i class="fa fa-home"></i> Dashboard Overview</div>
+
+    <div class="stat-row">
+      <div class="stat-card">
+        <div class="sc-icon blue" style="float:right"><i class="fa fa-users"></i></div>
+        <div class="sc-label">Total Clients</div>
+        <div class="sc-val">2,847</div>
+        <div class="sc-sub"><span class="sc-trend up"><i class="fa fa-arrow-up"></i> 38 this month</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="sc-icon green" style="float:right"><i class="fa fa-chart-bar"></i></div>
+        <div class="sc-label">Active Accounts</div>
+        <div class="sc-val">1,204</div>
+        <div class="sc-sub"><span class="sc-trend up"><i class="fa fa-arrow-up"></i> 12 new today</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="sc-icon green" style="float:right"><i class="fa fa-arrow-down"></i></div>
+        <div class="sc-label">Total Deposits (MTD)</div>
+        <div class="sc-val">$842,500</div>
+        <div class="sc-sub"><span class="sc-trend up"><i class="fa fa-arrow-up"></i> +18.4% vs last month</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="sc-icon red" style="float:right"><i class="fa fa-arrow-up"></i></div>
+        <div class="sc-label">Total Withdrawals (MTD)</div>
+        <div class="sc-val">$318,200</div>
+        <div class="sc-sub"><span class="sc-trend down"><i class="fa fa-arrow-up"></i> +6.1% vs last month</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="sc-icon amber" style="float:right"><i class="fa fa-hourglass-half"></i></div>
+        <div class="sc-label">Pending Withdrawals</div>
+        <div class="sc-val">17</div>
+        <div class="sc-sub">Requires review</div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="panel chart-panel" style="flex:2">
+        <div class="panel-head"><span><i class="fa fa-chart-line"></i>Monthly Deposits vs Withdrawals</span>
+          <select style="width:auto;padding:2px 6px;font-size:11px;">
+            <option>Last 12 Months</option><option>Last 6 Months</option></select>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap"><canvas id="chart-depwdl"></canvas></div>
+        </div>
+      </div>
+      <div class="panel chart-panel" style="flex:1">
+        <div class="panel-head"><i class="fa fa-pie-chart"></i>Account Types</div>
+        <div class="panel-body">
+          <div class="chart-wrap"><canvas id="chart-acctypes"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:14px;flex-wrap:wrap;">
+      <div class="panel" style="flex:2">
+        <div class="panel-head"><i class="fa fa-clock-rotate-left"></i>Recent Activity</div>
+        <div class="panel-body" id="activity-feed"></div>
+      </div>
+      <div class="panel" style="flex:1;min-width:220px;">
+        <div class="panel-head"><i class="fa fa-triangle-exclamation"></i>Pending Actions</div>
+        <div class="panel-body">
+          <div class="activity-item">
+            <div class="act-icon wdl"><i class="fa fa-arrow-up"></i></div>
+            <div><div>17 withdrawal requests awaiting approval</div><div class="act-time">Click to review</div></div>
+          </div>
+          <div class="activity-item">
+            <div class="act-icon reg"><i class="fa fa-id-card"></i></div>
+            <div><div>9 KYC documents submitted</div><div class="act-time">Requires verification</div></div>
+          </div>
+          <div class="activity-item">
+            <div class="act-icon trade"><i class="fa fa-ticket"></i></div>
+            <div><div>5 open support tickets</div><div class="act-time">3 high priority</div></div>
+          </div>
+          <div class="activity-item">
+            <div class="act-icon dep"><i class="fa fa-circle-check"></i></div>
+            <div><div>MT5 server: online &amp; synced</div><div class="act-time">Last sync: 2 min ago</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CLIENTS ==================== -->
+  <div id="sec-clients" class="section">
+    <div class="page-title"><i class="fa fa-users"></i> Client Management</div>
+    <div class="panel">
+      <div class="toolbar">
+        <input type="search" class="search-input" placeholder="Search clients..." id="client-search">
+        <select style="width:auto">
+          <option>All Countries</option><option>Russia</option><option>UAE</option>
+          <option>UK</option><option>Germany</option><option>USA</option>
+        </select>
+        <select style="width:auto">
+          <option>All Status</option><option>Active</option><option>Inactive</option><option>Suspended</option>
+        </select>
+        <div class="toolbar-right">
+          <button class="btn btn-primary" onclick="openModal('add-client-modal')"><i class="fa fa-plus"></i> Add Client</button>
+          <button class="btn"><i class="fa fa-file-export"></i> Export</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="classic" id="clients-table">
+          <thead><tr>
+            <th>ID <span class="sort-icon"><i class="fa fa-sort"></i></span></th>
+            <th>Name <span class="sort-icon"><i class="fa fa-sort"></i></span></th>
+            <th>Email</th>
+            <th>Phone</th>
+            <th>Country</th>
+            <th>Registered <span class="sort-icon"><i class="fa fa-sort-down"></i></span></th>
+            <th>Balance</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr></thead>
+          <tbody id="clients-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="clients-pager"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TRADING ACCOUNTS ==================== -->
+  <div id="sec-accounts" class="section">
+    <div class="page-title"><i class="fa fa-chart-bar"></i> Trading Accounts</div>
+    <div class="panel">
+      <div class="toolbar">
+        <input type="search" class="search-input" placeholder="Search accounts...">
+        <select style="width:auto">
+          <option>All Types</option><option>MT4</option><option>MT5</option>
+        </select>
+        <select style="width:auto">
+          <option>All Status</option><option>Active</option><option>Inactive</option><option>Archived</option>
+        </select>
+        <div class="toolbar-right">
+          <button class="btn btn-primary"><i class="fa fa-plus"></i> New Account</button>
+          <button class="btn"><i class="fa fa-rotate"></i> Sync MT5</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="classic">
+          <thead><tr>
+            <th>Account #</th><th>Client</th><th>Type</th>
+            <th class="num">Balance</th><th class="num">Equity</th>
+            <th class="num">Margin Used</th><th>Leverage</th>
+            <th>Server</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="accounts-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="accounts-pager"></div>
+    </div>
+  </div>
+
+  <!-- ==================== DEPOSITS ==================== -->
+  <div id="sec-deposits" class="section">
+    <div class="page-title"><i class="fa fa-arrow-down"></i> Deposits</div>
+    <div class="kpi-strip" id="dep-kpis">
+      <div class="kpi-box"><div class="kpi-val">$842,500</div><div class="kpi-lbl">Total (MTD)</div></div>
+      <div class="kpi-box"><div class="kpi-val" style="color:var(--pos)">94.2%</div><div class="kpi-lbl">Approval Rate</div></div>
+      <div class="kpi-box"><div class="kpi-val">1,248</div><div class="kpi-lbl">Transactions (MTD)</div></div>
+      <div class="kpi-box"><div class="kpi-val">$675</div><div class="kpi-lbl">Avg. Deposit</div></div>
+    </div>
+    <div class="panel">
+      <div class="toolbar">
+        <input type="date" style="width:auto"> <span style="color:#888">to</span>
+        <input type="date" style="width:auto">
+        <select style="width:auto">
+          <option>All Methods</option><option>Bank Wire</option><option>Credit Card</option>
+          <option>Crypto</option><option>E-Wallet</option>
+        </select>
+        <select style="width:auto">
+          <option>All Status</option><option>Approved</option><option>Pending</option>
+          <option>Rejected</option><option>Processing</option>
+        </select>
+        <div class="toolbar-right">
+          <button class="btn btn-primary"><i class="fa fa-plus"></i> Manual Deposit</button>
+          <button class="btn"><i class="fa fa-file-export"></i> Export</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="classic">
+          <thead><tr>
+            <th>Tx ID</th><th>Client</th><th>Account</th>
+            <th class="num">Amount</th><th>Currency</th>
+            <th>Method</th><th>Date</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="deposits-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="deposits-pager"></div>
+    </div>
+  </div>
+
+  <!-- ==================== WITHDRAWALS ==================== -->
+  <div id="sec-withdrawals" class="section">
+    <div class="page-title"><i class="fa fa-arrow-up"></i> Withdrawals</div>
+    <div class="kpi-strip">
+      <div class="kpi-box"><div class="kpi-val">$318,200</div><div class="kpi-lbl">Total (MTD)</div></div>
+      <div class="kpi-box"><div class="kpi-val" style="color:var(--warn)">17</div><div class="kpi-lbl">Pending Review</div></div>
+      <div class="kpi-box"><div class="kpi-val">586</div><div class="kpi-lbl">Transactions (MTD)</div></div>
+      <div class="kpi-box"><div class="kpi-val">$543</div><div class="kpi-lbl">Avg. Withdrawal</div></div>
+    </div>
+    <div class="panel">
+      <div class="toolbar">
+        <input type="date" style="width:auto"> <span style="color:#888">to</span>
+        <input type="date" style="width:auto">
+        <select style="width:auto">
+          <option>All Methods</option><option>Bank Wire</option><option>Crypto</option><option>E-Wallet</option>
+        </select>
+        <select style="width:auto">
+          <option>All Status</option><option>Approved</option><option>Pending</option>
+          <option>Rejected</option><option>Processing</option>
+        </select>
+        <div class="toolbar-right">
+          <button class="btn btn-primary" style="background:linear-gradient(to bottom,#60a060,#3a7a3a);border-color:#1a5a1a;border-top-color:#80c080;border-left-color:#80c080;color:#fff">
+            <i class="fa fa-check-double"></i> Approve Selected
+          </button>
+          <button class="btn"><i class="fa fa-file-export"></i> Export</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="classic">
+          <thead><tr>
+            <th><input type="checkbox" id="wdl-check-all"></th>
+            <th>Tx ID</th><th>Client</th><th>Account</th>
+            <th class="num">Amount</th><th>Method</th>
+            <th>Requested</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="withdrawals-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="withdrawals-pager"></div>
+    </div>
+  </div>
+
+  <!-- ==================== COMMISSIONS ==================== -->
+  <div id="sec-commissions" class="section">
+    <div class="page-title"><i class="fa fa-percent"></i> Commissions & IB Payouts</div>
+    <div class="kpi-strip">
+      <div class="kpi-box"><div class="kpi-val">$24,840</div><div class="kpi-lbl">Total Commissions (MTD)</div></div>
+      <div class="kpi-box"><div class="kpi-val">48</div><div class="kpi-lbl">Active IBs</div></div>
+      <div class="kpi-box"><div class="kpi-val">$517</div><div class="kpi-lbl">Avg. IB Payout</div></div>
+      <div class="kpi-box"><div class="kpi-val">8,420</div><div class="kpi-lbl">Lots Traded (MTD)</div></div>
+    </div>
+    <div class="charts-row">
+      <div class="panel chart-panel">
+        <div class="panel-head"><i class="fa fa-chart-line"></i>Commission Trend (12 Months)</div>
+        <div class="panel-body"><div class="chart-wrap"><canvas id="chart-commissions"></canvas></div></div>
+      </div>
+      <div class="panel chart-panel">
+        <div class="panel-head"><i class="fa fa-chart-bar"></i>Top 5 IBs by Commission</div>
+        <div class="panel-body"><div class="chart-wrap"><canvas id="chart-top-ibs"></canvas></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="toolbar">
+        <input type="search" class="search-input" placeholder="Search IB or client...">
+        <select style="width:auto"><option>All Levels</option><option>Level 1</option><option>Level 2</option><option>Level 3+</option></select>
+        <div class="toolbar-right">
+          <button class="btn"><i class="fa fa-file-export"></i> Export</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="classic">
+          <thead><tr>
+            <th>IB Name</th><th>IB Code</th><th>Level</th><th>Sub-Clients</th>
+            <th class="num">Lots</th><th class="num">Commission</th>
+            <th>Last Trade</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="commissions-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== REPORTS ==================== -->
+  <div id="sec-reports" class="section">
+    <div class="page-title"><i class="fa fa-file-chart-column"></i> Reports & Analytics</div>
+    <div class="tab-bar" id="report-tabs">
+      <div class="tab-item active" data-tab="rep-summary">Summary</div>
+      <div class="tab-item" data-tab="rep-clients">Client Growth</div>
+      <div class="tab-item" data-tab="rep-finance">Financial</div>
+      <div class="tab-item" data-tab="rep-trading">Trading Activity</div>
+    </div>
+    <div style="background:var(--bg-panel);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--rad) var(--rad);">
+      <div class="tab-pane active" id="rep-summary">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
+          <label style="font-size:12px;font-weight:600;">Period:</label>
+          <input type="date" style="width:auto"> <span>to</span> <input type="date" style="width:auto">
+          <button class="btn btn-primary"><i class="fa fa-rotate"></i> Generate</button>
+          <button class="btn" style="margin-left:auto"><i class="fa fa-file-pdf"></i> Export PDF</button>
+          <button class="btn"><i class="fa fa-file-excel"></i> Export Excel</button>
+        </div>
+        <div class="charts-row">
+          <div class="panel chart-panel" style="flex:1">
+            <div class="panel-head"><i class="fa fa-chart-line"></i>Net P&L Overview</div>
+            <div class="panel-body"><div class="chart-wrap" style="height:250px"><canvas id="chart-pnl"></canvas></div></div>
+          </div>
+          <div class="panel chart-panel" style="flex:1">
+            <div class="panel-head"><i class="fa fa-chart-bar"></i>Deposits by Method</div>
+            <div class="panel-body"><div class="chart-wrap" style="height:250px"><canvas id="chart-dep-method"></canvas></div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><i class="fa fa-table"></i>Summary Statistics</div>
+          <div class="panel-body">
+            <table class="classic">
+              <thead><tr><th>Metric</th><th>Current Month</th><th>Previous Month</th><th>Change</th></tr></thead>
+              <tbody>
+                <tr><td>Total Deposits</td><td class="num">$842,500</td><td class="num">$711,200</td><td class="num text-pos">+18.5%</td></tr>
+                <tr><td>Total Withdrawals</td><td class="num">$318,200</td><td class="num">$299,800</td><td class="num text-neg">+6.1%</td></tr>
+                <tr><td>Net Flow</td><td class="num">$524,300</td><td class="num">$411,400</td><td class="num text-pos">+27.4%</td></tr>
+                <tr><td>New Clients</td><td class="num">38</td><td class="num">31</td><td class="num text-pos">+22.6%</td></tr>
+                <tr><td>Active Traders</td><td class="num">1,204</td><td class="num">1,168</td><td class="num text-pos">+3.1%</td></tr>
+                <tr><td>Total Lots</td><td class="num">8,420</td><td class="num">7,980</td><td class="num text-pos">+5.5%</td></tr>
+                <tr><td>Commissions Paid</td><td class="num">$24,840</td><td class="num">$22,100</td><td class="num text-neg">+12.4%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="tab-pane" id="rep-clients">
+        <div class="panel">
+          <div class="panel-head"><i class="fa fa-chart-line"></i>Client Registration Trend</div>
+          <div class="panel-body"><div class="chart-wrap" style="height:280px"><canvas id="chart-client-growth"></canvas></div></div>
+        </div>
+      </div>
+      <div class="tab-pane" id="rep-finance">
+        <div class="panel">
+          <div class="panel-head"><i class="fa fa-chart-area"></i>Cumulative Financial Flow</div>
+          <div class="panel-body"><div class="chart-wrap" style="height:280px"><canvas id="chart-cumulative"></canvas></div></div>
+        </div>
+      </div>
+      <div class="tab-pane" id="rep-trading">
+        <div class="panel">
+          <div class="panel-head"><i class="fa fa-chart-bar"></i>Trading Volume by Symbol</div>
+          <div class="panel-body"><div class="chart-wrap" style="height:280px"><canvas id="chart-symbols"></canvas></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS ==================== -->
+  <div id="sec-settings" class="section">
+    <div class="page-title"><i class="fa fa-gear"></i> System Settings</div>
+    <div class="tab-bar" id="settings-tabs">
+      <div class="tab-item active" data-tab="set-general">General</div>
+      <div class="tab-item" data-tab="set-email">Email Config</div>
+      <div class="tab-item" data-tab="set-trading">Trading</div>
+      <div class="tab-item" data-tab="set-security">Security</div>
+    </div>
+    <div style="background:var(--bg-panel);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--rad) var(--rad);">
+      <div class="tab-pane active" id="set-general">
+        <div style="max-width:600px">
+          <div class="form-row">
+            <div class="form-group"><label>Company Name</label><input type="text" value="HijaMarket Forex Ltd."></div>
+            <div class="form-group"><label>CRM Domain</label><input type="text" value="hijamarket.com"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Default Currency</label>
+              <select><option>USD</option><option>EUR</option><option>GBP</option></select></div>
+            <div class="form-group"><label>Timezone</label>
+              <select><option>UTC+0</option><option>UTC+3</option><option>UTC+4</option><option>UTC+5:30</option></select></div>
+          </div>
+          <div class="form-group"><label>Support Email</label><input type="email" value="support@hijamarket.com"></div>
+          <div class="form-group"><label>Support Phone</label><input type="text" value="+1 800 555 0100"></div>
+          <div class="form-group"><label>Company Address</label><textarea rows="3">123 Finance Street, London, UK EC2V 7DN</textarea></div>
+          <hr class="sep">
+          <div class="form-group">
+            <label>Logo URL</label>
+            <div style="display:flex;gap:8px">
+              <input type="text" value="/uploads/logo.png" style="flex:1">
+              <button class="btn"><i class="fa fa-upload"></i> Upload</button>
+            </div>
+          </div>
+          <div style="margin-top:14px">
+            <button class="btn btn-primary"><i class="fa fa-floppy-disk"></i> Save Settings</button>
+            <button class="btn" style="margin-left:8px">Reset</button>
+          </div>
+        </div>
+      </div>
+      <div class="tab-pane" id="set-email">
+        <div style="max-width:600px">
+          <div class="form-group"><label>SMTP Host</label><input type="text" value="smtp.sendgrid.net"></div>
+          <div class="form-row">
+            <div class="form-group"><label>SMTP Port</label><input type="number" value="587"></div>
+            <div class="form-group"><label>Encryption</label>
+              <select><option>TLS</option><option>SSL</option><option>None</option></select></div>
+          </div>
+          <div class="form-group"><label>SMTP Username</label><input type="text" value="apikey"></div>
+          <div class="form-group"><label>SMTP Password</label><input type="password" value="SG.XXXXXXXXXXXXXXXXXX"></div>
+          <div class="form-row">
+            <div class="form-group"><label>From Name</label><input type="text" value="HijaMarket CRM"></div>
+            <div class="form-group"><label>From Email</label><input type="email" value="noreply@hijamarket.com"></div>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:8px">
+            <button class="btn btn-primary"><i class="fa fa-floppy-disk"></i> Save</button>
+            <button class="btn"><i class="fa fa-paper-plane"></i> Send Test Email</button>
+          </div>
+        </div>
+      </div>
+      <div class="tab-pane" id="set-trading">
+        <div style="max-width:600px">
+          <div class="form-row">
+            <div class="form-group"><label>MT5 Server URL</label><input type="text" value="http://localhost:5199"></div>
+            <div class="form-group"><label>API Key</label><input type="text" value="K-Z8OuJa"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Default Leverage</label>
+              <select><option>1:100</option><option>1:200</option><option>1:500</option></select></div>
+            <div class="form-group"><label>Min. Deposit (USD)</label><input type="number" value="100"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Max. Leverage</label>
+              <select><option>1:500</option><option>1:1000</option><option>1:2000</option></select></div>
+            <div class="form-group"><label>Min. Withdrawal (USD)</label><input type="number" value="50"></div>
+          </div>
+          <div class="form-group">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" checked style="width:auto"> Enable Scalping Detection
+            </label>
+          </div>
+          <div class="form-group">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" checked style="width:auto"> Auto-approve deposits under $500
+            </label>
+          </div>
+          <div style="margin-top:14px">
+            <button class="btn btn-primary"><i class="fa fa-floppy-disk"></i> Save</button>
+          </div>
+        </div>
+      </div>
+      <div class="tab-pane" id="set-security">
+        <div style="max-width:600px">
+          <div class="form-row">
+            <div class="form-group"><label>Session Timeout (minutes)</label><input type="number" value="30"></div>
+            <div class="form-group"><label>Max Login Attempts</label><input type="number" value="5"></div>
+          </div>
+          <div class="form-group"><label>Lockout Duration (minutes)</label><input type="number" value="15"></div>
+          <hr class="sep">
+          <div class="form-group"><label>Change Admin Password</label><input type="password" placeholder="Current password"></div>
+          <div class="form-row">
+            <div class="form-group"><input type="password" placeholder="New password"></div>
+            <div class="form-group"><input type="password" placeholder="Confirm password"></div>
+          </div>
+          <div class="form-group">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" style="width:auto"> Require 2FA for admin login
+            </label>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:8px">
+            <button class="btn btn-primary"><i class="fa fa-floppy-disk"></i> Save Security Settings</button>
+            <button class="btn btn-danger"><i class="fa fa-right-from-bracket"></i> Force Logout All</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+</div><!-- #body-row -->
+</div><!-- #shell -->
+
+<!-- ============================================================
+     MODALS
+     ============================================================ -->
+
+<!-- Notifications Modal -->
+<div class="modal-overlay" id="notif-modal">
+  <div class="modal-box" style="width:420px">
+    <div class="modal-title"><span><i class="fa fa-bell"></i> Notifications</span>
+      <button class="modal-close" onclick="closeModal('notif-modal')"><i class="fa fa-xmark"></i></button></div>
+    <div class="modal-body" style="padding:0">
+      <div class="activity-item" style="padding:12px 14px">
+        <div class="act-icon wdl"><i class="fa fa-arrow-up"></i></div>
+        <div><div><b>Withdrawal Request</b> — Ivan Petrov — $2,400</div><div class="act-time">8 minutes ago</div></div>
+      </div>
+      <div class="activity-item" style="padding:12px 14px">
+        <div class="act-icon dep"><i class="fa fa-arrow-down"></i></div>
+        <div><div><b>Deposit Confirmed</b> — Aisha Al-Rashid — $5,000</div><div class="act-time">22 minutes ago</div></div>
+      </div>
+      <div class="activity-item" style="padding:12px 14px">
+        <div class="act-icon reg"><i class="fa fa-user-plus"></i></div>
+        <div><div><b>New Client Registered</b> — Thomas Weber</div><div class="act-time">1 hour ago</div></div>
+      </div>
+      <div class="activity-item" style="padding:12px 14px;border-bottom:none">
+        <div class="act-icon trade"><i class="fa fa-triangle-exclamation"></i></div>
+        <div><div><b>Risk Alert</b> — Account #10842 margin call</div><div class="act-time">2 hours ago</div></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn">Mark All Read</button>
+      <button class="btn btn-primary" onclick="closeModal('notif-modal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Profile Modal -->
+<div class="modal-overlay" id="profile-modal">
+  <div class="modal-box" style="width:360px">
+    <div class="modal-title"><span><i class="fa fa-user"></i> Admin Profile</span>
+      <button class="modal-close" onclick="closeModal('profile-modal')"><i class="fa fa-xmark"></i></button></div>
+    <div class="modal-body" style="text-align:center;padding:24px">
+      <div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#5a8ab4,#3a6090);border:2px solid #6a9ac4;display:flex;align-items:center;justify-content:center;color:#d8eaf8;font-size:28px;margin:0 auto 12px">
+        <i class="fa fa-user"></i></div>
+      <div style="font-size:16px;font-weight:700;color:#1a2840">Super Administrator</div>
+      <div style="color:var(--text-sm);font-size:12px;margin-top:4px">admin@hijamarket.com</div>
+      <div style="margin-top:8px"><span class="badge-status badge-active">Superadmin</span></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn"><i class="fa fa-gear"></i> Account Settings</button>
+      <button class="btn btn-danger" onclick="closeModal('profile-modal')"><i class="fa fa-right-from-bracket"></i> Logout</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Client Modal -->
+<div class="modal-overlay" id="add-client-modal">
+  <div class="modal-box" style="width:560px">
+    <div class="modal-title"><span><i class="fa fa-user-plus"></i> Add New Client</span>
+      <button class="modal-close" onclick="closeModal('add-client-modal')"><i class="fa fa-xmark"></i></button></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label>First Name *</label><input type="text" placeholder="First name"></div>
+        <div class="form-group"><label>Last Name *</label><input type="text" placeholder="Last name"></div>
+      </div>
+      <div class="form-group"><label>Email Address *</label><input type="email" placeholder="client@example.com"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Phone</label><input type="text" placeholder="+1 234 567 8900"></div>
+        <div class="form-group"><label>Country *</label>
+          <select><option value="">Select country...</option><option>Russia</option><option>UAE</option><option>UK</option><option>Germany</option><option>USA</option><option>India</option></select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Password *</label><input type="password" placeholder="Minimum 8 characters"></div>
+        <div class="form-group"><label>Initial Balance (USD)</label><input type="number" placeholder="0.00"></div>
+      </div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" style="width:auto"> Send welcome email to client
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('add-client-modal')">Cancel</button>
+      <button class="btn btn-primary"><i class="fa fa-floppy-disk"></i> Create Client</button>
+    </div>
+  </div>
+</div>
+
+<!-- View Client Modal -->
+<div class="modal-overlay" id="view-client-modal">
+  <div class="modal-box" style="width:600px">
+    <div class="modal-title"><span><i class="fa fa-user"></i> Client Details — <span id="modal-client-name"></span></span>
+      <button class="modal-close" onclick="closeModal('view-client-modal')"><i class="fa fa-xmark"></i></button></div>
+    <div class="modal-body" id="modal-client-body"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('view-client-modal')">Close</button>
+      <button class="btn btn-primary"><i class="fa fa-pen"></i> Edit Client</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   MOCK DATA
+   ============================================================ */
+const clients = [
+  {id:'CL-001',name:'Alexander Petrov',email:'a.petrov@mail.ru',phone:'+7 999 123 4567',country:'Russia',registered:'2024-01-15',balance:'$12,450.00',status:'active'},
+  {id:'CL-002',name:'Aisha Al-Rashid',email:'aisha@uaemail.ae',phone:'+971 50 234 5678',country:'UAE',registered:'2024-01-18',balance:'$48,200.00',status:'active'},
+  {id:'CL-003',name:'Thomas Weber',email:'t.weber@gmail.de',phone:'+49 152 3456 7890',country:'Germany',registered:'2024-01-22',balance:'$8,750.00',status:'active'},
+  {id:'CL-004',name:'Priya Sharma',email:'priya.sharma@in.com',phone:'+91 98765 43210',country:'India',registered:'2024-02-03',balance:'$3,200.00',status:'active'},
+  {id:'CL-005',name:'Carlos Mendoza',email:'c.mendoza@esp.com',phone:'+34 612 345 678',country:'Spain',registered:'2024-02-10',balance:'$0.00',status:'inactive'},
+  {id:'CL-006',name:'Fatima Al-Zahra',email:'fatima@moroc.ma',phone:'+212 612 345 678',country:'Morocco',registered:'2024-02-14',balance:'$15,900.00',status:'active'},
+  {id:'CL-007',name:'Dmitri Volkov',email:'d.volkov@yandex.ru',phone:'+7 921 234 5678',country:'Russia',registered:'2024-02-20',balance:'$5,400.00',status:'active'},
+  {id:'CL-008',name:'Emma Johnson',email:'emma.j@uk.com',phone:'+44 7700 900123',country:'UK',registered:'2024-02-28',balance:'$22,000.00',status:'active'},
+  {id:'CL-009',name:'Khalid Al-Mansoori',email:'k.mansoori@ae.com',phone:'+971 55 345 6789',country:'UAE',registered:'2024-03-05',balance:'$85,000.00',status:'active'},
+  {id:'CL-010',name:'Liu Wei',email:'liu.wei@cn.com',phone:'+86 138 0013 8000',country:'China',registered:'2024-03-10',balance:'$9,300.00',status:'active'},
+  {id:'CL-011',name:'Mehmet Yilmaz',email:'m.yilmaz@tr.com',phone:'+90 532 345 6789',country:'Turkey',registered:'2024-03-15',balance:'$0.00',status:'suspended'},
+  {id:'CL-012',name:'Sofia Rossi',email:'s.rossi@it.com',phone:'+39 345 678 9012',country:'Italy',registered:'2024-03-20',balance:'$6,800.00',status:'active'},
+  {id:'CL-013',name:'Ahmad Hassan',email:'a.hassan@eg.com',phone:'+20 100 123 4567',country:'Egypt',registered:'2024-04-01',balance:'$4,100.00',status:'active'},
+  {id:'CL-014',name:'Yuki Tanaka',email:'y.tanaka@jp.com',phone:'+81 90 1234 5678',country:'Japan',registered:'2024-04-08',balance:'$31,200.00',status:'active'},
+  {id:'CL-015',name:'Viktor Kovalenko',email:'v.kovalenko@ua.com',phone:'+380 67 123 4567',country:'Ukraine',registered:'2024-04-15',balance:'$2,500.00',status:'inactive'},
+];
+
+const accounts = [
+  {num:'10001',client:'Alexander Petrov',type:'MT5',balance:'$12,450.00',equity:'$13,120.50',margin:'$2,400.00',leverage:'1:100',server:'MT5-Main-01',status:'active'},
+  {num:'10002',client:'Aisha Al-Rashid',type:'MT5',balance:'$48,200.00',equity:'$49,850.00',margin:'$8,000.00',leverage:'1:200',server:'MT5-Main-01',status:'active'},
+  {num:'10003',client:'Thomas Weber',type:'MT4',balance:'$8,750.00',equity:'$8,600.00',margin:'$1,200.00',leverage:'1:100',server:'MT4-EU-01',status:'active'},
+  {num:'10004',client:'Priya Sharma',type:'MT5',balance:'$3,200.00',equity:'$3,280.00',margin:'$400.00',leverage:'1:100',server:'MT5-Main-01',status:'active'},
+  {num:'10005',client:'Fatima Al-Zahra',type:'MT5',balance:'$15,900.00',equity:'$16,420.00',margin:'$3,000.00',leverage:'1:200',server:'MT5-Main-01',status:'active'},
+  {num:'10006',client:'Dmitri Volkov',type:'MT5',balance:'$5,400.00',equity:'$5,150.00',margin:'$900.00',leverage:'1:100',server:'MT5-Main-01',status:'active'},
+  {num:'10007',client:'Emma Johnson',type:'MT4',balance:'$22,000.00',equity:'$22,800.00',margin:'$4,000.00',leverage:'1:50',server:'MT4-EU-01',status:'active'},
+  {num:'10008',client:'Khalid Al-Mansoori',type:'MT5',balance:'$85,000.00',equity:'$87,400.00',margin:'$15,000.00',leverage:'1:500',server:'MT5-VIP-01',status:'active'},
+  {num:'10009',client:'Liu Wei',type:'MT5',balance:'$9,300.00',equity:'$9,100.00',margin:'$1,500.00',leverage:'1:100',server:'MT5-Main-01',status:'active'},
+  {num:'10010',client:'Sofia Rossi',type:'MT5',balance:'$6,800.00',equity:'$7,050.00',margin:'$800.00',leverage:'1:200',server:'MT5-Main-01',status:'active'},
+  {num:'10011',client:'Carlos Mendoza',type:'MT4',balance:'$0.00',equity:'$0.00',margin:'$0.00',leverage:'1:100',server:'MT4-EU-01',status:'inactive'},
+  {num:'10012',client:'Ahmad Hassan',type:'MT5',balance:'$4,100.00',equity:'$4,200.00',margin:'$600.00',leverage:'1:100',server:'MT5-Main-01',status:'active'},
+];
+
+const deposits = [
+  {id:'DEP-20240518-001',client:'Khalid Al-Mansoori',account:'10008',amount:'$25,000.00',currency:'USD',method:'Bank Wire',date:'2024-05-18 09:15',status:'approved'},
+  {id:'DEP-20240518-002',client:'Aisha Al-Rashid',account:'10002',amount:'$5,000.00',currency:'USD',method:'Credit Card',date:'2024-05-18 10:30',status:'approved'},
+  {id:'DEP-20240517-001',client:'Emma Johnson',account:'10007',amount:'$2,000.00',currency:'GBP',method:'Bank Wire',date:'2024-05-17 14:20',status:'approved'},
+  {id:'DEP-20240517-002',client:'Yuki Tanaka',account:'',amount:'$10,000.00',currency:'USD',method:'Crypto (USDT)',date:'2024-05-17 16:45',status:'processing'},
+  {id:'DEP-20240516-001',client:'Thomas Weber',account:'10003',amount:'$1,500.00',currency:'EUR',method:'E-Wallet',date:'2024-05-16 11:00',status:'approved'},
+  {id:'DEP-20240516-002',client:'Liu Wei',account:'10009',amount:'$3,000.00',currency:'USD',method:'Crypto (BTC)',date:'2024-05-16 13:30',status:'approved'},
+  {id:'DEP-20240515-001',client:'Mehmet Yilmaz',account:'',amount:'$800.00',currency:'USD',method:'E-Wallet',date:'2024-05-15 09:00',status:'rejected'},
+  {id:'DEP-20240515-002',client:'Sofia Rossi',account:'10010',amount:'$2,500.00',currency:'EUR',method:'Credit Card',date:'2024-05-15 15:20',status:'approved'},
+  {id:'DEP-20240514-001',client:'Alexander Petrov',account:'10001',amount:'$4,000.00',currency:'USD',method:'Bank Wire',date:'2024-05-14 10:10',status:'approved'},
+  {id:'DEP-20240514-002',client:'Priya Sharma',account:'10004',amount:'$500.00',currency:'USD',method:'E-Wallet',date:'2024-05-14 12:30',status:'pending'},
+];
+
+const withdrawals = [
+  {id:'WDL-20240518-001',client:'Ivan Petrov',account:'10001',amount:'$2,400.00',method:'Bank Wire',date:'2024-05-18 08:10',status:'pending'},
+  {id:'WDL-20240518-002',client:'Aisha Al-Rashid',account:'10002',amount:'$8,000.00',method:'Bank Wire',date:'2024-05-18 09:40',status:'pending'},
+  {id:'WDL-20240517-001',client:'Emma Johnson',account:'10007',amount:'$1,500.00',method:'Bank Wire',date:'2024-05-17 13:55',status:'approved'},
+  {id:'WDL-20240517-002',client:'Khalid Al-Mansoori',account:'10008',amount:'$15,000.00',method:'Bank Wire',date:'2024-05-17 14:30',status:'approved'},
+  {id:'WDL-20240516-001',client:'Thomas Weber',account:'10003',amount:'$1,000.00',method:'E-Wallet',date:'2024-05-16 10:00',status:'approved'},
+  {id:'WDL-20240516-002',client:'Dmitri Volkov',account:'10006',amount:'$2,000.00',method:'Crypto (USDT)',date:'2024-05-16 12:20',status:'processing'},
+  {id:'WDL-20240515-001',client:'Yuki Tanaka',account:'',amount:'$5,000.00',method:'Bank Wire',date:'2024-05-15 09:30',status:'pending'},
+  {id:'WDL-20240514-001',client:'Sofia Rossi',account:'10010',amount:'$1,200.00',method:'E-Wallet',date:'2024-05-14 11:00',status:'approved'},
+];
+
+const commissions = [
+  {name:'Marcus Blackwood',code:'IB-2201',level:'1',clients:42,lots:'1,842',commission:'$4,210.00',last:'2024-05-18',status:'active'},
+  {name:'Natalia Sorokina',code:'IB-1804',level:'1',clients:38,lots:'1,620',commission:'$3,780.00',last:'2024-05-17',status:'active'},
+  {name:'Omar Al-Farsi',code:'IB-2340',level:'1',clients:31,lots:'1,240',commission:'$3,100.00',last:'2024-05-18',status:'active'},
+  {name:'Helena Müller',code:'IB-1590',level:'2',clients:24,lots:'980',commission:'$2,200.00',last:'2024-05-16',status:'active'},
+  {name:'James Okafor',code:'IB-2105',level:'1',clients:29,lots:'1,100',commission:'$2,600.00',last:'2024-05-17',status:'active'},
+  {name:'Yevgenia Karpova',code:'IB-1720',level:'2',clients:18,lots:'720',commission:'$1,650.00',last:'2024-05-15',status:'active'},
+  {name:'Salim Al-Amri',code:'IB-2450',level:'3',clients:12,lots:'480',commission:'$1,100.00',last:'2024-05-14',status:'active'},
+  {name:'Chiara Ferretti',code:'IB-1910',level:'2',clients:15,lots:'560',commission:'$1,280.00',last:'2024-05-13',status:'inactive'},
+];
+
+const activityFeed = [
+  {type:'dep', icon:'fa-arrow-down', text:'<b>Deposit approved</b> — Khalid Al-Mansoori — $25,000', time:'9 minutes ago'},
+  {type:'wdl', icon:'fa-arrow-up', text:'<b>Withdrawal request</b> — Ivan Petrov — $2,400', time:'18 minutes ago'},
+  {type:'reg', icon:'fa-user-plus', text:'<b>New client registered</b> — Yuki Tanaka (Japan)', time:'1 hour ago'},
+  {type:'dep', icon:'fa-arrow-down', text:'<b>Deposit confirmed</b> — Aisha Al-Rashid — $5,000', time:'2 hours ago'},
+  {type:'trade',icon:'fa-chart-line', text:'<b>Account synced</b> — MT5-VIP-01 — 8 accounts updated', time:'3 hours ago'},
+  {type:'reg', icon:'fa-id-card', text:'<b>KYC submitted</b> — Thomas Weber — docs pending review', time:'4 hours ago'},
+  {type:'wdl', icon:'fa-check', text:'<b>Withdrawal approved</b> — Emma Johnson — $1,500', time:'5 hours ago'},
+];
+
+/* ============================================================
+   CLOCK
+   ============================================================ */
+function updateClock() {
+  const now = new Date();
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('tb-time').innerHTML =
+    '<b>' + now.toTimeString().slice(0,8) + '</b>';
+  document.getElementById('tb-date').textContent =
+    days[now.getDay()] + ', ' + now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear();
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* ============================================================
+   NAVIGATION / ROUTER
+   ============================================================ */
+function navigate(section) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const sec = document.getElementById('sec-' + section);
+  if (sec) sec.classList.add('active');
+  const nav = document.querySelector('.nav-item[data-section="' + section + '"]');
+  if (nav) nav.classList.add('active');
+  if (section === 'dashboard' && !window._dashChartsDone) { initDashCharts(); window._dashChartsDone = true; }
+  if (section === 'commissions' && !window._commChartsDone) { initCommCharts(); window._commChartsDone = true; }
+  if (section === 'reports' && !window._repChartsDone) { initReportCharts(); window._repChartsDone = true; }
+  window.location.hash = section;
+}
+
+document.querySelectorAll('.nav-item[data-section]').forEach(item => {
+  item.addEventListener('click', () => navigate(item.dataset.section));
+});
+
+document.getElementById('sidebar-toggle').addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+});
+
+/* ============================================================
+   TABS (generic)
+   ============================================================ */
+document.querySelectorAll('.tab-bar').forEach(bar => {
+  bar.querySelectorAll('.tab-item').forEach(tab => {
+    tab.addEventListener('click', () => {
+      bar.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const paneId = tab.dataset.tab;
+      const container = bar.nextElementSibling;
+      container.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      const pane = document.getElementById(paneId);
+      if (pane) pane.classList.add('active');
+      if (paneId === 'rep-clients' && !window._cgChartDone) { initClientGrowthChart(); window._cgChartDone = true; }
+      if (paneId === 'rep-finance' && !window._cfChartDone) { initCumulativeChart(); window._cfChartDone = true; }
+      if (paneId === 'rep-trading' && !window._ctChartDone) { initSymbolsChart(); window._ctChartDone = true; }
+    });
+  });
+});
+
+/* ============================================================
+   MODAL HELPERS
+   ============================================================ */
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(mo => {
+  mo.addEventListener('click', e => { if (e.target === mo) mo.classList.remove('open'); });
+});
+
+/* ============================================================
+   BADGE HELPER
+   ============================================================ */
+function badge(status) {
+  const map = {
+    active:'badge-active', approved:'badge-approved', pending:'badge-pending',
+    inactive:'badge-inactive', suspended:'badge-reject', rejected:'badge-reject',
+    processing:'badge-processing'
+  };
+  return '<span class="badge-status ' + (map[status]||'badge-inactive') + '">' + status.charAt(0).toUpperCase() + status.slice(1) + '</span>';
+}
+
+/* ============================================================
+   RENDER TABLES
+   ============================================================ */
+function renderClients() {
+  const tbody = document.getElementById('clients-tbody');
+  tbody.innerHTML = clients.map(c => `
+    <tr>
+      <td><code style="font-size:11px">${c.id}</code></td>
+      <td><b>${c.name}</b></td>
+      <td>${c.email}</td>
+      <td>${c.phone}</td>
+      <td>${c.country}</td>
+      <td>${c.registered}</td>
+      <td class="num">${c.balance}</td>
+      <td>${badge(c.status)}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-xs" onclick="viewClient('${c.id}')"><i class="fa fa-eye"></i></button>
+        <button class="btn btn-xs"><i class="fa fa-pen"></i></button>
+        <button class="btn btn-xs btn-danger"><i class="fa fa-ban"></i></button>
+      </div></td>
+    </tr>`).join('');
+  const pager = document.getElementById('clients-pager');
+  pager.innerHTML = pagerHTML(1, 1, clients.length);
+}
+
+function viewClient(id) {
+  const c = clients.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('modal-client-name').textContent = c.name;
+  document.getElementById('modal-client-body').innerHTML = `
+    <div class="form-row">
+      <div class="form-group"><label>Client ID</label><input readonly value="${c.id}"></div>
+      <div class="form-group"><label>Status</label><br><div style="margin-top:4px">${badge(c.status)}</div></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Full Name</label><input readonly value="${c.name}"></div>
+      <div class="form-group"><label>Email</label><input readonly value="${c.email}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Phone</label><input readonly value="${c.phone}"></div>
+      <div class="form-group"><label>Country</label><input readonly value="${c.country}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Registered</label><input readonly value="${c.registered}"></div>
+      <div class="form-group"><label>Balance</label><input readonly value="${c.balance}"></div>
+    </div>`;
+  openModal('view-client-modal');
+}
+
+function renderAccounts() {
+  const tbody = document.getElementById('accounts-tbody');
+  tbody.innerHTML = accounts.map(a => `
+    <tr>
+      <td><b>#${a.num}</b></td>
+      <td>${a.client}</td>
+      <td><span class="badge-status ${a.type==='MT5'?'badge-active':'badge-processing'}">${a.type}</span></td>
+      <td class="num">${a.balance}</td>
+      <td class="num">${a.equity}</td>
+      <td class="num">${a.margin}</td>
+      <td>${a.leverage}</td>
+      <td><code style="font-size:11px">${a.server}</code></td>
+      <td>${badge(a.status)}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-xs"><i class="fa fa-eye"></i></button>
+        <button class="btn btn-xs"><i class="fa fa-pen"></i></button>
+      </div></td>
+    </tr>`).join('');
+  document.getElementById('accounts-pager').innerHTML = pagerHTML(1, 1, accounts.length);
+}
+
+function renderDeposits() {
+  const tbody = document.getElementById('deposits-tbody');
+  tbody.innerHTML = deposits.map(d => `
+    <tr>
+      <td><code style="font-size:11px">${d.id}</code></td>
+      <td>${d.client}</td>
+      <td>${d.account ? '#'+d.account : '—'}</td>
+      <td class="num"><b>${d.amount}</b></td>
+      <td>${d.currency}</td>
+      <td>${d.method}</td>
+      <td>${d.date}</td>
+      <td>${badge(d.status)}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-xs"><i class="fa fa-eye"></i></button>
+        ${d.status==='pending'?'<button class="btn btn-xs" style="color:var(--pos)"><i class="fa fa-check"></i></button><button class="btn btn-xs btn-danger"><i class="fa fa-xmark"></i></button>':''}
+      </div></td>
+    </tr>`).join('');
+  document.getElementById('deposits-pager').innerHTML = pagerHTML(1, 1, deposits.length);
+}
+
+function renderWithdrawals() {
+  const tbody = document.getElementById('withdrawals-tbody');
+  tbody.innerHTML = withdrawals.map(w => `
+    <tr>
+      <td><input type="checkbox" style="width:auto"></td>
+      <td><code style="font-size:11px">${w.id}</code></td>
+      <td>${w.client}</td>
+      <td>${w.account ? '#'+w.account : '—'}</td>
+      <td class="num"><b>${w.amount}</b></td>
+      <td>${w.method}</td>
+      <td>${w.date}</td>
+      <td>${badge(w.status)}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-xs"><i class="fa fa-eye"></i></button>
+        ${w.status==='pending'?'<button class="btn btn-xs" style="background:linear-gradient(to bottom,#60b060,#3a8a3a);border-color:#1a6a1a;color:#fff"><i class="fa fa-check"></i></button><button class="btn btn-xs btn-danger"><i class="fa fa-xmark"></i></button>':''}
+      </div></td>
+    </tr>`).join('');
+  document.getElementById('withdrawals-pager').innerHTML = pagerHTML(1, 1, withdrawals.length);
+}
+
+function renderCommissions() {
+  const tbody = document.getElementById('commissions-tbody');
+  tbody.innerHTML = commissions.map(c => `
+    <tr>
+      <td><b>${c.name}</b></td>
+      <td><code>${c.code}</code></td>
+      <td>Level ${c.level}</td>
+      <td class="num">${c.clients}</td>
+      <td class="num">${c.lots}</td>
+      <td class="num"><b>${c.commission}</b></td>
+      <td>${c.last}</td>
+      <td>${badge(c.status)}</td>
+      <td><div class="action-btns">
+        <button class="btn btn-xs"><i class="fa fa-eye"></i></button>
+        <button class="btn btn-xs"><i class="fa fa-money-bill-wave"></i></button>
+      </div></td>
+    </tr>`).join('');
+}
+
+function renderActivity() {
+  document.getElementById('activity-feed').innerHTML = activityFeed.map(a => `
+    <div class="activity-item">
+      <div class="act-icon ${a.type}"><i class="fa ${a.icon}"></i></div>
+      <div><div>${a.text}</div><div class="act-time">${a.time}</div></div>
+    </div>`).join('');
+}
+
+function pagerHTML(current, total, count) {
+  return `<span class="pg-btn active">1</span><span class="pg-btn">2</span><span class="pg-btn">3</span>
+    <button class="btn btn-sm" style="margin-left:4px"><i class="fa fa-chevron-right"></i></button>
+    <span class="pg-info">Showing 1–${Math.min(count,15)} of ${count} records</span>`;
+}
+
+/* ============================================================
+   CHART HELPERS
+   ============================================================ */
+const months12 = ['Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr','May'];
+const chartDefaults = {
+  plugins: { legend: { labels: { font: { family: 'Segoe UI, Tahoma, Verdana', size: 11 }, color: '#404050' } } },
+  scales: {
+    x: { grid: { color: '#d8d6ce' }, ticks: { color: '#505060', font: { size: 11 } } },
+    y: { grid: { color: '#d8d6ce' }, ticks: { color: '#505060', font: { size: 11 } } }
+  }
+};
+
+function initDashCharts() {
+  new Chart(document.getElementById('chart-depwdl'), {
+    type: 'line',
+    data: {
+      labels: months12,
+      datasets: [
+        { label: 'Deposits', data: [420,510,480,560,600,540,620,680,720,780,810,842],
+          borderColor: '#3a7a3a', backgroundColor: 'rgba(58,122,58,.12)',
+          borderWidth: 2, pointRadius: 3, fill: true, tension: .3 },
+        { label: 'Withdrawals', data: [180,220,190,240,260,220,280,300,290,310,305,318],
+          borderColor: '#8a3030', backgroundColor: 'rgba(138,48,48,.08)',
+          borderWidth: 2, pointRadius: 3, fill: true, tension: .3 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, ...chartDefaults }
+  });
+
+  new Chart(document.getElementById('chart-acctypes'), {
+    type: 'doughnut',
+    data: {
+      labels: ['MT5 Standard','MT5 VIP','MT4 Classic','MT5 ECN'],
+      datasets: [{ data: [52, 18, 22, 8],
+        backgroundColor: ['rgba(58,110,168,.75)','rgba(58,122,58,.75)','rgba(138,90,40,.75)','rgba(90,70,140,.75)'],
+        borderColor: ['#2a6090','#2a6020','#904a10','#503878'],
+        borderWidth: 1 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, color: '#404050', padding: 10 } } } }
+  });
+}
+
+function initCommCharts() {
+  new Chart(document.getElementById('chart-commissions'), {
+    type: 'line',
+    data: {
+      labels: months12,
+      datasets: [{ label: 'Commissions ($)', data: [16200,17800,15400,19200,20100,18400,21200,22000,20800,23400,24100,24840],
+        borderColor: '#3a6ea8', backgroundColor: 'rgba(58,110,168,.12)',
+        borderWidth: 2, pointRadius: 3, fill: true, tension: .3 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, ...chartDefaults }
+  });
+  new Chart(document.getElementById('chart-top-ibs'), {
+    type: 'bar',
+    data: {
+      labels: ['Blackwood','Sorokina','Al-Farsi','Okafor','Müller'],
+      datasets: [{ label: 'Commission ($)', data: [4210,3780,3100,2600,2200],
+        backgroundColor: ['rgba(58,110,168,.7)','rgba(58,122,58,.7)','rgba(138,90,40,.7)','rgba(90,70,140,.7)','rgba(45,110,110,.7)'],
+        borderColor: ['#2a6090','#2a6020','#904a10','#503878','#1a6060'],
+        borderWidth: 1 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color:'#d8d6ce' }, ticks: { color:'#505060', font:{size:11} } },
+                y: { grid: { color:'#d8d6ce' }, ticks: { color:'#505060', font:{size:11} } } } }
+  });
+}
+
+function initReportCharts() {
+  new Chart(document.getElementById('chart-pnl'), {
+    type: 'bar',
+    data: {
+      labels: months12,
+      datasets: [
+        { label: 'Net Inflow ($k)', data: [240,290,290,320,340,320,340,380,430,470,505,524],
+          backgroundColor: 'rgba(58,122,58,.65)', borderColor: '#2a6020', borderWidth: 1 },
+        { label: 'Commissions ($k)', data: [16,18,15,19,20,18,21,22,21,23,24,25],
+          backgroundColor: 'rgba(138,90,40,.65)', borderColor: '#904a10', borderWidth: 1 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, ...chartDefaults }
+  });
+  new Chart(document.getElementById('chart-dep-method'), {
+    type: 'pie',
+    data: {
+      labels: ['Bank Wire','Credit Card','Crypto','E-Wallet'],
+      datasets: [{ data: [45,28,18,9],
+        backgroundColor: ['rgba(58,110,168,.75)','rgba(58,122,58,.75)','rgba(138,90,40,.75)','rgba(90,70,140,.75)'],
+        borderColor: ['#2a6090','#2a6020','#904a10','#503878'], borderWidth: 1 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font:{size:11}, color:'#404050', padding:10 } } } }
+  });
+}
+
+function initClientGrowthChart() {
+  new Chart(document.getElementById('chart-client-growth'), {
+    type: 'line',
+    data: {
+      labels: months12,
+      datasets: [{ label: 'New Clients', data: [24,31,28,35,38,30,42,36,44,38,41,38],
+        borderColor: '#3a6ea8', backgroundColor: 'rgba(58,110,168,.12)',
+        borderWidth: 2, pointRadius: 4, fill: true, tension: .3 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, ...chartDefaults }
+  });
+}
+
+function initCumulativeChart() {
+  new Chart(document.getElementById('chart-cumulative'), {
+    type: 'line',
+    data: {
+      labels: months12,
+      datasets: [
+        { label: 'Cumulative Deposits ($k)', data: [1200,1710,2190,2750,3350,3890,4510,5190,5910,6690,7500,8342],
+          borderColor: '#3a7a3a', backgroundColor: 'rgba(58,122,58,.1)',
+          borderWidth: 2, fill: true, tension: .3 },
+        { label: 'Cumulative Withdrawals ($k)', data: [450,670,860,1100,1360,1580,1860,2160,2450,2760,3065,3383],
+          borderColor: '#8a3030', backgroundColor: 'rgba(138,48,48,.07)',
+          borderWidth: 2, fill: true, tension: .3 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, ...chartDefaults }
+  });
+}
+
+function initSymbolsChart() {
+  new Chart(document.getElementById('chart-symbols'), {
+    type: 'bar',
+    data: {
+      labels: ['XAUUSD','EURUSD','BTCUSD','GBPUSD','US30','USDJPY','USOIL','NAS100'],
+      datasets: [{ label: 'Volume (lots)', data: [2840,1920,1340,1180,820,760,640,480],
+        backgroundColor: 'rgba(58,110,168,.7)', borderColor: '#2a6090', borderWidth: 1 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color:'#d8d6ce' }, ticks: { color:'#505060', font:{size:11} } },
+                y: { grid: { color:'#d8d6ce' }, ticks: { color:'#505060', font:{size:11} } } } }
+  });
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+renderClients();
+renderAccounts();
+renderDeposits();
+renderWithdrawals();
+renderCommissions();
+renderActivity();
+initDashCharts();
+window._dashChartsDone = true;
+
+// Handle hash navigation
+const hash = window.location.hash.replace('#','');
+if (hash) navigate(hash);
+</script>
+</body>
+</html>

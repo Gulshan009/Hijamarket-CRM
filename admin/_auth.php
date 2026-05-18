@@ -4,7 +4,7 @@ function require_admin(?string $requiredSection = null): object {
         header('Location: login.php'); exit;
     }
     global $crm_db;
-    $s = $crm_db->prepare("SELECT role, permissions FROM crm_admins WHERE id=?");
+    $s = $crm_db->prepare("SELECT role, permissions, mask_data, geo_mode, geo_countries, telegram_chat_id, slack_user_id, notif_events FROM crm_admins WHERE id=?");
     $s->execute([$_SESSION['crm_admin_id']]);
     $row = $s->fetch();
     $perms = null;
@@ -13,10 +13,16 @@ function require_admin(?string $requiredSection = null): object {
         if (!is_array($perms)) $perms = null;
     }
     $admin = (object)[
-        'id'          => $_SESSION['crm_admin_id'],
-        'name'        => $_SESSION['crm_admin_name'],
-        'role'        => $_SESSION['crm_admin_role'],
-        'permissions' => $perms, // null = unrestricted; array = allowed nav keys
+        'id'             => $_SESSION['crm_admin_id'],
+        'name'           => $_SESSION['crm_admin_name'],
+        'role'           => $_SESSION['crm_admin_role'],
+        'permissions'    => $perms,
+        'mask_data'      => (int)($row->mask_data ?? 0),
+        'geo_mode'       => $row->geo_mode ?? 'allow',
+        'geo_countries'  => $row->geo_countries ?? null,
+        'telegram_chat_id' => $row->telegram_chat_id ?? null,
+        'slack_user_id'  => $row->slack_user_id ?? null,
+        'notif_events'   => $row->notif_events ?? null,
     ];
 
     // Auto-detect required section from calling filename when not explicitly provided
@@ -37,13 +43,19 @@ function require_admin(?string $requiredSection = null): object {
         ];
         // All known nav-section keys (pages that should be permission-gated)
         $navSections = [
-            'dashboard','clients','leads','deposits','withdrawals','bonuses','balance_ops',
-            'kyc','risk_dashboard','risk_analysis','leverage_requests','copy_trading',
-            'copy_trading_advanced','trade_monitor','portal_access','ibs','ib_tree',
-            'ib_group_commissions','ib_trade_commissions','ib_commission_regen',
-            'ib_assign_unlinked','ib_referral_import','data_import','trading_accounts',
-            'mt5_accounts_info','account_types','payment_methods','tickets','broadcast',
-            'banners','reports','login_as','managers','notifications','audit_log','settings',
+            'dashboard','clients','leads','sales_pipeline','deposits','withdrawals','exchanges','transfers',
+            'bonuses','balance_ops','scheduled_reports','savings','cashback','announcements',
+            'kyc','kyc_levels','accreditation_tests','client_requests',
+            'risk_dashboard','risk_analysis','leverage_requests',
+            'copy_trading','copy_trading_advanced','trade_monitor',
+            'ct_leaderboard','ct_masters','ct_subscriptions','ct_fee_plans','ct_promo_codes',
+            'ct_pamm','ct_robots','ct_symbol_mapping','ct_business_partners','ct_settings_admin',
+            'portal_access','ibs','ib_tree','ib_group_commissions','ib_trade_commissions',
+            'ib_commission_regen','ib_assign_unlinked','ib_referral_import','data_import',
+            'trading_accounts','mt5_accounts_info','account_types','payment_methods',
+            'tickets','broadcast','banners','reports',
+            'client_types','jurisdictions','event_notifications','email_templates','sms_providers',
+            'login_as','managers','notifications','audit_log','settings',
             'mlm_dashboard','mlm_overview','mlm_users','mlm_transactions','mlm_commissions',
             'mlm_withdrawals','mlm_ct_masters','mlm_ct_profit','mlm_investments',
             'mlm_svc_config','mlm_levels','mlm_rates','mlm_cashback','mlm_matching',

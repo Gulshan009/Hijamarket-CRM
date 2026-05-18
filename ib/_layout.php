@@ -57,6 +57,10 @@ html:not([data-theme]) .nav-item.active,html:not([data-theme]) .sidebar-nav a.ac
       <a href="<?= USER_BASE ?>/index" class="btn btn-sm" style="background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.3);color:#818cf8;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:7px;font-size:.82rem;text-decoration:none" title="Switch to Client Portal">
         <i class="fa-solid fa-arrow-left"></i><span>Client Portal</span>
       </a>
+      <a href="<?= IB_BASE ?>/notifications" class="notif-btn" title="Notifications" style="position:relative">
+        <i class="fa-solid fa-bell"></i>
+        <?php if($unread>0): ?><span class="notif-dot"></span><?php endif; ?>
+      </a>
       <button type="button" class="theme-switcher-btn" onclick="toggleThemeMenu(this)" title="Switch color theme">
         <i class="fa-solid fa-palette"></i> Theme
       </button>
@@ -86,7 +90,7 @@ html:not([data-theme]) .nav-item.active,html:not([data-theme]) .sidebar-nav a.ac
       </div>
       <?php endforeach; ?>
     </div>
-    <script>
+    <script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE, ENT_QUOTES) : '' ?>">
     function dismissBanner(id) {
       const el = document.getElementById('promo-'+id);
       if (el) el.style.display = 'none';
