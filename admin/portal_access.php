@@ -121,11 +121,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
 }
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
-$statTotal   = (int)dbVal("SELECT COUNT(*) FROM crm_clients");
-$statActCl   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='active'");
+$_padc2 = isDemoMode() ? ' AND is_demo=1' : '';
+$statTotal   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE 1=1$_padc2");
+$statActCl   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='active'$_padc2");
 $statIbAct   = (int)dbVal("SELECT COUNT(*) FROM crm_ibs WHERE status='active'");
 $statIbPend  = (int)dbVal("SELECT COUNT(*) FROM crm_ibs WHERE status='pending'");
-$statNoIb    = (int)dbVal("SELECT COUNT(*) FROM crm_clients c WHERE NOT EXISTS (SELECT 1 FROM crm_ibs i WHERE i.client_id=c.id OR i.email=c.email)");
+$statNoIb    = (int)dbVal("SELECT COUNT(*) FROM crm_clients c WHERE 1=1$_padc2 AND NOT EXISTS (SELECT 1 FROM crm_ibs i WHERE i.client_id=c.id OR i.email=c.email)");
 
 $mlmActive = 0;
 global $mlm_db;
@@ -142,7 +143,8 @@ $page        = max(1, (int)($_GET['p'] ?? 1));
 $perPage     = 50;
 
 // ── Query ─────────────────────────────────────────────────────────────────────
-$where  = 'WHERE 1=1';
+$_padc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$where  = 'WHERE 1=1'.$_padc;
 $params = [];
 
 if ($search) {

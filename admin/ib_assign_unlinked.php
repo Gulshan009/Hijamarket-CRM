@@ -66,12 +66,17 @@ $page     = max(1,(int)($_GET['page']??1));
 $perPage  = 50;
 $offset   = ($page-1)*$perPage;
 
-// All active IBs for dropdowns
-$allIbs = dbRows("SELECT id, name, email, referral_code FROM crm_ibs WHERE status='active' ORDER BY name");
+$_iaudc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$_iaudc2 = isDemoMode() ? ' AND is_demo=1' : '';
+
+// All active IBs for dropdowns (demo IBs in demo mode)
+$_iauib = isDemoMode() ? ' AND is_demo=1' : '';
+$allIbs = dbRows("SELECT id, name, email, referral_code FROM crm_ibs WHERE status='active'$_iauib ORDER BY name");
 
 // Count + fetch unlinked clients
 $where  = "(c.ib_id=0 OR c.ib_id IS NULL)";
 $params = [];
+if (isDemoMode()) { $where .= " AND c.is_demo=1"; }
 if($search){
     $where .= " AND (c.email LIKE ? OR c.first_name LIKE ? OR c.last_name LIKE ?)";
     $params = array_merge($params, ["%$search%","%$search%","%$search%"]);
@@ -102,19 +107,19 @@ foreach($allIbs as $ib){
 }
 
 // Summary stats
-$totalUnlinked = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE ib_id=0 OR ib_id IS NULL");
-$totalLinked   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE ib_id > 0");
+$totalUnlinked = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE (ib_id=0 OR ib_id IS NULL)$_iaudc2");
+$totalLinked   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE ib_id > 0$_iaudc2");
 $totalAll      = $totalUnlinked + $totalLinked;
-$unlinkedDeps  = (float)dbVal("SELECT COALESCE(SUM(d.amount),0) FROM crm_deposits d JOIN crm_clients c ON c.id=d.client_id WHERE (c.ib_id=0 OR c.ib_id IS NULL) AND d.status='approved'");
+$unlinkedDeps  = (float)dbVal("SELECT COALESCE(SUM(d.amount),0) FROM crm_deposits d JOIN crm_clients c ON c.id=d.client_id WHERE (c.ib_id=0 OR c.ib_id IS NULL)$_iaudc AND d.status='approved'");
 
 $autoSuggestCount = 0;
-$unlinkedAll = dbRows("SELECT email FROM crm_clients WHERE ib_id=0 OR ib_id IS NULL");
+$unlinkedAll = dbRows("SELECT email FROM crm_clients WHERE (ib_id=0 OR ib_id IS NULL)$_iaudc2");
 foreach($unlinkedAll as $c){
     $domain = strtolower(substr($c->email, strpos($c->email,'@')+1));
     if(isset($ibDomainMap[$domain])) $autoSuggestCount++;
 }
 
-$pageTitle='Unlinked Clients — Assign to IB'; $pageSection='ibs';
+$pageTitle='Unlinked Clients — Assign to IB'; $pageSection='ib_assign_unlinked';
 ob_start();
 ?>
 

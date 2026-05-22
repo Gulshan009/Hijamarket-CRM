@@ -90,6 +90,7 @@ $fResult = $_GET['result'] ?? '';
 $fRisk   = $_GET['risk'] ?? '';
 $fSearch = trim($_GET['q'] ?? '');
 $where = ['1=1']; $params = [];
+if (isDemoMode()) { $where[] = 'a.client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)'; }
 if ($fResult) { $where[] = 'a.result=?'; $params[] = $fResult; }
 if ($fRisk)   { $where[] = 'a.risk_level=?'; $params[] = $fRisk; }
 if ($fSearch) { $where[] = "(a.full_name LIKE ? OR c.email LIKE ?)"; $params[] = "%$fSearch%"; $params[] = "%$fSearch%"; }

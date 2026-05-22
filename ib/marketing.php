@@ -3,8 +3,8 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $ib = require_ib();
 
-$clientRegUrl   = USER_URL.'/register?ib='.urlencode($ib->referral_code);
-$ibRecruitUrl   = IB_URL.'/register?parent='.urlencode($ib->referral_code);
+$clientRegUrl = USER_URL.'/register?ib='.urlencode($ib->referral_code).'&utm_source=ib&utm_medium=marketing&utm_campaign='.urlencode($ib->referral_code);
+$ibRecruitUrl = IB_URL.'/register?parent='.urlencode($ib->referral_code).'&utm_source=ib&utm_medium=recruit&utm_campaign='.urlencode($ib->referral_code);
 $bannerCode     = '<a href="'.htmlspecialchars($clientRegUrl,ENT_QUOTES).'"><img src="http://'.$_SERVER['HTTP_HOST'].'/crm/assets/banner.png" alt="Open a Forex Account" width="728" height="90"></a>';
 $emailTemplate  = "Dear Trader,\n\nI wanted to share an exciting opportunity with you.\n\nI'm currently working as an IB partner with a leading Forex broker and I'd love to invite you to join and start trading today.\n\nRegister using my referral link and receive exclusive benefits:\n\n>> {$clientRegUrl} <<\n\nBenefits of joining through my link:\n✓ Competitive spreads and low commissions\n✓ EUR/USD from 0.1 pips\n✓ Fast withdrawals\n✓ 24/7 Support\n✓ Multiple trading platforms\n\nClick the link above to open your account now – it only takes 2 minutes!\n\nBest regards,\n".e($ib->name);
 
@@ -134,14 +134,64 @@ ob_start(); ?>
   </div>
 </div>
 
+<!-- QR Code Card -->
+<div class="card" style="margin-bottom:16px">
+  <div class="card-header"><h2><i class="fa-solid fa-qrcode"></i>QR Codes — Scan to Register</h2></div>
+  <div style="padding:20px">
+    <p style="font-size:13px;color:var(--muted);margin-bottom:16px">Print or share QR codes for quick registration — perfect for business cards, events, and social media stories.</p>
+    <div style="display:flex;gap:24px;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start">
+      <div style="text-align:center">
+        <div style="font-size:12px;font-weight:700;color:var(--fg2);margin-bottom:10px;text-transform:uppercase;letter-spacing:.6px">Client Registration</div>
+        <div id="mktg-qr-client" style="background:#fff;padding:10px;border-radius:10px;display:inline-block;box-shadow:0 2px 10px rgba(0,0,0,.12)"></div>
+        <div style="margin-top:10px;display:flex;gap:8px;justify-content:center">
+          <button onclick="dlQR('mktg-qr-client','client-qr')" class="btn btn-sm btn-outline"><i class="fa-solid fa-download"></i> PNG</button>
+          <button onclick="copy('mktg-client-url',this)" class="btn btn-sm btn-primary"><i class="fa-solid fa-copy"></i> Link</button>
+          <input type="hidden" id="mktg-client-url" value="<?= e($clientRegUrl) ?>">
+        </div>
+      </div>
+      <div style="text-align:center">
+        <div style="font-size:12px;font-weight:700;color:var(--fg2);margin-bottom:10px;text-transform:uppercase;letter-spacing:.6px">IB Recruitment</div>
+        <div id="mktg-qr-ib" style="background:#fff;padding:10px;border-radius:10px;display:inline-block;box-shadow:0 2px 10px rgba(0,0,0,.12)"></div>
+        <div style="margin-top:10px;display:flex;gap:8px;justify-content:center">
+          <button onclick="dlQR('mktg-qr-ib','ib-qr')" class="btn btn-sm btn-outline"><i class="fa-solid fa-download"></i> PNG</button>
+          <button onclick="copy('mktg-ib-url',this)" class="btn btn-sm btn-primary"><i class="fa-solid fa-copy"></i> Link</button>
+          <input type="hidden" id="mktg-ib-url" value="<?= e($ibRecruitUrl) ?>">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous"></script>
 <script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function copy(id,btn){
   var el=document.getElementById(id);
-  if(el.select){el.select();}
-  navigator.clipboard.writeText(el.value).then(function(){
+  var val = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' ? el.value : el.textContent;
+  navigator.clipboard.writeText(val).then(function(){
     var orig=btn.innerHTML;btn.innerHTML='<i class="fa-solid fa-check"></i> Copied!';
     setTimeout(function(){btn.innerHTML=orig;},2000);
   });
+}
+
+new QRCode(document.getElementById('mktg-qr-client'), {
+  text: <?= json_encode($clientRegUrl) ?>, width:160, height:160,
+  colorDark:'#1c2444', colorLight:'#ffffff', correctLevel: QRCode.CorrectLevel.H
+});
+new QRCode(document.getElementById('mktg-qr-ib'), {
+  text: <?= json_encode($ibRecruitUrl) ?>, width:160, height:160,
+  colorDark:'#1c2444', colorLight:'#ffffff', correctLevel: QRCode.CorrectLevel.H
+});
+
+function dlQR(id, name) {
+  var c = document.getElementById(id);
+  var canvas = c.querySelector('canvas');
+  var img = c.querySelector('img');
+  var a = document.createElement('a');
+  a.download = name + '.png';
+  if (canvas) { a.href = canvas.toDataURL('image/png'); }
+  else if (img) { a.href = img.src; }
+  else return;
+  a.click();
 }
 </script>
 

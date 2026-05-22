@@ -16,6 +16,7 @@ $admin = require_admin();
 
 header('Content-Type: application/json; charset=utf-8');
 
+if (isDemoMode()) { echo json_encode(['success'=>false,'error'=>'Not available in demo mode.']); exit; }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['success' => false, 'error' => 'POST required']); exit;
 }

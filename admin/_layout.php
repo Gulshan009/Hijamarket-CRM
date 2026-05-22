@@ -39,40 +39,47 @@ $navSections  = [
     ['leads',        'fa-user-plus',         'Leads',         'leads',       $pendingLeads],
   ],
   'SALES' => [
-    ['sales_pipeline','fa-table-columns',    'Sales Pipeline','pipeline',    0],
+    ['sales_pipeline','fa-table-columns',    'Sales Pipeline','sales_pipeline',    0],
     ['leads',         'fa-inbox',            'Lead Inbox',    'leads',       $pendingLeads],
     ['lead_scoring',  'fa-star-half-stroke', 'Lead Scoring',  'lead_scoring',0],
   ],
   'FINANCE' => [
     ['deposits',          'fa-download',           'Deposits',          'deposits',          $pendingDep],
+    ['auto_approval_rules','fa-circle-check',      'Auto-Approval Rules','auto_approval_rules',0],
     ['withdrawals',       'fa-upload',             'Withdrawals',       'withdrawals',       $pendingWit],
     ['exchanges',         'fa-arrows-rotate',      'Exchanges',         'exchanges',         0],
     ['transfers',         'fa-arrows-left-right-to-line','Transfers',   'transfers',         0],
     ['balance_ops',       'fa-coins',              'Balance Ops',       'balance_ops',       0],
     ['scheduled_reports', 'fa-calendar-check',      'Scheduled Reports', 'scheduled_reports', 0],
+    ['webhook_log',       'fa-plug-circle-bolt',   'Webhook Log',       'webhook_log',       (function(){ try { return (int)dbVal("SELECT COUNT(*) FROM crm_payment_webhook_log WHERE status='failed'"); } catch(\Throwable $e){ return 0; } })()],
   ],
   'GROWTH' => [
     ['bonuses',           'fa-gift',               'Bonuses & Campaigns','bonuses',          0],
     ['savings',           'fa-piggy-bank',         'Savings Programs',  'savings',           0],
     ['cashback',          'fa-circle-dollar-to-slot','Cashback',        'cashback',          0],
     ['announcements',     'fa-bullhorn',           'Announcements',     'announcements',     0],
+    ['onboarding',        'fa-list-check',         'Onboarding Steps',  'onboarding',        0],
+    ['dormant_clients',   'fa-user-clock',         'Dormant Clients',   'dormant_clients',   0],
   ],
   'COMPLIANCE' => [
     ['kyc',               'fa-id-card',            'KYC Review',        'kyc',               $pendingKyc],
     ['kyc_levels',        'fa-layer-group',        'KYC Levels',        'kyc_levels',        0],
+    ['kyc_reminders',     'fa-bell',               'KYC Reminders',     'kyc_reminders',     0],
     ['accreditation_tests','fa-clipboard-question','Accred. Tests',     'accreditation_tests',0],
     ['client_requests',   'fa-inbox',              'Client Requests',   'client_requests',   (int)dbVal("SELECT COUNT(*) FROM crm_client_requests WHERE status='pending'")],
+    ['islamic_requests',  'fa-moon',               'Islamic Accounts',  'islamic_requests',  (function(){ try { return (int)dbVal("SELECT COUNT(*) FROM crm_islamic_requests WHERE status='pending'"); } catch(\Throwable $e){ return 0; } })()],
     ['aml_checks',        'fa-shield-halved',      'AML Screening',     'aml_checks',        (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_aml_checks WHERE result='flag' AND reviewed_by=0"); } catch(\Throwable $e){ return 0; } })()],
     ['gdpr',              'fa-user-shield',        'GDPR & Privacy',    'gdpr',              (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_data_requests WHERE status='pending'"); } catch(\Throwable $e){ return 0; } })()],
   ],
   'RISK' => [
     ['risk_dashboard',    'fa-shield',        'Risk Dashboard',     'risk_dashboard',     0],
+    ['risk_alerts',       'fa-triangle-exclamation',   'Risk Alerts',        'risk_alerts',   (function(){ try { return (int)dbVal("SELECT COUNT(*) FROM crm_risk_alert_config WHERE is_active=1"); } catch(\Throwable $e){ return 0; } })()],
     ['risk_analysis',     'fa-magnifying-glass-chart', 'Robot & Scalp Scan', 'risk_analysis', 0],
     ['leverage_requests', 'fa-sliders',       'Leverage Requests',  'leverage_requests',  $pendingLevAdm],
   ],
   'COPY TRADING' => [
     ['ct_leaderboard',        'fa-trophy',              'Leaderboard',       'ct_leaderboard',        0],
-    ['ct_masters',            'fa-crown',               'Master Profiles',   'ct_masters',            0],
+    ['ct_masters',            'fa-crown',               'Master Profiles',   'ct_masters',            (function(){ try { return (int)dbVal("SELECT COUNT(*) FROM ct_master_profiles WHERE status='pending'"); } catch(\Throwable $e){ return 0; } })()],
     ['ct_master_stats',       'fa-chart-line',          'Master Stats',      'ct_master_stats',       0],
     ['ct_subscriptions',      'fa-users',               'Subscriptions',     'ct_subscriptions',      $pendingCtSubs],
     ['ct_fee_plans',          'fa-percent',             'Fee Plans',         'ct_fee_plans',          0],
@@ -91,27 +98,40 @@ $navSections  = [
     ['ibs',                   'fa-handshake',         'IB Partners',             'ibs',                    0],
     ['ib_analytics',          'fa-chart-pie',         'IB Analytics',            'ib_analytics',           0],
     ['ib_tree',               'fa-sitemap',           'IB Network Tree',         'ib_tree',                0],
-    ['ib_group_commissions',  'fa-percent',           'IB Group Rates',          'ib_group_commissions',   0],
+    ['commission_rates',      'fa-table',             'Rate Matrix',             'commission_rates',       0],
+    ['ib_group_commissions',  'fa-table-cells',       'Lot Commission Rates',    'ib_group_commissions',   0],
     ['ib_trade_commissions',  'fa-chart-line',        'Trade Commission',        'ib_trade_commissions',   0],
+    ['ib_wallets',            'fa-wallet',            'IB Wallets',              'ib_wallets',             0],
+    ['ib_withdrawals',        'fa-money-bill-transfer','IB Withdrawals',          'ib_withdrawals',         (function(){ try { return (int)dbVal("SELECT COUNT(*) FROM crm_ib_withdrawals WHERE status='pending'"); } catch(\Throwable $e){ return 0; } })()],
+    ['settlement_log',        'fa-receipt',           'Settlement Log',          'settlement_log',         0],
     ['ib_commission_regen',   'fa-arrows-rotate',     'Regen Commissions',       'ib_commission_regen',    0],
     ['ib_assign_unlinked',    'fa-user-plus',         'Unlinked Clients',        'ib_assign_unlinked',     0],
-    ['ib_referral_import',    'fa-code-branch',       'Import Referrals',        'ib_referral_import',     0],
-    ['data_import',           'fa-database',          'Legacy Data Import',       'data_import',            0],
   ],
   'ACCOUNTS' => [
     ['trading_accounts',      'fa-chart-column',      'Trading Accounts',        'trading_accounts',       0],
+    ['create_mt5_account',    'fa-circle-plus',       'Create MT5 Account',      'create_mt5_account',     0],
+    ['positions',             'fa-chart-candlestick', 'All Positions',           'positions',              0],
     ['mt5_accounts_info',     'fa-satellite-dish',    'MT5 Accounts Info',       'mt5_accounts_info',      0],
     ['account_types',         'fa-bars',              'Account Types',           'account_types',          0],
+    ['account_groups',        'fa-layer-group',       'Account Groups',          'account_groups',         0],
     ['payment_methods',       'fa-credit-card',       'Payment Methods',         'payment_methods',        0],
   ],
   'SUPPORT' => [
-    ['tickets',      'fa-headset',           'Support',       'tickets',     $openTix],
-    ['live_chat',    'fa-comments',          'Live Chat',     'live_chat',   (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_chat_sessions WHERE status='waiting'"); } catch(\Throwable $e){ return 0; } })()],
-    ['broadcast',    'fa-bullhorn',          'Broadcast',     'broadcast',   0],
-    ['banners',      'fa-rectangle-ad',      'Banners',       'banners',     0],
+    ['tickets',           'fa-headset',      'Support',            'tickets',          $openTix],
+    ['client_comms',      'fa-comments',     'Communications Log', 'client_comms',     0],
+    ['live_chat',         'fa-comments',     'Live Chat',          'live_chat',        (function() { try { return (int)dbVal("SELECT COUNT(*) FROM crm_chat_sessions WHERE status='waiting'"); } catch(\Throwable $e){ return 0; } })()],
+    ['help_center',       'fa-circle-question','Help Center',       'help_center',      0],
+    ['bulk_email',        'fa-envelope-open-text','Bulk Email',       'bulk_email',       0],
+    ['broadcast',         'fa-bullhorn',     'Broadcast',          'broadcast',        0],
+    ['banners',           'fa-rectangle-ad', 'Banners',            'banners',          0],
+    ['marketing_library', 'fa-photo-film',   'Marketing Library',  'marketing_library',0],
   ],
   'ANALYTICS' => [
-    ['analytics',    'fa-chart-pie',         'Analytics',     'analytics',   0],
+    ['analytics',          'fa-chart-pie',     'Analytics',          'analytics',         0],
+    ['manager_performance','fa-user-tie',       'Manager Performance','manager_performance',0],
+    ['revenue',           'fa-coins',             'Revenue & P&L',      'revenue',           0],
+    ['retention_scores',  'fa-star-half-stroke',  'Retention Scores',   'retention_scores',  0],
+    ['asset_volume', 'fa-chart-column',      'Asset Volume',  'asset_volume',0],
     ['reports',      'fa-chart-line',        'Reports',       'reports',     0],
   ],
   'AuroMarket' => [
@@ -167,6 +187,8 @@ $navSections  = [
     ['notifications',  'fa-bell',               'Notifications',  'notifications', $adminUnread],
     ['audit_log',      'fa-clipboard-check',    'Audit Log',      'audit_log',     0],
     ['two_factor',     'fa-shield-halved',      '2FA Security',   'two_factor',    0],
+    ['migrations',     'fa-database',           'DB Migrations',  'migrations',    (function(){ try { $p=glob(__DIR__.'/migration_files/*.sql'); $a=dbRows("SELECT filename FROM crm_migrations WHERE status='ok'"); $done=array_column((array)$a,'filename'); return count(array_filter($p,fn($f)=>!in_array(basename($f),$done))); } catch(\Throwable $e){ return 0; } })()],
+    ['demo_toggle',    'fa-flask',              'Demo Mode',      'demo_toggle',   0],
     ['settings',       'fa-gear',               'Settings',       'settings',      0],
   ],
 ];
@@ -194,6 +216,50 @@ try {
         unset($navSections['PrimeX']);
     }
 } catch (\Exception $_pxNavEx) { /* if DB unavailable, keep PrimeX visible */ }
+
+// ── Demo mode: replace full nav with a curated prospect-facing set ────────
+if (isDemoMode()) {
+    // Scope badge counts to demo data only
+    $pendingDep    = (int)dbVal("SELECT COUNT(*) FROM crm_deposits d JOIN crm_clients c ON c.id=d.client_id WHERE d.status='pending' AND c.is_demo=1");
+    $pendingWit    = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals w JOIN crm_clients c ON c.id=w.client_id WHERE w.status='pending' AND c.is_demo=1");
+    $pendingKyc    = (int)dbVal("SELECT COUNT(*) FROM crm_documents d JOIN crm_clients c ON c.id=d.client_id WHERE d.status='pending' AND c.is_demo=1");
+    $openTix       = (int)dbVal("SELECT COUNT(*) FROM crm_tickets t WHERE t.status='open' AND (t.user_type!='client' OR t.user_id IN (SELECT id FROM crm_clients WHERE is_demo=1))");
+    $pendingCtSubs = 0;
+    $adminUnread   = 0;
+    $navSections = [
+        'OVERVIEW' => [
+            ['index',        'fa-gauge-high',   'Dashboard',       'dashboard',        0],
+        ],
+        'CLIENTS' => [
+            ['clients',      'fa-address-book', 'Clients',         'clients',          0],
+            ['kyc',          'fa-id-card',      'KYC Review',      'kyc',              $pendingKyc],
+            ['deposits',     'fa-download',     'Deposits',        'deposits',         $pendingDep],
+            ['withdrawals',  'fa-upload',       'Withdrawals',     'withdrawals',      $pendingWit],
+            ['trading_accounts','fa-chart-column','Trading Accounts','trading_accounts',0],
+        ],
+        'PARTNERS' => [
+            ['ibs',          'fa-handshake',    'IB Partners',     'ibs',              0],
+            ['ib_analytics', 'fa-chart-pie',    'IB Analytics',    'ib_analytics',     0],
+            ['ib_tree',      'fa-sitemap',      'IB Network Tree', 'ib_tree',          0],
+        ],
+        'COPY TRADING' => [
+            ['ct_leaderboard',  'fa-trophy',  'Leaderboard',   'ct_leaderboard',   0],
+            ['ct_masters',      'fa-crown',   'Master Profiles','ct_masters',       0],
+            ['ct_subscriptions','fa-users',   'Subscriptions', 'ct_subscriptions', $pendingCtSubs],
+        ],
+        'SUPPORT' => [
+            ['tickets',      'fa-headset',      'Support Tickets', 'tickets',          $openTix],
+        ],
+        'ANALYTICS' => [
+            ['analytics',    'fa-chart-pie',    'Analytics',       'analytics',        0],
+            ['reports',      'fa-chart-line',   'Reports',         'reports',          0],
+        ],
+        'ADMIN' => [
+            ['login_as',     'fa-user-lock',    'Login As User',   'login_as',         0],
+            ['demo_toggle',  'fa-flask',        'Demo Mode',       'demo_toggle',      0],
+        ],
+    ];
+}
 ?>
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-header">
@@ -276,6 +342,7 @@ try {
       </div>
     </div>
   </div>
+  <?php include __DIR__.'/../demo/_banner.php'; ?>
   <main class="page-content"><div class="container">
 <?php if (!empty($_SESSION['flash'])): $__f=$_SESSION['flash']; unset($_SESSION['flash']); ?>
 <div class="alert alert-<?= e($__f['type']??'info') ?>" style="margin-bottom:14px"><i class="fa-solid fa-circle-info"></i> <?= e($__f['msg']??'') ?></div>

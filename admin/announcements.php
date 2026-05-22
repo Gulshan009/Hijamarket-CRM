@@ -83,12 +83,13 @@ $engageRows = [];
 $engageAnn  = null;
 if ($engageId) {
     $engageAnn  = dbRow("SELECT * FROM crm_announcements WHERE id=?", [$engageId]);
+    $_andemo = isDemoMode() ? ' AND (v.client_id IS NULL OR c.is_demo=1) AND (v.ib_id IS NULL OR ib.is_demo=1)' : '';
     $engageRows = dbRows("SELECT v.*, c.first_name, c.last_name, c.email AS client_email,
-        ib.first_name AS ib_first, ib.last_name AS ib_last, ib.email AS ib_email
+        ib.name AS ib_name, ib.email AS ib_email
         FROM crm_announcement_views v
         LEFT JOIN crm_clients c  ON c.id = v.client_id
         LEFT JOIN crm_ibs    ib  ON ib.id = v.ib_id
-        WHERE v.announcement_id=? ORDER BY v.created_at DESC", [$engageId]);
+        WHERE v.announcement_id=?$_andemo ORDER BY v.created_at DESC", [$engageId]);
 }
 
 $pageTitle = 'Announcements'; $pageSection = 'announcements';
@@ -245,7 +246,7 @@ ob_start(); ?>
     <tbody>
     <?php foreach ($engageRows as $v):
         $isClient = $v->client_id > 0;
-        $name  = $isClient ? trim($v->first_name.' '.$v->last_name) : trim($v->ib_first.' '.$v->ib_last);
+        $name  = $isClient ? trim($v->first_name.' '.$v->last_name) : ($v->ib_name ?? '—');
         $email = $isClient ? $v->client_email : $v->ib_email;
         $portal = $isClient ? 'Client' : 'IB';
     ?>

@@ -88,6 +88,12 @@ $symbolRows   = dbRows(
     $params
 );
 
+// ── Wallet balances ───────────────────────────────────────────────────────────
+$walletRow = null;
+try {
+    $walletRow = dbRow("SELECT comm_balance, wallet_balance, total_earned, total_split FROM crm_ib_wallets WHERE ib_id=?", [$ib->id]);
+} catch(\Throwable $e) {}
+
 $pageTitle = 'Commissions'; $pageSection = 'commissions';
 ob_start(); ?>
 
@@ -95,6 +101,26 @@ ob_start(); ?>
   <div><h1><i class="fa-solid fa-percent"></i>Commission History</h1></div>
   <a href="withdrawal.php" class="btn btn-primary"><i class="fa-solid fa-money-bill-transfer"></i> Request Withdrawal</a>
 </div>
+
+<!-- Wallet Balances -->
+<?php if($walletRow): ?>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+  <div style="background:linear-gradient(135deg,rgba(167,139,250,.15),rgba(167,139,250,.05));border:1px solid rgba(167,139,250,.3);border-radius:12px;padding:16px">
+    <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#a78bfa;margin-bottom:6px">
+      <i class="fa-solid fa-coins"></i> Commission Account
+    </div>
+    <div style="font-size:26px;font-weight:800;color:#a78bfa"><?= money($walletRow->comm_balance) ?></div>
+    <div style="font-size:12px;color:var(--fg2);margin-top:4px">Earned commissions, pending split to wallet</div>
+  </div>
+  <div style="background:linear-gradient(135deg,rgba(16,185,129,.15),rgba(16,185,129,.05));border:1px solid rgba(16,185,129,.3);border-radius:12px;padding:16px">
+    <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#10b981;margin-bottom:6px">
+      <i class="fa-solid fa-wallet"></i> Withdrawal Wallet
+    </div>
+    <div style="font-size:26px;font-weight:800;color:#10b981"><?= money($walletRow->wallet_balance) ?></div>
+    <div style="font-size:12px;color:var(--fg2);margin-top:4px">Available to withdraw &mdash; <a href="withdrawal.php" style="color:#10b981;font-weight:600">Withdraw now →</a></div>
+  </div>
+</div>
+<?php endif; ?>
 
 <!-- Stats -->
 <div class="stats-grid">

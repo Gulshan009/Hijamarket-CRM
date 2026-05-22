@@ -125,13 +125,13 @@ ob_start(); ?>
 <?php include __DIR__.'/_onboarding_widget.php'; ?>
 
 <!-- Stats -->
-<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:18px">
+<div id="live-kpi-strip" class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:18px">
   <div class="stat-card green">
-    <div class="val"><?= $clientAccounts ? money($aggBalance) : '<span style="font-size:14px;color:var(--fg2)">Not linked</span>' ?></div>
-    <div class="lbl">Total Balance<?= count($clientAccounts)>1?' ('.count($clientAccounts).' accts)':'' ?></div>
+    <div class="val" id="live-balance"><?= $clientAccounts ? money($aggBalance) : '<span style="font-size:14px;color:var(--fg2)">Not linked</span>' ?></div>
+    <div class="lbl">Total Balance<?= count($clientAccounts)>1?' ('.count($clientAccounts).' accts)':'' ?> <button onclick="pollLivePnl()" style="background:none;border:none;color:var(--fg2);cursor:pointer;font-size:10px;padding:0 2px" title="Refresh"><i class="fa-solid fa-arrows-rotate fa-xs" id="live-refresh-icon"></i></button></div>
   </div>
-  <div class="stat-card <?= $aggEquity<$aggBalance?'red':'green' ?>">
-    <div class="val"><?= $clientAccounts ? money($aggEquity) : '—' ?></div>
+  <div class="stat-card" id="live-equity-card" style="border-top:3px solid <?= $aggEquity<$aggBalance?'#ef4444':'#10b981' ?>">
+    <div class="val" id="live-equity"><?= $clientAccounts ? money($aggEquity) : '—' ?></div>
     <div class="lbl">Total Equity</div>
   </div>
   <div class="stat-card">
@@ -279,5 +279,41 @@ ob_start(); ?>
 </div>
 
 </div>
+
+<?php if($clientAccounts): ?>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
+var _liveTimer = null;
+var _pollActive = false;
+
+function fmtM(n){var v=parseFloat(n)||0;return(v<0?'-$':'$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+
+function pollLivePnl() {
+  if (_pollActive) return;
+  _pollActive = true;
+  var icon = document.getElementById('live-refresh-icon');
+  if(icon) icon.classList.add('fa-spin');
+  // Use our IB MT5 bulk endpoint
+  var logins = <?= json_encode(array_map(fn($a)=>(int)$a->mt5_login, array_filter($clientAccounts,fn($a)=>$a->mt5_login>0))) ?>;
+  if (!logins.length) { _pollActive=false; return; }
+  fetch('<?= USER_BASE ?>/ajax_ct_chart.php?action=live_pnl&logins='+logins.join(','))
+    .then(r=>r.json())
+    .then(function(d){
+      var totalBal=0, totalEq=0;
+      logins.forEach(function(l){ if(d[l]){totalBal+=parseFloat(d[l].balance||0);totalEq+=parseFloat(d[l].equity||0);} });
+      var balEl=document.getElementById('live-balance'), eqEl=document.getElementById('live-equity'), eqCard=document.getElementById('live-equity-card');
+      if(balEl) balEl.textContent=fmtM(totalBal);
+      if(eqEl)  eqEl.textContent=fmtM(totalEq);
+      if(eqCard) eqCard.style.borderTopColor=totalEq>=totalBal?'#10b981':'#ef4444';
+    })
+    .catch(function(){})
+    .finally(function(){ _pollActive=false; var ic=document.getElementById('live-refresh-icon'); if(ic)ic.classList.remove('fa-spin'); });
+}
+
+// Auto-poll every 60s
+_liveTimer = setInterval(pollLivePnl, 60000);
+// Initial poll after 2 seconds (let page finish loading)
+setTimeout(pollLivePnl, 2000);
+</script>
+<?php endif; ?>
 
 <?php $content=ob_get_clean(); include __DIR__.'/_layout.php';

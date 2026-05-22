@@ -1,139 +1,236 @@
 <?php
+/**
+ * Client Portal — Account Statement (P&L + Transaction History)
+ * Shows deposits, withdrawals, balance ops with running balance and CSV export.
+ */
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $client = require_client();
 
-$dateFrom = $_GET['date_from']??date('Y-m-01');
-$dateTo   = $_GET['date_to']??date('Y-m-d');
+$dateFrom = trim($_GET['date_from'] ?? date('Y-m-01'));
+$dateTo   = trim($_GET['date_to']   ?? date('Y-m-d'));
+$type     = in_array($_GET['type']??'', ['all','deposits','withdrawals']) ? $_GET['type'] : 'all';
+$mt5Login = (int)($_GET['login'] ?? 0);
 
-// Build unified transaction list
-$deposits = dbRows(
-    "SELECT 'deposit' AS txn_type, id, mt5_login, amount, method, status, created_at, processed_at, admin_notes, notes FROM crm_deposits
-     WHERE client_id=? AND DATE(created_at)>=? AND DATE(created_at)<=?
-     ORDER BY created_at DESC",
-    [$client->id,$dateFrom,$dateTo]
-);
-$withdrawals = dbRows(
-    "SELECT 'withdrawal' AS txn_type, id, mt5_login, amount, method, status, created_at, processed_at, admin_notes, notes FROM crm_withdrawals
-     WHERE client_id=? AND DATE(created_at)>=? AND DATE(created_at)<=?
-     ORDER BY created_at DESC",
-    [$client->id,$dateFrom,$dateTo]
-);
-$balanceOps = dbRows(
-    "SELECT 'balance_op' AS txn_type, id, mt5_login, amount, op_type AS method, status, created_at, created_at AS processed_at, comment AS admin_notes, comment AS notes FROM crm_balance_ops
-     WHERE client_id=? AND DATE(created_at)>=? AND DATE(created_at)<=?
-     ORDER BY created_at DESC",
-    [$client->id,$dateFrom,$dateTo]
-);
+// Client MT5 accounts
+$accounts = getClientAccounts($client->id);
+if ($client->mt5_login && !array_filter($accounts, fn($a)=>(int)$a->mt5_login===(int)$client->mt5_login)) {
+    $leg = new stdClass(); $leg->mt5_login=$client->mt5_login; $leg->is_primary=1; $leg->label='Primary';
+    array_unshift($accounts, $leg);
+}
+$loginFilter = $mt5Login ?: null;
 
-// Merge and sort all by created_at desc
-$all = array_merge($deposits,$withdrawals,$balanceOps);
-usort($all, fn($a,$b)=>strtotime($b->created_at)-strtotime($a->created_at));
+// ── Fetch transactions ────────────────────────────────────────────────────────
+$transactions = [];
 
-// Totals for summary
-$totalDep = array_sum(array_map(fn($r)=>$r->txn_type==='deposit'&&$r->status==='approved'?(float)$r->amount:0,$all));
-$totalWit = array_sum(array_map(fn($r)=>$r->txn_type==='withdrawal'&&$r->status==='approved'?(float)$r->amount:0,$all));
-$pendingDep = array_sum(array_map(fn($r)=>$r->txn_type==='deposit'&&$r->status==='pending'?(float)$r->amount:0,$all));
-$restoredDep = 0; $restoredWit = 0; $restoredDepAmt = 0; $restoredWitAmt = 0;
-foreach($all as $_r) {
-    if(str_starts_with($_r->notes ?? '', 'Restored from MT5') || str_starts_with($_r->notes ?? '', 'Restored:') || in_array($_r->method ?? '', ['deposit_restore','withdrawal_restore'])) {
-        if($_r->txn_type==='deposit' || $_r->method==='deposit_restore') { $restoredDep++; $restoredDepAmt += (float)$_r->amount; }
-        if($_r->txn_type==='withdrawal' || $_r->method==='withdrawal_restore') { $restoredWit++; $restoredWitAmt += (float)$_r->amount; }
+if ($type === 'all' || $type === 'deposits') {
+    $q = "SELECT id,'deposit' AS txn_type, amount, method, status, processed_at AS txn_date, mt5_login, reference AS ref
+          FROM crm_deposits
+          WHERE client_id=? AND status='approved' AND DATE(processed_at) BETWEEN ? AND ?";
+    $p = [$client->id, $dateFrom, $dateTo];
+    if ($loginFilter) { $q .= ' AND mt5_login=?'; $p[] = $loginFilter; }
+    foreach (dbRows($q, $p) as $r) {
+        $transactions[] = ['date'=>$r->txn_date,'type'=>'deposit','label'=>'Deposit via '.($r->method??'—'),
+            'amount'=>(float)$r->amount,'direction'=>'IN','ref'=>$r->ref??'','login'=>$r->mt5_login,'id'=>$r->id];
     }
 }
 
-// CSV export
-if (isset($_GET['export'])) {
-    header('Content-Type: text/csv');
-    header('Content-Disposition: attachment; filename="statement_'.$dateFrom.'_'.$dateTo.'.csv"');
-    $out = fopen('php://output','w');
-    fputcsv($out,['Date','Type','MT5 Account','Method','Amount','Status','Notes']);
-    foreach($all as $r) {
-        fputcsv($out,[
-            date('Y-m-d H:i',strtotime($r->created_at)),
-            ucfirst($r->txn_type),
-            $r->mt5_login??'',
-            $r->method??'-',
-            '$'.number_format($r->amount,2),
-            ucfirst($r->status),
-            $r->admin_notes??''
-        ]);
+if ($type === 'all' || $type === 'withdrawals') {
+    $q = "SELECT id,'withdrawal' AS txn_type, amount, method, status, processed_at AS txn_date, mt5_login
+          FROM crm_withdrawals
+          WHERE client_id=? AND status='approved' AND DATE(processed_at) BETWEEN ? AND ?";
+    $p = [$client->id, $dateFrom, $dateTo];
+    if ($loginFilter) { $q .= ' AND mt5_login=?'; $p[] = $loginFilter; }
+    foreach (dbRows($q, $p) as $r) {
+        $transactions[] = ['date'=>$r->txn_date,'type'=>'withdrawal','label'=>'Withdrawal via '.($r->method??'—'),
+            'amount'=>(float)$r->amount,'direction'=>'OUT','ref'=>'','login'=>$r->mt5_login,'id'=>$r->id];
     }
-    fclose($out); exit;
 }
 
-$pageTitle='Account Statement'; $pageSection='statement';
+if ($type === 'all') {
+    try {
+        $q = "SELECT op_type, amount, mt5_login, comment, created_at AS txn_date
+              FROM crm_balance_ops WHERE client_id=? AND status='ok' AND DATE(created_at) BETWEEN ? AND ?";
+        $p = [$client->id, $dateFrom, $dateTo];
+        if ($loginFilter) { $q .= ' AND mt5_login=?'; $p[] = $loginFilter; }
+        foreach (dbRows($q, $p) as $r) {
+            $dir = in_array($r->op_type, ['withdraw','credit_remove']) ? 'OUT' : 'IN';
+            $transactions[] = ['date'=>$r->txn_date,'type'=>'adjustment',
+                'label'=>ucfirst(str_replace('_',' ',$r->op_type)).($r->comment?' — '.$r->comment:''),
+                'amount'=>(float)$r->amount,'direction'=>$dir,'ref'=>'','login'=>$r->mt5_login,'id'=>0];
+        }
+    } catch(\Throwable $e){}
+}
+
+usort($transactions, fn($a,$b) => strcmp($b['date'], $a['date']));
+
+$totalIn  = array_sum(array_map(fn($t)=>$t['direction']==='IN'?(float)$t['amount']:0, $transactions));
+$totalOut = array_sum(array_map(fn($t)=>$t['direction']==='OUT'?(float)$t['amount']:0, $transactions));
+$netFlow  = $totalIn - $totalOut;
+
+// Compute running balance (oldest→newest), then display newest first
+$runBalance = 0;
+$reversed   = array_reverse($transactions);
+foreach($reversed as &$t) {
+    $runBalance += $t['direction']==='IN' ? $t['amount'] : -$t['amount'];
+    $t['_bal'] = $runBalance;
+}
+unset($t);
+$displayTxns = array_reverse($reversed);
+
+// ── CSV export ────────────────────────────────────────────────────────────────
+if (!empty($_GET['export'])) {
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="statement_'.date('Ymd').'.csv"');
+    header('Cache-Control: no-cache');
+    echo "Date,Type,Description,MT5 Account,Direction,Amount (USD),Running Balance\n";
+    foreach ($displayTxns as $t) {
+        echo implode(',', [
+            '"'.date('Y-m-d H:i', strtotime($t['date'])).'"',
+            '"'.ucfirst($t['type']).'"',
+            '"'.str_replace('"','""',$t['label']).'"',
+            '"'.($t['login']??'').'"',
+            '"'.$t['direction'].'"',
+            '"'.number_format($t['amount'],2).'"',
+            '"'.number_format($t['_bal'],2).'"',
+        ])."\n";
+    }
+    exit;
+}
+
+$brand    = defined('CRM_BRAND') ? CRM_BRAND : 'Platform';
+$pageTitle = 'Account Statement'; $pageSection = 'statement';
 ob_start(); ?>
 
 <div class="page-hdr">
-  <div><h1><i class="fa-solid fa-file-invoice-dollar"></i>Account Statement</h1>
-    <div class="breadcrumb">All your financial activity</div></div>
-  <a href="?<?= http_build_query(array_merge($_GET,['export'=>1])) ?>" class="btn btn-outline"><i class="fa-solid fa-download"></i> Export CSV</a>
-</div>
-
-<!-- Date filter -->
-<div class="filter-bar" style="margin-bottom:14px">
-  <form method="GET" class="flex-row" style="flex-wrap:wrap">
-    <div><label class="form-label">From</label>
-      <input type="date" name="date_from" value="<?= e($dateFrom) ?>" class="form-control" style="width:145px"></div>
-    <div><label class="form-label">To</label>
-      <input type="date" name="date_to" value="<?= e($dateTo) ?>" class="form-control" style="width:145px"></div>
-    <button class="btn btn-primary" type="submit" style="align-self:flex-end"><i class="fa-solid fa-search"></i> Filter</button>
-    <a href="statement.php" class="btn btn-outline" style="align-self:flex-end">Reset</a>
-  </form>
-</div>
-
-<!-- Summary cards -->
-<div class="stats-grid">
-  <div class="stat-card green"><div class="val"><?= money($totalDep) ?></div><div class="lbl">Approved Deposits</div></div>
-  <div class="stat-card red"><div class="val"><?= money($totalWit) ?></div><div class="lbl">Approved Withdrawals</div></div>
-  <div class="stat-card"><div class="val"><?= money($totalDep-$totalWit) ?></div><div class="lbl">Net Flow</div></div>
-  <div class="stat-card orange"><div class="val"><?= money($pendingDep) ?></div><div class="lbl">Pending Deposits</div></div>
-  <?php if($restoredDep || $restoredWit): ?>
-  <div class="stat-card" style="border-left:3px solid var(--ora)"><div class="val"><?= $restoredDep + $restoredWit ?></div><div class="lbl">MT5 Restored</div><div class="sub"><?= $restoredDep ?> dep (<?= money($restoredDepAmt) ?>) · <?= $restoredWit ?> wd (<?= money($restoredWitAmt) ?>)</div></div>
-  <?php endif; ?>
-</div>
-
-<div class="card">
-  <div class="card-header">
-    <h2>Transactions (<?= count($all) ?>)</h2>
-    <a href="?<?= http_build_query(array_merge($_GET,['export'=>1])) ?>" class="btn btn-sm btn-outline"><i class="fa-solid fa-file-csv"></i> CSV</a>
+  <div>
+    <h1><i class="fa-solid fa-file-invoice-dollar"></i>Account Statement</h1>
+    <div style="font-size:13px;color:var(--fg2)">Transaction history — deposits, withdrawals &amp; adjustments</div>
   </div>
-  <?php if(!$all): ?>
-    <div class="empty"><i class="fa-solid fa-file-invoice-dollar"></i><p>No transactions in this period.</p></div>
-  <?php else: ?>
-  <div class="table-wrap">
-  <table class="data-table">
-    <thead><tr><th>Date</th><th>Type</th><th>MT5</th><th>Method/Operation</th><th>Amount</th><th>Status</th><th>Notes</th></tr></thead>
-    <tbody>
-    <?php foreach($all as $r):
-        $isCredit = ($r->txn_type==='deposit') || ($r->txn_type==='balance_op' && in_array($r->method??'',['deposit','credit','bonus','correction']));
-        $isDebit  = ($r->txn_type==='withdrawal');
-    ?>
-    <tr>
-      <td class="tbl-sub" style="white-space:nowrap"><?= date('Y-m-d H:i',strtotime($r->created_at)) ?></td>
-      <td>
-        <?php if($r->txn_type==='deposit'): ?><span class="badge badge-green">Deposit</span>
-        <?php elseif($r->txn_type==='withdrawal'): ?><span class="badge badge-red">Withdrawal</span>
-        <?php else: ?><span class="badge badge-info">Balance Op</span>
-        <?php endif; ?>
-        <?php if(str_starts_with($r->notes ?? '', 'Restored from MT5') || str_starts_with($r->notes ?? '', 'Restored:') || in_array($r->method ?? '', ['deposit_restore','withdrawal_restore'])): ?>
-          <span class="badge badge-orange" style="font-size:9px"><i class="fa-solid fa-clock-rotate-left"></i> MT5 Restored</span>
-        <?php endif; ?>
-      </td>
-      <td style="font-size:12px"><code><?= $r->mt5_login ?? '—' ?></code></td>
-      <td class="tbl-sub"><?= e($r->method??'-') ?></td>
-      <td class="<?= $isDebit?'text-red':($r->status==='approved'?'text-green':'') ?> fw-600">
-        <?= $isDebit?'-':'+' ?><?= money($r->amount) ?>
-      </td>
-      <td><?= badge($r->status) ?></td>
-      <td class="tbl-sub"><?= e($r->admin_notes?:'-') ?></td>
-    </tr>
+  <div style="display:flex;gap:8px">
+    <a href="?date_from=<?= urlencode($dateFrom) ?>&date_to=<?= urlencode($dateTo) ?>&type=<?= urlencode($type) ?>&login=<?= (int)$loginFilter ?>&export=1"
+       class="btn btn-outline"><i class="fa-solid fa-download"></i> CSV</a>
+    <button onclick="window.print()" class="btn btn-outline"><i class="fa-solid fa-print"></i> Print</button>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="card" style="margin-bottom:16px">
+<form method="get" style="padding:12px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+  <div class="form-group" style="margin:0"><label class="form-label" style="font-size:11.5px">From</label>
+    <input type="date" name="date_from" class="form-control" value="<?= e($dateFrom) ?>"></div>
+  <div class="form-group" style="margin:0"><label class="form-label" style="font-size:11.5px">To</label>
+    <input type="date" name="date_to" class="form-control" value="<?= e($dateTo) ?>"></div>
+  <div class="form-group" style="margin:0"><label class="form-label" style="font-size:11.5px">Type</label>
+    <select name="type" class="form-control">
+      <option value="all" <?= $type==='all'?'selected':'' ?>>All</option>
+      <option value="deposits" <?= $type==='deposits'?'selected':'' ?>>Deposits</option>
+      <option value="withdrawals" <?= $type==='withdrawals'?'selected':'' ?>>Withdrawals</option>
+    </select></div>
+  <?php if(count($accounts)>1): ?>
+  <div class="form-group" style="margin:0"><label class="form-label" style="font-size:11.5px">Account</label>
+    <select name="login" class="form-control">
+      <option value="">All</option>
+      <?php foreach($accounts as $a): ?>
+      <option value="<?= (int)$a->mt5_login ?>" <?= $loginFilter===(int)$a->mt5_login?'selected':'' ?>>
+        #<?= (int)$a->mt5_login ?><?= $a->is_primary?' ⭐':'' ?>
+      </option>
+      <?php endforeach; ?>
+    </select></div>
+  <?php endif; ?>
+  <div style="display:flex;gap:6px;align-items:flex-end">
+    <?php foreach([
+      ['This Mo',  date('Y-m-01'), date('Y-m-d')],
+      ['Last Mo',  date('Y-m-01',strtotime('-1 month')), date('Y-m-t',strtotime('-1 month'))],
+      ['Q',        date('Y-m-d',strtotime('-3 months')), date('Y-m-d')],
+      ['YTD',      date('Y-01-01'), date('Y-m-d')],
+    ] as [$lbl,$fr,$to]): ?>
+    <a href="?date_from=<?= $fr ?>&date_to=<?= $to ?>&type=<?= urlencode($type) ?>"
+       class="btn btn-xs <?= $dateFrom===$fr&&$dateTo===$to?'btn-primary':'btn-outline' ?>"><?= $lbl ?></a>
     <?php endforeach; ?>
-    </tbody>
-  </table>
+    <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-filter"></i></button>
   </div>
-  <?php endif; ?>
+</form>
 </div>
+
+<!-- Summary -->
+<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:18px">
+  <div class="stat-card green"><div class="val"><?= money($totalIn) ?></div><div class="lbl">Total Deposits</div></div>
+  <div class="stat-card red"><div class="val"><?= money($totalOut) ?></div><div class="lbl">Total Withdrawals</div></div>
+  <div class="stat-card <?= $netFlow>=0?'green':'red' ?>">
+    <div class="val"><?= ($netFlow>=0?'+':'').money($netFlow) ?></div><div class="lbl">Net</div>
+  </div>
+  <div class="stat-card blue"><div class="val"><?= count($transactions) ?></div><div class="lbl">Transactions</div></div>
+</div>
+
+<!-- Print header -->
+<div id="print-hdr" style="display:none;margin-bottom:16px">
+  <h2 style="margin:0;font-size:18px"><?= e($brand) ?> — Account Statement</h2>
+  <p style="color:#666;font-size:12px;margin:4px 0">
+    Client: <?= e($client->first_name.' '.$client->last_name) ?> (<?= e($client->email) ?>)<br>
+    Period: <?= date('d M Y',strtotime($dateFrom)) ?> – <?= date('d M Y',strtotime($dateTo)) ?>
+  </p>
+</div>
+
+<!-- Statement Table -->
+<div class="card">
+<?php if(!$displayTxns): ?>
+<div class="empty"><i class="fa-solid fa-inbox"></i><p>No transactions found for this period.</p></div>
+<?php else: ?>
+<div class="table-wrap">
+<table class="data-table" style="font-size:13px" id="stmt-table">
+<thead><tr>
+  <th>Date</th>
+  <th>Description</th>
+  <th>Account</th>
+  <th style="text-align:right">Debit</th>
+  <th style="text-align:right">Credit</th>
+  <th style="text-align:right">Balance</th>
+</tr></thead>
+<tbody>
+<?php foreach($displayTxns as $t):
+  $typeColors = ['deposit'=>'#10b981','withdrawal'=>'#ef4444','adjustment'=>'#6c8cff'];
+  $col = $typeColors[$t['type']] ?? 'var(--fg)';
+?>
+<tr>
+  <td style="white-space:nowrap;font-size:12px;color:var(--fg2)"><?= date('d M Y H:i', strtotime($t['date'])) ?></td>
+  <td>
+    <div style="font-size:12.5px;font-weight:600"><?= e($t['label']) ?></div>
+    <?php if($t['ref']): ?><div style="font-size:10.5px;color:var(--fg2)">Ref: <?= e($t['ref']) ?></div><?php endif; ?>
+    <span style="font-size:10px;background:<?= $col ?>18;color:<?= $col ?>;border-radius:8px;padding:1px 6px"><?= ucfirst($t['type']) ?></span>
+  </td>
+  <td style="font-family:monospace;font-size:12px"><?= $t['login'] ? '#'.$t['login'] : '—' ?></td>
+  <td style="text-align:right;color:#ef4444;font-weight:600">
+    <?= $t['direction']==='OUT' ? money($t['amount']) : '—' ?>
+  </td>
+  <td style="text-align:right;color:#10b981;font-weight:600">
+    <?= $t['direction']==='IN' ? money($t['amount']) : '—' ?>
+  </td>
+  <td style="text-align:right;font-weight:700;color:<?= $t['_bal']>=0?'var(--fg)':'#ef4444' ?>"><?= money($t['_bal']) ?></td>
+</tr>
+<?php endforeach; ?>
+</tbody>
+<tfoot>
+<tr style="background:var(--inp);font-weight:700;font-size:13px">
+  <td colspan="3" style="padding:10px 14px">TOTALS (<?= date('d M Y',strtotime($dateFrom)).' – '.date('d M Y',strtotime($dateTo)) ?>)</td>
+  <td style="text-align:right;padding:10px 14px;color:#ef4444"><?= money($totalOut) ?></td>
+  <td style="text-align:right;padding:10px 14px;color:#10b981"><?= money($totalIn) ?></td>
+  <td style="text-align:right;padding:10px 14px;color:<?= $netFlow>=0?'#10b981':'#ef4444' ?>"><?= ($netFlow>=0?'+':'').money($netFlow) ?></td>
+</tr>
+</tfoot>
+</table>
+</div>
+<?php endif; ?>
+</div>
+
+<style>
+@media print {
+  .sidebar,.topbar,.page-hdr .btn,.card-header .btn,.filter-bar,form,.stats-grid,#print-hdr+*+*>div:first-child { display:none !important; }
+  #print-hdr { display:block !important; }
+  body{background:#fff;color:#000;font-size:11px}
+  .card{box-shadow:none;border:1px solid #ccc;border-radius:0}
+  .data-table td,.data-table th{padding:5px 8px;font-size:11px}
+}
+</style>
 
 <?php $content = ob_get_clean(); include __DIR__.'/_layout.php';

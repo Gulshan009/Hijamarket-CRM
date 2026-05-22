@@ -5,6 +5,19 @@ $client = require_client();
 
 $msg = $msgType = '';
 
+// Permission gate
+$_perms = getClientPermissions($client->id);
+if (!(int)$_perms->can_deposit) {
+    $pageTitle = 'Deposit'; $pageSection = 'deposit';
+    ob_start(); ?>
+    <div class="page-hdr"><div><h1><i class="fa-solid fa-download"></i>Make a Deposit</h1></div></div>
+    <div class="alert alert-warning" style="margin-top:16px">
+      <i class="fa-solid fa-lock"></i> <strong>Deposits are currently restricted on your account.</strong>
+      Please contact support if you believe this is an error.
+    </div>
+    <?php $content = ob_get_clean(); include __DIR__.'/_layout.php'; exit;
+}
+
 // Load all client MT5 accounts
 $clientAccounts = getClientAccounts($client->id);
 
@@ -89,6 +102,41 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             [$client->id,$selectedLogin,$amount,$method,$reference,$receiptFile,$notes]);
         notify('client',(int)$client->id,'Deposit Submitted','Your deposit request of $'.number_format($amount,2).' has been submitted and is pending review.');
         $msg='Deposit request submitted! Our team will process it shortly.'; $msgType='success';
+
+        // ── Auto-approval: try rules immediately after submission ──────────────
+        if ($depId && !isDemoMode()) {
+            $aarRules = dbRows("SELECT * FROM crm_auto_approval_rules WHERE is_active=1 ORDER BY sort_order, id");
+            if ($aarRules) {
+                $prevDeps = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE client_id=? AND status='approved'", [$client->id]);
+                $depObj   = (object)[
+                    'id'         => $depId,
+                    'client_id'  => $client->id,
+                    'mt5_login'  => $selectedLogin,
+                    'amount'     => $amount,
+                    'method'     => $method,
+                    'kyc_status' => $client->kyc_status ?? 'none',
+                    'prev_deps'  => $prevDeps,
+                ];
+                $matched = _matchAutoApprovalRules($depObj, $aarRules);
+                if ($matched) {
+                    $res = apiPost('/api/balance/deposit', [
+                        'login'   => $selectedLogin,
+                        'amount'  => $amount,
+                        'comment' => 'Auto-approved: rule "'.($matched->label).'"',
+                    ]);
+                    if (!empty($res['success'])) {
+                        dbAffect("UPDATE crm_deposits SET status='approved',processed_by=0,processed_at=NOW(),auto_approved=1,deal_id=? WHERE id=?",
+                            [$res['dealId'] ?? 0, $depId]);
+                        dbAffect("UPDATE crm_clients SET last_deposit_at=NOW(),total_deposits_count=total_deposits_count+1,total_deposits_amount=total_deposits_amount+? WHERE id=?",
+                            [$amount, $client->id]);
+                        fireEventNotification('deposit_approved', ['client_id'=>$client->id,'amount'=>$amount,'method'=>$method]);
+                        notify('client', $client->id, 'Deposit Approved',
+                            'Your deposit of $'.number_format($amount,2).' was automatically approved and credited to account #'.$selectedLogin.'.');
+                        $msg = 'Deposit approved instantly and credited to your account!'; $msgType = 'success';
+                    }
+                }
+            }
+        }
     } else {
         $msg = implode("\n",$errors); $msgType='danger';
     }

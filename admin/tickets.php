@@ -24,6 +24,7 @@ $page   = max(1,(int)($_GET['p']??1));
 $perPage= 25;
 
 $where='WHERE 1=1'; $params=[];
+if (isDemoMode()) { $where.=" AND (t.user_type!='client' OR t.user_id IN (SELECT id FROM crm_clients WHERE is_demo=1))"; }
 if ($status && $status!=='all') { $where.=' AND t.status=?'; $params[]=$status; }
 if ($type)   { $where.=' AND t.user_type=?'; $params[]=$type; }
 if ($search) { $where.=' AND (t.subject LIKE ? OR c.email LIKE ? OR ib.email LIKE ?)'; $s="%$search%"; $params=array_merge($params,[$s,$s,$s]); }
@@ -43,9 +44,10 @@ $tickets = dbRows("SELECT t.*,
   $where ORDER BY $tSort $dir LIMIT $perPage OFFSET ".(($page-1)*$perPage),$params);
 $pages   = max(1,ceil($total/$perPage));
 
+$_tdd = isDemoMode() ? " AND (user_type!='client' OR user_id IN (SELECT id FROM crm_clients WHERE is_demo=1))" : '';
 $cnt = [];
 foreach(['open','in_progress','resolved','closed'] as $s)
-    $cnt[$s] = dbCount("SELECT COUNT(*) FROM crm_tickets WHERE status=?",[$s]);
+    $cnt[$s] = dbCount("SELECT COUNT(*) FROM crm_tickets WHERE status=?$_tdd",[$s]);
 
 $pageTitle='Support Tickets'; $pageSection='tickets';
 ob_start(); ?>

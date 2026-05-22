@@ -12,6 +12,7 @@ header('Content-Type: application/json');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(['ok'=>false,'msg'=>'Method not allowed']); exit; }
 if (!csrf_check_ajax()) { http_response_code(403); echo json_encode(['ok'=>false,'msg'=>'CSRF token mismatch']); exit; }
+if (isDemoMode()) { echo json_encode(['ok'=>true,'msg'=>'(Demo) Operation simulated.']); exit; }
 
 $action   = $_POST['action'] ?? '';
 $clientId = (int)($_POST['client_id'] ?? 0);

@@ -22,6 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             if (!$acType) {
                 $msg = 'Please select a valid account type.';
                 $msgType = 'danger';
+            } elseif (isDemoMode()) {
+                $msg = 'Demo: Trading account creation is simulated. In the live system, a new MT5 account would be opened instantly.';
+                $msgType = 'success';
             } else {
                 $group  = $acType->mt5_group;
                 $masterPw   = 'Tr@de' . mt_rand(1000, 9999);

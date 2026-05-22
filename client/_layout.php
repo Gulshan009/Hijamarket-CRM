@@ -25,26 +25,33 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
     <a href="<?= USER_BASE ?>/index"           class="nav-item <?= ($pageSection??'')==='home'?'active':'' ?>" title="Dashboard"><i class="fa-solid fa-gauge"></i><span class="nav-label">Dashboard</span></a>
     <a href="<?= USER_BASE ?>/deposit"         class="nav-item <?= ($pageSection??'')==='deposit'?'active':'' ?>" title="Deposit"><i class="fa-solid fa-download"></i><span class="nav-label">Deposit</span></a>
     <a href="<?= USER_BASE ?>/withdrawal"      class="nav-item <?= ($pageSection??'')==='withdrawal'?'active':'' ?>" title="Withdraw"><i class="fa-solid fa-upload"></i><span class="nav-label">Withdraw</span></a>
+    <a href="<?= USER_BASE ?>/internal_transfer" class="nav-item <?= ($pageSection??'')==='internal_transfer'?'active':'' ?>" title="Internal Transfer"><i class="fa-solid fa-arrows-left-right"></i><span class="nav-label">Internal Transfer</span></a>
     <a href="<?= USER_BASE ?>/transactions"    class="nav-item <?= ($pageSection??'')==='transactions'?'active':'' ?>" title="Transactions"><i class="fa-solid fa-clock-rotate-left"></i><span class="nav-label">Transactions</span></a>
     <a href="<?= USER_BASE ?>/statement"       class="nav-item <?= ($pageSection??'')==='statement'?'active':'' ?>" title="Statement"><i class="fa-solid fa-file-invoice-dollar"></i><span class="nav-label">Statement</span></a>
+    <a href="<?= USER_BASE ?>/performance"     class="nav-item <?= ($pageSection??'')==='performance'?'active':'' ?>" title="Account Performance"><i class="fa-solid fa-chart-area"></i><span class="nav-label">Performance</span></a>
     <a href="<?= USER_BASE ?>/trading_history" class="nav-item <?= ($pageSection??'')==='trading_history'?'active':'' ?>" title="Trading History"><i class="fa-solid fa-chart-line"></i><span class="nav-label">Trading History</span></a>
-    <a href="<?= USER_BASE ?>/ct_leaderboard" class="nav-item <?= ($pageSection??'')==='ct_leaderboard'?'active':'' ?>" title="Leaderboard">
-      <i class="fa-solid fa-trophy"></i><span class="nav-label">Leaderboard</span>
-    </a>
-    <a href="<?= USER_BASE ?>/copy_trading"    class="nav-item <?= in_array($pageSection??'',['copy_trading','copy_status'])?'active':'' ?>" title="My Subscriptions">
-      <i class="fa-solid fa-code-fork" style="transform:rotate(90deg)"></i>
-      <span class="nav-label">My Copy Trading</span>
-    </a>
+    <a href="<?= USER_BASE ?>/analytics"       class="nav-item <?= ($pageSection??'')==='analytics'?'active':'' ?>" title="My Analytics"><i class="fa-solid fa-chart-column"></i><span class="nav-label">My Analytics</span></a>
+    <a href="<?= USER_BASE ?>/ct_leaderboard"  class="nav-item <?= ($pageSection??'')==='ct_leaderboard'?'active':'' ?>" title="Leaderboard"><i class="fa-solid fa-trophy"></i><span class="nav-label">Leaderboard</span></a>
+    <a href="<?= USER_BASE ?>/copy_trading"    class="nav-item <?= in_array($pageSection??'',['copy_trading','copy_status'])?'active':'' ?>" title="My Subscriptions"><i class="fa-solid fa-code-fork" style="transform:rotate(90deg)"></i><span class="nav-label">My Copy Trading</span></a>
+    <a href="<?= USER_BASE ?>/become_master"   class="nav-item <?= ($pageSection??'')==='become_master'?'active':'' ?>" title="Become a Signal Provider"><i class="fa-solid fa-medal"></i><span class="nav-label">Become a Provider</span></a>
+    <a href="<?= USER_BASE ?>/referral"        class="nav-item <?= ($pageSection??'')==='referral'?'active':'' ?>" title="Refer a Friend"><i class="fa-solid fa-user-plus"></i><span class="nav-label">Refer a Friend</span></a>
     <a href="<?= USER_BASE ?>/trading_accounts" class="nav-item <?= ($pageSection??'')==='trading_accounts'?'active':'' ?>" title="Trading Accounts"><i class="fa-solid fa-chart-column"></i><span class="nav-label">Trading Accounts</span></a>
     <div class="sidebar-sep"></div>
     <a href="<?= USER_BASE ?>/mt5_password"    class="nav-item <?= ($pageSection??'')==='mt5_password'?'active':'' ?>" title="MT5 Password"><i class="fa-solid fa-key"></i><span class="nav-label">MT5 Password</span></a>
     <a href="<?= USER_BASE ?>/leverage_request" class="nav-item <?= ($pageSection??'')==='leverage_request'?'active':'' ?>" title="Change Leverage"><?php $pendLev=(int)dbVal("SELECT COUNT(*) FROM crm_leverage_requests WHERE client_id=? AND status='pending'",[$client->id??0]); ?><i class="fa-solid fa-sliders"></i><span class="nav-label">Change Leverage<?php if($pendLev): ?> <span class="nav-badge"><?= $pendLev ?></span><?php endif; ?></span></a>
+    <a href="<?= USER_BASE ?>/islamic_account"  class="nav-item <?= ($pageSection??'')==='islamic_account'?'active':'' ?>" title="Islamic Account"><i class="fa-solid fa-moon"></i><span class="nav-label">Islamic Account</span></a>
+    <?php $_pendTest=(int)dbVal("SELECT COUNT(*) FROM crm_accreditation_tests t WHERE t.is_active=1 AND NOT EXISTS(SELECT 1 FROM crm_client_test_results r WHERE r.client_id=? AND r.test_id=t.id AND r.passed=1)",[$client->id??0]) ?? 0; ?>
+    <?php if(function_exists('dbVal')): ?><a href="<?= USER_BASE ?>/accreditation" class="nav-item <?= ($pageSection??'')==='accreditation'?'active':'' ?>" title="Accreditation Tests"><i class="fa-solid fa-clipboard-question"></i><span class="nav-label">Tests<?php if($_pendTest): ?> <span class="nav-badge"><?= $_pendTest ?></span><?php endif; ?></span></a><?php endif; ?>
     <div class="sidebar-sep"></div>
     <a href="<?= USER_BASE ?>/notifications"   class="nav-item <?= ($pageSection??'')==='notifications'?'active':'' ?>" title="Notifications"><i class="fa-solid fa-bell"></i><span class="nav-label">Notifications<?php if($unread): ?> <span class="nav-badge"><?= $unread ?></span><?php endif; ?></span></a>
     <a href="<?= USER_BASE ?>/profile"         class="nav-item <?= ($pageSection??'')==='profile'?'active':'' ?>" title="Profile"><i class="fa-solid fa-user-gear"></i><span class="nav-label">Profile</span></a>
+    <a href="<?= USER_BASE ?>/security"        class="nav-item <?= ($pageSection??'')==='security'?'active':'' ?>" title="Security Settings"><i class="fa-solid fa-shield-halved"></i><span class="nav-label">Security</span></a>
     <a href="<?= USER_BASE ?>/documents"       class="nav-item <?= ($pageSection??'')==='documents'?'active':'' ?>" title="KYC Documents"><i class="fa-solid fa-id-card"></i><span class="nav-label">KYC Documents</span></a>
+    <a href="<?= USER_BASE ?>/help"             class="nav-item <?= ($pageSection??'')==='help'?'active':'' ?>" title="Help Center"><i class="fa-solid fa-circle-question"></i><span class="nav-label">Help Center</span></a>
     <a href="<?= USER_BASE ?>/support"         class="nav-item <?= ($pageSection??'')==='support'?'active':'' ?>" title="Support"><i class="fa-solid fa-headset"></i><span class="nav-label">Support</span></a>
-    <a href="<?= USER_BASE ?>/contests"        class="nav-item <?= ($pageSection??'')==='contests'?'active':'' ?>" title="Contests"><i class="fa-solid fa-trophy"></i><span class="nav-label">Contests</span></a>
+    <a href="<?= USER_BASE ?>/contests"          class="nav-item <?= ($pageSection??'')==='contests'?'active':'' ?>" title="Contests"><i class="fa-solid fa-trophy"></i><span class="nav-label">Contests</span></a>
+    <a href="<?= USER_BASE ?>/economic_calendar" class="nav-item <?= ($pageSection??'')==='economic_calendar'?'active':'' ?>" title="Economic Calendar"><i class="fa-solid fa-calendar-days"></i><span class="nav-label">Econ. Calendar</span></a>
+    <a href="<?= USER_BASE ?>/news"              class="nav-item <?= ($pageSection??'')==='news'?'active':'' ?>" title="Forex News"><i class="fa-solid fa-newspaper"></i><span class="nav-label">Forex News</span></a>
     <a href="<?= USER_BASE ?>/statement_pdf"   class="nav-item <?= ($pageSection??'')==='statement'?'active':'' ?>" title="Statement"><i class="fa-solid fa-file-invoice"></i><span class="nav-label">Statement</span></a>
     <div class="sidebar-sep"></div>
     <?php if(dbVal("SELECT value FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1", []) !== '0'): ?>
@@ -63,7 +70,7 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
     $_navIb = isset($client) ? dbRow("SELECT id,status FROM crm_ibs WHERE (client_id=? AND client_id>0) OR (client_id=0 AND email=?) ORDER BY FIELD(status,'active','pending','suspended') LIMIT 1", [$client->id ?? 0, $client->email ?? '']) : null;
     ?>
     <?php if($_navIb && $_navIb->status==='active'): ?>
-    <a href="<?= USER_BASE ?>/ib_portal_access" class="nav-item" title="IB Portal" style="color:#e09028"><i class="fa-solid fa-handshake" style="color:#e09028"></i><span class="nav-label" style="color:#e09028;font-weight:600">IB Portal</span></a>
+    <a href="<?= USER_BASE ?>/ib_portal_access" class="nav-item" title="Switch to IB Portal" style="color:#e09028"><i class="fa-solid fa-right-left" style="color:#e09028"></i><span class="nav-label" style="color:#e09028;font-weight:600">Switch to IB Portal</span></a>
     <?php else: ?>
     <a href="<?= USER_BASE ?>/ib_apply" class="nav-item <?= ($pageSection??'')==='ib_apply'?'active':'' ?>" title="Become an IB"><i class="fa-solid fa-handshake"></i><span class="nav-label">Become an IB</span></a>
     <?php endif; ?>
@@ -79,12 +86,21 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
       <span class="top-bar-title"><?= e($pageTitle??'Portal') ?></span>
     </div>
     <div class="topbar-right">
+      <?php if($_navIb && $_navIb->status==='active'): ?>
+      <a href="<?= USER_BASE ?>/ib_portal_access" class="btn btn-sm" style="background:rgba(224,144,40,.12);border:1px solid rgba(224,144,40,.3);color:#e09028;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:7px;font-size:.82rem;text-decoration:none" title="Switch to IB Portal">
+        <i class="fa-solid fa-right-left"></i><span>IB Portal</span>
+      </a>
+      <?php endif; ?>
       <a href="<?= USER_BASE ?>/deposit" class="notif-btn" title="Deposit" style="color:var(--green)">
         <i class="fa-solid fa-download"></i>
       </a>
       <a href="<?= USER_BASE ?>/withdrawal" class="notif-btn" title="Withdraw" style="color:var(--ora)">
         <i class="fa-solid fa-upload"></i>
       </a>
+      <div id="crm-local-clock" onclick="crmTzToggle()" title="Your local time — click to change timezone" style="display:flex;flex-direction:column;align-items:flex-end;cursor:pointer;padding:4px 10px;border-radius:7px;border:1px solid var(--bor);background:var(--inp);gap:1px;min-width:110px">
+        <span class="ck-tz" style="font-size:10px;color:var(--fg2);font-weight:600;letter-spacing:.3px">Local</span>
+        <span class="ck-time" style="font-family:monospace;font-size:13px;font-weight:700;color:var(--fg);letter-spacing:.5px">--:--:--</span>
+      </div>
       <a href="<?= USER_BASE ?>/notifications" class="notif-btn" title="Notifications" style="position:relative">
         <i class="fa-solid fa-bell"></i>
         <?php if($unread>0): ?><span class="notif-dot"></span><?php endif; ?>
@@ -139,6 +155,93 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
     } catch(e){}
     </script>
     <?php endif; ?>
+    <?php include __DIR__.'/../demo/_banner.php'; ?>
+    <?php
+    // ── Announcements ─────────────────────────────────────────────────────────
+    if (isset($client) && !isDemoMode()):
+        $_anns = getActiveAnnouncements('clients', 'client', $client->id, $client->email ?? '');
+        if ($_anns):
+            $_csrf = csrf_token();
+    ?>
+    <?php foreach ($_anns as $_ann): ?>
+    <?php if ($_ann->type === 'required'): ?>
+    <!-- Required announcement: modal overlay -->
+    <div id="ann-modal-<?= $_ann->id ?>" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px">
+      <div style="background:var(--card);border:1px solid var(--bor);border-radius:var(--r);max-width:520px;width:100%;box-shadow:var(--sh-lg);overflow:hidden">
+        <div style="padding:20px 24px 16px;border-bottom:1px solid var(--bor);display:flex;align-items:flex-start;gap:12px">
+          <i class="fa-solid fa-circle-exclamation" style="color:var(--red);font-size:20px;margin-top:2px;flex-shrink:0"></i>
+          <div style="flex:1">
+            <div style="font-weight:700;font-size:16px"><?= e($_ann->title) ?></div>
+            <div style="font-size:12px;color:var(--fg2);margin-top:2px">Important — please read and acknowledge</div>
+          </div>
+        </div>
+        <div style="padding:18px 24px;font-size:14px;line-height:1.7;color:var(--fg);max-height:40vh;overflow-y:auto">
+          <?= nl2br(e($_ann->body)) ?>
+        </div>
+        <div style="padding:14px 24px 18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--bor)">
+          <?php if ($_ann->button_label && $_ann->button_url): ?>
+          <a href="<?= e($_ann->button_url) ?>" target="_blank" rel="noopener"
+             class="btn btn-outline btn-sm"
+             onclick="annTrack(<?= $_ann->id ?>,'clicked')">
+            <?= e($_ann->button_label) ?>
+          </a>
+          <?php endif; ?>
+          <button class="btn btn-primary" style="margin-left:auto"
+                  onclick="annAcknowledge(<?= $_ann->id ?>)">
+            <i class="fa-solid fa-check"></i> I Acknowledge
+          </button>
+        </div>
+      </div>
+    </div>
+    <?php else: ?>
+    <!-- Optional announcement: dismissible bar -->
+    <div id="ann-bar-<?= $_ann->id ?>" style="background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;padding:10px 20px;display:flex;align-items:center;gap:12px;font-size:13px;position:relative">
+      <i class="fa-solid fa-bullhorn" style="flex-shrink:0"></i>
+      <div style="flex:1">
+        <strong><?= e($_ann->title) ?></strong>
+        <?php if ($_ann->body): ?>
+        <span style="opacity:.85;margin-left:8px"><?= e(mb_strimwidth($_ann->body, 0, 120, '…')) ?></span>
+        <?php endif; ?>
+      </div>
+      <?php if ($_ann->button_label && $_ann->button_url): ?>
+      <a href="<?= e($_ann->button_url) ?>" target="_blank" rel="noopener"
+         style="color:#fff;font-weight:600;text-decoration:underline;white-space:nowrap;flex-shrink:0"
+         onclick="annTrack(<?= $_ann->id ?>,'clicked')">
+        <?= e($_ann->button_label) ?> →
+      </a>
+      <?php endif; ?>
+      <button onclick="annDismiss(<?= $_ann->id ?>)"
+              style="background:rgba(255,255,255,.2);border:none;color:#fff;width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:4px"
+              title="Dismiss">×</button>
+    </div>
+    <?php endif; ?>
+    <?php endforeach; ?>
+    <script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE, ENT_QUOTES) : '' ?>">
+    var _annCsrf = <?= json_encode($_csrf) ?>;
+    function annTrack(id, action) {
+      fetch('ajax_ann_view.php', {method:'POST',
+        headers:{'X-Requested-With':'XMLHttpRequest','X-CSRF-Token':_annCsrf},
+        body: new URLSearchParams({id:id, action:action})
+      });
+    }
+    function annDismiss(id) {
+      var el = document.getElementById('ann-bar-'+id);
+      if (el) { el.style.transition='opacity .3s'; el.style.opacity='0'; setTimeout(function(){ el.remove(); },300); }
+      annTrack(id, 'dismissed');
+    }
+    function annAcknowledge(id) {
+      var el = document.getElementById('ann-modal-'+id);
+      if (el) { el.style.transition='opacity .3s'; el.style.opacity='0'; setTimeout(function(){ el.remove(); },300); }
+      annTrack(id, 'viewed');
+    }
+    // Auto-track views on page load
+    document.addEventListener('DOMContentLoaded', function() {
+      <?php foreach ($_anns as $_a): if ($_a->type !== 'required'): ?>
+      annTrack(<?= $_a->id ?>, 'viewed');
+      <?php endif; endforeach; ?>
+    });
+    </script>
+    <?php endif; endif; ?>
     <div class="container"><?= $content ?></div>
   </main>
 </div>
@@ -284,4 +387,25 @@ if ($_waNum && $_waShow==='1'):
   <i class="fa-brands fa-whatsapp" style="font-size:28px;color:#fff;line-height:1"></i>
 </a>
 <?php endif; ?>
+
+<?php
+// ── Legal Footer ─────────────────────────────────────────────────────────────
+$_termsUrl   = setting('terms_url',   '#');
+$_privacyUrl = setting('privacy_url', '#');
+$_riskUrl    = setting('risk_disclosure_url', '#');
+$_legalName  = setting('legal_company_name', $brand ?? CRM_BRAND);
+?>
+<div id="legal-footer" style="background:var(--sb-bg,#1c2444);color:rgba(255,255,255,.55);font-size:11px;line-height:1.65;padding:14px 24px;text-align:center;border-top:1px solid rgba(255,255,255,.08)">
+  <div style="max-width:960px;margin:0 auto">
+    <div style="margin-bottom:6px">
+      <a href="<?= e($_termsUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Terms &amp; Conditions</a>
+      <span style="opacity:.4">|</span>
+      <a href="<?= e($_privacyUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Privacy Policy</a>
+      <span style="opacity:.4">|</span>
+      <a href="<?= e($_riskUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Risk Disclosure</a>
+    </div>
+    <div style="margin-bottom:4px"><strong style="color:rgba(255,255,255,.8)">Risk Warning:</strong> Trading CFDs and Forex involves significant risk of loss and is not suitable for all investors. You may lose more than your initial investment. Please ensure you fully understand the risks involved before trading.</div>
+    <div>&copy; <?= date('Y') ?> <?= e($_legalName) ?>. All rights reserved. Trading in leveraged products carries significant risk.</div>
+  </div>
+</div>
 </body></html>

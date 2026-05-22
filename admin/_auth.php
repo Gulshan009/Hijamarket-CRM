@@ -1,5 +1,6 @@
 <?php
 function require_admin(?string $requiredSection = null): object {
+    demoExpireCheck();
     if (empty($_SESSION['crm_admin_id'])) {
         header('Location: login.php'); exit;
     }
@@ -17,7 +18,7 @@ function require_admin(?string $requiredSection = null): object {
         'name'           => $_SESSION['crm_admin_name'],
         'role'           => $_SESSION['crm_admin_role'],
         'permissions'    => $perms,
-        'mask_data'      => (int)($row->mask_data ?? 0),
+        'mask_data'      => isDemoMode() ? 1 : (int)($row->mask_data ?? 0),
         'geo_mode'       => $row->geo_mode ?? 'allow',
         'geo_countries'  => $row->geo_countries ?? null,
         'telegram_chat_id' => $row->telegram_chat_id ?? null,
@@ -43,8 +44,8 @@ function require_admin(?string $requiredSection = null): object {
         ];
         // All known nav-section keys (pages that should be permission-gated)
         $navSections = [
-            'dashboard','clients','leads','sales_pipeline','deposits','withdrawals','exchanges','transfers',
-            'bonuses','balance_ops','scheduled_reports','savings','cashback','announcements',
+            'dashboard','clients','leads','sales_pipeline','lead_scoring','deposits','withdrawals','exchanges','transfers',
+            'bonuses','balance_ops','scheduled_reports','savings','cashback','announcements','onboarding',
             'kyc','kyc_levels','accreditation_tests','client_requests',
             'risk_dashboard','risk_analysis','leverage_requests',
             'copy_trading','copy_trading_advanced','trade_monitor',
@@ -55,7 +56,7 @@ function require_admin(?string $requiredSection = null): object {
             'trading_accounts','mt5_accounts_info','account_types','payment_methods',
             'tickets','broadcast','banners','reports',
             'client_types','jurisdictions','event_notifications','email_templates','sms_providers',
-            'login_as','managers','notifications','audit_log','settings',
+            'login_as','managers','notifications','audit_log','two_factor','demo_toggle','settings',
             'mlm_dashboard','mlm_overview','mlm_users','mlm_transactions','mlm_commissions',
             'mlm_withdrawals','mlm_ct_masters','mlm_ct_profit','mlm_investments',
             'mlm_svc_config','mlm_levels','mlm_rates','mlm_cashback','mlm_matching',

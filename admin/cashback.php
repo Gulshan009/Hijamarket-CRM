@@ -83,12 +83,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     elseif ($act === 'pay_cashback') {
         $recId = (int)($_POST['record_id'] ?? 0);
         if ($recId) {
-            $rec = dbRow("SELECT * FROM crm_cashback_records WHERE id=? AND status='pending'", [$recId]);
-            if ($rec) {
-                dbAffect("UPDATE crm_cashback_records SET status='paid',paid_at=NOW() WHERE id=?", [$recId]);
-                notify('client', (int)$rec->client_id, 'Cashback Paid', "Your cashback of ".money((float)$rec->cashback_amount)." has been paid.");
-                audit($admin->id, $admin->name, 'cashback_paid', 'cashback_record', $recId, "Client #{$rec->client_id} amount: {$rec->cashback_amount}");
-                $msg = 'Cashback record marked as paid.'; $msgType = 'success';
+            $rec = dbRow("SELECT cr.*,c.mt5_login FROM crm_cashback_records cr JOIN crm_clients c ON c.id=cr.client_id WHERE cr.id=? AND cr.status='pending'", [$recId]);
+            if ($rec && $rec->mt5_login) {
+                $res = apiPost('/api/balance/deposit', [
+                    'login'   => (int)$rec->mt5_login,
+                    'amount'  => (float)$rec->cashback_amount,
+                    'comment' => 'Cashback payout record #'.$recId,
+                ]);
+                if (!empty($res['success'])) {
+                    dbAffect("UPDATE crm_cashback_records SET status='paid',paid_at=NOW(),deal_id=? WHERE id=?",
+                        [$res['dealId'] ?? 0, $recId]);
+                    notify('client', (int)$rec->client_id, 'Cashback Credited',
+                        "Your cashback of ".money((float)$rec->cashback_amount)." has been credited to account #".(int)$rec->mt5_login.".");
+                    audit($admin->id, $admin->name, 'cashback_paid', 'cashback_record', $recId,
+                        "Client #{$rec->client_id} amount: {$rec->cashback_amount} deal: ".($res['dealId']??0));
+                    $msg = 'Cashback credited to MT5 account.'; $msgType = 'success';
+                } else {
+                    $msg = 'MT5 credit failed: '.($res['error'] ?? 'Unknown error'); $msgType = 'danger';
+                }
             }
         }
     }
@@ -96,18 +108,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     // ── Bulk pay all pending ──────────────────────────────────────────────────
     elseif ($act === 'bulk_pay') {
         $progFilter = (int)($_POST['bulk_program_id'] ?? 0);
-        $where  = "status='pending'";
+        $where  = "cr.status='pending'";
         $params = [];
-        if ($progFilter) { $where .= ' AND program_id=?'; $params[] = $progFilter; }
-        $pending = dbRows("SELECT id,client_id,cashback_amount FROM crm_cashback_records WHERE $where", $params);
-        $count = 0;
+        if ($progFilter) { $where .= ' AND cr.program_id=?'; $params[] = $progFilter; }
+        $pending = dbRows("SELECT cr.*,c.mt5_login FROM crm_cashback_records cr JOIN crm_clients c ON c.id=cr.client_id WHERE $where ORDER BY cr.id", $params);
+        $paid = $failed = 0;
         foreach ($pending as $rec) {
-            dbAffect("UPDATE crm_cashback_records SET status='paid',paid_at=NOW() WHERE id=?", [$rec->id]);
-            notify('client', (int)$rec->client_id, 'Cashback Paid', "Your cashback of ".money((float)$rec->cashback_amount)." has been paid.");
-            $count++;
+            if (!$rec->mt5_login) { $failed++; continue; }
+            $res = apiPost('/api/balance/deposit', [
+                'login'   => (int)$rec->mt5_login,
+                'amount'  => (float)$rec->cashback_amount,
+                'comment' => 'Cashback payout record #'.$rec->id,
+            ]);
+            if (!empty($res['success'])) {
+                dbAffect("UPDATE crm_cashback_records SET status='paid',paid_at=NOW(),deal_id=? WHERE id=?",
+                    [$res['dealId'] ?? 0, $rec->id]);
+                notify('client', (int)$rec->client_id, 'Cashback Credited',
+                    "Your cashback of ".money((float)$rec->cashback_amount)." has been credited to your account.");
+                $paid++;
+            } else { $failed++; }
         }
-        audit($admin->id, $admin->name, 'cashback_bulk_paid', 'cashback_records', 0, "Paid $count records".($progFilter ? " for program #$progFilter" : ''));
-        $msg = "Bulk paid $count cashback records."; $msgType = 'success';
+        audit($admin->id, $admin->name, 'cashback_bulk_paid', 'cashback_records', 0, "Paid $paid, failed $failed".($progFilter ? " for program #$progFilter" : ''));
+        $msg = "Bulk pay complete: $paid credited".($failed ? ", $failed failed." : '.'); $msgType = $failed ? 'warning' : 'success';
     }
 }
 
@@ -120,13 +142,16 @@ $programs = dbRows("SELECT p.*,
 
 $page    = max(1, (int)($_GET['p'] ?? 1));
 $perPage = 30;
+$_cbdc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$_cbdcp = isDemoMode() ? ' AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
 $rWhere  = "WHERE 1=1"; $rParams = [];
+if (isDemoMode()) { $rWhere .= ' AND c.is_demo=1'; }
 $filterProg   = (int)($_GET['prog'] ?? 0);
 $filterStatus = $_GET['status'] ?? '';
 if ($filterProg) { $rWhere .= ' AND r.program_id=?'; $rParams[] = $filterProg; }
 if ($filterStatus && in_array($filterStatus, ['pending','paid','cancelled'])) { $rWhere .= ' AND r.status=?'; $rParams[] = $filterStatus; }
 
-$totalRec = (int)dbVal("SELECT COUNT(*) FROM crm_cashback_records r $rWhere", $rParams);
+$totalRec = (int)dbVal("SELECT COUNT(*) FROM crm_cashback_records r JOIN crm_clients c ON c.id=r.client_id $rWhere", $rParams);
 $records  = dbRows("SELECT r.*,
     CONCAT(c.first_name,' ',c.last_name) AS client_name, c.email AS client_email,
     p.name AS program_name, p.platform AS program_platform
@@ -138,9 +163,9 @@ $pages = max(1, ceil($totalRec / $perPage));
 
 // Stats
 $totalPrograms    = (int)dbVal("SELECT COUNT(*) FROM crm_cashback_programs");
-$totalPending     = (int)dbVal("SELECT COUNT(*) FROM crm_cashback_records WHERE status='pending'");
-$totalPaidAmount  = (float)dbVal("SELECT COALESCE(SUM(cashback_amount),0) FROM crm_cashback_records WHERE status='paid'");
-$pendingAmount    = (float)dbVal("SELECT COALESCE(SUM(cashback_amount),0) FROM crm_cashback_records WHERE status='pending'");
+$totalPending     = (int)dbVal("SELECT COUNT(*) FROM crm_cashback_records WHERE status='pending'$_cbdcp");
+$totalPaidAmount  = (float)dbVal("SELECT COALESCE(SUM(cashback_amount),0) FROM crm_cashback_records WHERE status='paid'$_cbdcp");
+$pendingAmount    = (float)dbVal("SELECT COALESCE(SUM(cashback_amount),0) FROM crm_cashback_records WHERE status='pending'$_cbdcp");
 
 $pageTitle = 'Cashback Programs'; $pageSection = 'cashback';
 ob_start(); ?>

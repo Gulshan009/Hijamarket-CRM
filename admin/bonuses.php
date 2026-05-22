@@ -135,7 +135,9 @@ foreach ($campaigns as $c) {
 $search  = trim($_GET['q'] ?? '');
 $page    = max(1, (int)($_GET['page'] ?? 1));
 $perPage = 20;
+$_bdc = isDemoMode() ? ' AND c.is_demo=1' : '';
 $bWhere  = 'WHERE 1=1'; $bParams = [];
+if (isDemoMode()) { $bWhere .= ' AND c.is_demo=1'; }
 if ($search) { $bWhere .= ' AND (c.first_name LIKE ? OR c.last_name LIKE ? OR c.email LIKE ?)'; $s="%$search%"; $bParams=[$s,$s,$s]; }
 $sort  = $_GET['sort'] ?? 'date';
 $dir   = ($_GET['dir'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC';
@@ -151,7 +153,8 @@ $bonuses = dbRows("SELECT b.*,c.first_name,c.last_name,c.email,a.name AS admin_n
 $bPages = max(1, ceil($bTotal/$perPage));
 
 // Clients for grant dropdown
-$clients = dbRows("SELECT id,first_name,last_name,email,mt5_login FROM crm_clients WHERE status='active' ORDER BY first_name LIMIT 300");
+$_bdc2 = isDemoMode() ? ' AND is_demo=1' : '';
+$clients = dbRows("SELECT id,first_name,last_name,email,mt5_login FROM crm_clients WHERE status='active'$_bdc2 ORDER BY first_name LIMIT 300");
 
 $pageTitle='Bonuses & Campaigns'; $pageSection='bonuses';
 

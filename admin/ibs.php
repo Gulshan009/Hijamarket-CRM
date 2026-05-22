@@ -23,6 +23,7 @@ $page    = max(1,(int)($_GET['p']??1));
 $perPage = 25;
 
 $where = 'WHERE 1=1'; $params=[];
+if (isDemoMode()) { $where.=' AND ib.is_demo=1'; }
 if ($status && $status!=='all') { $where.=' AND ib.status=?'; $params[]=$status; }
 if ($search) { $where.=' AND (ib.name LIKE ? OR ib.email LIKE ? OR ib.referral_code LIKE ?)'; $s="%$search%"; $params=array_merge($params,[$s,$s,$s]); }
 
@@ -38,9 +39,10 @@ $ibs     = dbRows("SELECT ib.*,
   FROM crm_ibs ib $where ORDER BY $ibSort $dir LIMIT $perPage OFFSET ".(($page-1)*$perPage),$params);
 $pages   = max(1,ceil($total/$perPage));
 
+$_ibd = isDemoMode() ? ' AND is_demo=1' : '';
 $cnt = ['active'=>0,'pending'=>0,'suspended'=>0];
 foreach($cnt as $s=>$_)
-    $cnt[$s] = dbCount("SELECT COUNT(*) FROM crm_ibs WHERE status=?",[$s]);
+    $cnt[$s] = dbCount("SELECT COUNT(*) FROM crm_ibs WHERE status=?$_ibd",[$s]);
 
 $pageTitle='IB Partners'; $pageSection='ibs';
 ob_start(); ?>

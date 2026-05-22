@@ -131,13 +131,14 @@ RENDER:
 $defaultPlan = dbRow("SELECT * FROM ct_service_plans WHERE master_profile_id=? AND is_default=1 LIMIT 1", [$id])
            ?: dbRow("SELECT * FROM ct_service_plans WHERE master_profile_id=? ORDER BY id ASC LIMIT 1", [$id]);
 
+$_ctmvdc = isDemoMode() ? ' AND c.is_demo=1' : '';
 $recentSubs = dbRows("
     SELECT s.*, c.email AS client_email, c.first_name, c.last_name,
            p.plan_name
     FROM ct_user_subscriptions s
     JOIN crm_clients c ON c.id = s.client_id
     LEFT JOIN ct_service_plans p ON p.id = s.plan_id
-    WHERE s.master_profile_id=?
+    WHERE s.master_profile_id=?$_ctmvdc
     ORDER BY s.created_at DESC
     LIMIT 10
 ", [$id]);

@@ -7,7 +7,8 @@ $ib = require_ib();
 if (isset($_GET['action']) && $_GET['action'] === 'lookup_email' && isset($_GET['email'])) {
     header('Content-Type: application/json');
     $email  = strtolower(trim($_GET['email']));
-    $client = dbRow("SELECT id, first_name, last_name, mt5_login FROM crm_clients WHERE email=? AND mt5_login > 0", [$email]);
+    $_ibwdc = isDemoMode() ? ' AND is_demo=1' : '';
+    $client = dbRow("SELECT id, first_name, last_name, mt5_login FROM crm_clients WHERE email=? AND mt5_login > 0$_ibwdc", [$email]);
     if ($client) {
         // Also get all accounts for this client
         $allAccounts = dbRows("SELECT mt5_login, label, is_primary FROM crm_client_accounts WHERE client_id=? ORDER BY is_primary DESC", [$client->id]);
@@ -22,7 +23,14 @@ if (isset($_GET['action']) && $_GET['action'] === 'lookup_email' && isset($_GET[
 
 $msg = $msgType = '';
 
-$pendingComm = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE ib_id=? AND status='pending'",[$ib->id]);
+// Prefer wallet balance if available, fall back to sum of pending commissions
+$_wallet = null;
+try { $_wallet = dbRow("SELECT * FROM crm_ib_wallets WHERE ib_id=?",[$ib->id]); } catch(\Throwable $e){}
+$walletCommAcc   = $_wallet ? (float)$_wallet->comm_balance   : 0;
+$walletWithdrawW = $_wallet ? (float)$_wallet->wallet_balance  : 0;
+$pendingComm     = $_wallet
+    ? $walletWithdrawW   // withdrawal wallet is what they can actually request
+    : (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE ib_id=? AND status='pending'",[$ib->id]);
 
 // Get IB's own MT5 logins via linked client account
 $ibOwnMt5 = 0;
@@ -99,8 +107,19 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                         break;
                     }
                 }
+                // Deduct from wallet_balance and log txn
+                if ($_wallet) {
+                    try {
+                        dbAffect("UPDATE crm_ib_wallets SET wallet_balance=wallet_balance-? WHERE ib_id=? AND wallet_balance>=?",
+                            [$amount, $ib->id, $amount]);
+                        $wAfter = dbRow("SELECT comm_balance, wallet_balance FROM crm_ib_wallets WHERE ib_id=?", [$ib->id]);
+                        dbExec("INSERT INTO crm_ib_wallet_txns (ib_id,txn_type,amount,balance_after_comm,balance_after_wallet,note,performed_by) VALUES (?,'wallet_debit',?,?,?,?,0)",
+                            [$ib->id, -$amount, (float)($wAfter->comm_balance??0), (float)($wAfter->wallet_balance??0),
+                             "MT5 transfer to #$mt5Login"]);
+                    } catch(\Throwable $e){}
+                }
                 // Log the transfer
-                dbExec("INSERT INTO crm_ib_withdrawals (ib_id,amount,method,bank_name,account_number,account_name,notes,status) VALUES (?,?,?,?,?,?,?,'approved')",
+                dbExec("INSERT INTO crm_ib_withdrawals (ib_id,amount,method,bank_name,account_number,account_name,admin_notes,status,processed_at) VALUES (?,?,?,?,?,?,?,  'approved',NOW())",
                     [$ib->id, $amount, 'MT5 Transfer', 'MT5 Account', (string)$mt5Login,
                      $targetType === 'self' ? $ib->name : ($targetClient->first_name ?? '').' '.($targetClient->last_name ?? ''),
                      "Transferred to MT5 login $mt5Login"]);
@@ -123,8 +142,19 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         if (!$method) $errors[] = 'Please select a payment method.';
 
         if (!$errors) {
-            dbExec("INSERT INTO crm_ib_withdrawals (ib_id,amount,method,bank_name,account_number,account_name,notes,status) VALUES (?,?,?,?,?,?,?,'pending')",
+            dbExec("INSERT INTO crm_ib_withdrawals (ib_id,amount,method,bank_name,account_number,account_name,admin_notes,status) VALUES (?,?,?,?,?,?,?,'pending')",
                 [$ib->id, $amount, $method, $bankName, $accountNum, $accountName, $notes]);
+            // Hold funds from wallet_balance pending admin approval
+            if ($_wallet) {
+                try {
+                    dbAffect("UPDATE crm_ib_wallets SET wallet_balance=wallet_balance-? WHERE ib_id=? AND wallet_balance>=?",
+                        [$amount, $ib->id, $amount]);
+                    $wAfter2 = dbRow("SELECT comm_balance, wallet_balance FROM crm_ib_wallets WHERE ib_id=?", [$ib->id]);
+                    dbExec("INSERT INTO crm_ib_wallet_txns (ib_id,txn_type,amount,balance_after_comm,balance_after_wallet,note,performed_by) VALUES (?,'wallet_debit',?,?,?,?,0)",
+                        [$ib->id, -$amount, (float)($wAfter2->comm_balance??0), (float)($wAfter2->wallet_balance??0),
+                         "Withdrawal hold: $method — pending approval"]);
+                } catch(\Throwable $e){}
+            }
             notify('admin', 0, 'IB Commission Withdrawal', "{$ib->name} requested commission withdrawal of $".number_format($amount,2));
             $msg = 'Withdrawal request submitted successfully!'; $msgType = 'success';
         } else {
@@ -132,7 +162,13 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         }
     }
 
-    $pendingComm = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE ib_id=? AND status='pending'", [$ib->id]);
+    // Refresh balances after action
+    try { $_wallet = dbRow("SELECT * FROM crm_ib_wallets WHERE ib_id=?",[$ib->id]); } catch(\Throwable $e){}
+    $walletCommAcc   = $_wallet ? (float)$_wallet->comm_balance   : 0;
+    $walletWithdrawW = $_wallet ? (float)$_wallet->wallet_balance  : 0;
+    $pendingComm     = $_wallet
+        ? $walletWithdrawW
+        : (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE ib_id=? AND status='pending'", [$ib->id]);
 }
 
 $methods = ['Wire Transfer','USDT (TRC20)','USDT (ERC20)','Bitcoin','Other'];
@@ -149,7 +185,20 @@ ob_start(); ?>
 
 <div class="card" style="margin-bottom:0">
   <div class="card-header"><h2><i class="fa-solid fa-plus-circle"></i>New Withdrawal Request</h2></div>
-  <div style="padding:10px 16px 0;font-size:14px">Available: <strong style="color:var(--green)"><?= money($pendingComm) ?></strong></div>
+  <div style="padding:12px 16px 0;display:flex;gap:12px;flex-wrap:wrap">
+    <?php if($_wallet): ?>
+    <div style="background:rgba(16,185,129,.07);border:1px solid rgba(16,185,129,.2);border-radius:8px;padding:8px 14px;font-size:13px;flex:1;min-width:140px">
+      <div style="font-size:10px;font-weight:700;color:var(--fg2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px">Available to Withdraw</div>
+      <div style="font-size:17px;font-weight:800;color:#10b981"><?= money($walletWithdrawW) ?></div>
+    </div>
+    <div style="background:rgba(108,140,255,.07);border:1px solid rgba(108,140,255,.2);border-radius:8px;padding:8px 14px;font-size:13px;flex:1;min-width:140px">
+      <div style="font-size:10px;font-weight:700;color:var(--fg2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px">Commission Earned</div>
+      <div style="font-size:17px;font-weight:800;color:var(--acc)"><?= money($walletCommAcc) ?></div>
+    </div>
+    <?php else: ?>
+    <div style="font-size:14px">Available: <strong style="color:var(--green)"><?= money($pendingComm) ?></strong></div>
+    <?php endif; ?>
+  </div>
 
   <!-- Transfer Type Tabs -->
   <div style="display:flex;gap:0;padding:10px 16px 0;border-bottom:1px solid var(--bor);margin-top:10px">

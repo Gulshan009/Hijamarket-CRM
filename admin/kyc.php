@@ -19,7 +19,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             if (!$reason) { $msg='Override reason is required.'; $msgType='danger'; }
             else {
                 dbAffect("UPDATE crm_clients SET kyc_status='approved' WHERE id=?", [$clientId]);
-                $c = dbRow("SELECT first_name,last_name,email FROM crm_clients WHERE id=?", [$clientId]);
+                $_kycdmo = isDemoMode() ? ' AND is_demo=1' : '';
+                $c = dbRow("SELECT first_name,last_name,email FROM crm_clients WHERE id=?$_kycdmo", [$clientId]);
                 audit($admin->id, $admin->name, 'kyc_manual_override', 'client', $clientId,
                     "MANUAL OVERRIDE — ".($c ? $c->first_name.' '.$c->last_name : "client #$clientId").
                     " — Reason: $reason");
@@ -57,9 +58,18 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         if ($rejected>0 && $pending==0) {
             dbAffect("UPDATE crm_clients SET kyc_status='rejected' WHERE id=?",[(int)$doc->client_id]);
             notify('client',(int)$doc->client_id,'KYC Update','One of your documents was rejected. Please re-upload.');
+            fireEventNotification('kyc_rejected',['client_id'=>(int)$doc->client_id,'reason'=>$reason??'Review required']);
         } elseif ($pending==0 && $approved>0) {
             dbAffect("UPDATE crm_clients SET kyc_status='approved' WHERE id=?",[  (int)$doc->client_id]);
-            notify('client',(int)$doc->client_id,'KYC Approved','🎉 Your identity verification has been approved!');
+            notify('client',(int)$doc->client_id,'KYC Approved','Your identity verification has been approved!');
+            fireEventNotification('kyc_approved',['client_id'=>(int)$doc->client_id]);
+            // Send client a congratulation email
+            $_kc = dbRow("SELECT first_name,last_name,email FROM crm_clients WHERE id=?",[  (int)$doc->client_id]);
+            if ($_kc && $_kc->email) {
+                $brand = setting('brand_name',CRM_BRAND);
+                $kycBody = "<p>Hi {$_kc->first_name},</p><p>Great news! Your identity verification (KYC) has been <strong style='color:#10b981'>approved</strong>.</p><p>You can now make deposits and withdrawals without restrictions. Thank you for completing the verification process.</p>";
+                sendEmail($_kc->email, "KYC Verification Approved — {$brand}", emailTemplate('KYC Approved ✓', $kycBody, $brand), "{$_kc->first_name} {$_kc->last_name}");
+            }
         }
         $msg="Document #$docId ".($action==='approve'?'approved':'rejected').'.'; $msgType=$action==='approve'?'success':'warning';
     }
@@ -70,6 +80,7 @@ $search  = trim($_GET['q']??'');
 $page    = max(1,(int)($_GET['p']??1));
 $perPage = 24;
 $where   = 'WHERE 1=1'; $params=[];
+if (isDemoMode()) { $where.=' AND d.client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)'; }
 if ($status && $status!=='all' && $status!=='override') { $where.=' AND d.status=?'; $params[]=$status; }
 if ($search) { $where.=' AND (c.first_name LIKE ? OR c.last_name LIKE ? OR c.email LIKE ? OR d.doc_type LIKE ?)'; $s="%$search%"; $params=array_merge($params,[$s,$s,$s,$s]); }
 
@@ -167,12 +178,19 @@ ob_start(); ?>
     ?>
     <div class="card" style="margin:0;padding:0;overflow:hidden">
       <!-- Preview -->
+      <?php
+        $kycProxyUrl = '/uploads/kyc/'.rawurlencode($d->stored_name??'');
+      ?>
       <?php if($isImg): ?>
-      <a href="<?= KYC_URL.e($d->stored_name) ?>" target="_blank">
-        <img src="<?= KYC_URL.e($d->stored_name) ?>" alt="document" style="width:100%;height:160px;object-fit:cover;border-bottom:1px solid var(--bor)">
+      <a href="<?= $kycProxyUrl ?>" target="_blank">
+        <img src="<?= $kycProxyUrl ?>" alt="document" style="width:100%;height:160px;object-fit:cover;border-bottom:1px solid var(--bor)"
+             onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div style="display:none;height:160px;align-items:center;justify-content:center;border-bottom:1px solid var(--bor);background:var(--inp)">
+          <div style="text-align:center;color:var(--fg2)"><i class="fa-solid fa-image-slash" style="font-size:32px;opacity:.4"></i><div style="font-size:11px;margin-top:6px">Preview unavailable</div></div>
+        </div>
       </a>
       <?php else: ?>
-      <a href="<?= KYC_URL.e($d->stored_name) ?>" target="_blank" style="display:block;height:160px;background:var(--bg2);display:flex;align-items:center;justify-content:center;text-decoration:none;border-bottom:1px solid var(--bor)">
+      <a href="<?= $kycProxyUrl ?>" target="_blank" style="display:flex;height:160px;background:var(--inp);align-items:center;justify-content:center;text-decoration:none;border-bottom:1px solid var(--bor)">
         <div style="text-align:center;color:var(--fg2)"><i class="fa-solid fa-file-pdf" style="font-size:48px;color:var(--red)"></i><div style="font-size:12px;margin-top:8px">Click to view</div></div>
       </a>
       <?php endif; ?>

@@ -59,7 +59,7 @@ if ($tfa && !$tfa->enabled) {
     $qrUrl  = "https://chart.googleapis.com/chart?chs=200x200&cht=qr&chl=".urlencode($otpUri)."&choe=UTF-8";
 }
 
-$pageTitle = '2-Factor Authentication'; $pageSection = 'settings';
+$pageTitle = '2-Factor Authentication'; $pageSection = 'two_factor';
 ob_start(); ?>
 
 <div class="page-hdr">

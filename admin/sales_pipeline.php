@@ -5,6 +5,9 @@ $admin = require_admin();
 
 $msg = $msgType = '';
 
+// Leads contain prospect PII — hide from demo
+if (isDemoMode()) { header('Location: index.php'); exit; }
+
 // ── Stage definitions ──────────────────────────────────────────────────────────
 $STAGES = [
     'new'       => ['label'=>'New',          'color'=>'var(--acc)',   'icon'=>'fa-star'],
@@ -106,7 +109,7 @@ $funnelVal = (float)dbVal("SELECT COALESCE(SUM(est_ticket_size),0) FROM crm_lead
 
 $admins    = dbRows("SELECT id,name FROM crm_admins ORDER BY name");
 
-$pageTitle = 'Sales Pipeline'; $pageSection = 'pipeline';
+$pageTitle = 'Sales Pipeline'; $pageSection = 'sales_pipeline';
 ob_start(); ?>
 
 <style>

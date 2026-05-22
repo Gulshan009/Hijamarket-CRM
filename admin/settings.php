@@ -5,6 +5,7 @@ $admin = require_admin();
 if ($admin->role !== 'superadmin' && $admin->role !== 'admin') {
     die('<div style="padding:40px;text-align:center;color:#f00">Access denied. Superadmin only.</div>');
 }
+if (isDemoMode()) { header('Location: index.php'); exit; }
 
 $msg = $msgType = '';
 
@@ -40,7 +41,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             'support_phone'        => trim($_POST['support_phone']??''),
             'support_whatsapp'     => preg_replace('/[^0-9+]/','',$_POST['support_whatsapp']??''),
             'welcome_message'      => trim($_POST['welcome_message']??''),
-            'show_whatsapp_button' => isset($_POST['show_whatsapp_button']) ? '1' : '0',
+            'show_whatsapp_button'          => isset($_POST['show_whatsapp_button']) ? '1' : '0',
+            'large_withdrawal_threshold'   => (string)max(0,(float)($_POST['large_withdrawal_threshold']??5000)),
+            'terms_url'               => trim($_POST['terms_url']??''),
+            'privacy_url'             => trim($_POST['privacy_url']??''),
+            'risk_disclosure_url'     => trim($_POST['risk_disclosure_url']??''),
+            'legal_company_name'      => trim($_POST['legal_company_name']??''),
         ];
         foreach ($fields as $key => $val) saveSetting($key, $val);
         $msg='General settings saved.'; $msgType='success';
@@ -177,6 +183,25 @@ ob_start(); ?>
 
 <!-- â"€â"€ GENERAL TAB â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ -->
 <?php if($activeTab==='general'): ?>
+
+<!-- ── Demo Mode status banner ── -->
+<?php $demoOn = $get('demo_mode_enabled','1') === '1'; ?>
+<div class="card" style="margin-bottom:20px;border-top:3px solid <?= $demoOn ? 'var(--green,#22c55e)' : 'var(--red,#ef4444)' ?>">
+  <div class="card-header" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
+    <div>
+      <h2 style="margin:0"><i class="fa-solid fa-flask" style="color:<?= $demoOn ? 'var(--green,#22c55e)' : 'var(--red,#ef4444)' ?>"></i> Demo Portal</h2>
+      <div style="font-size:12px;color:var(--fg2);margin-top:4px">
+        Status: <strong style="color:<?= $demoOn ? 'var(--green,#22c55e)' : 'var(--red,#ef4444)' ?>"><?= $demoOn ? 'ENABLED' : 'DISABLED' ?></strong>
+        &nbsp;·&nbsp; Public demo at <a href="<?= e(ADMIN_URL) ?>/demo/" target="_blank" style="color:var(--acc)"><?= e(ADMIN_URL) ?>/demo/</a>
+      </div>
+    </div>
+    <a href="demo_toggle.php" class="btn <?= $demoOn ? 'btn-danger' : 'btn-success' ?>" style="min-width:160px">
+      <i class="fa-solid fa-flask"></i>
+      <?= $demoOn ? 'Disable Demo Mode' : 'Enable Demo Mode' ?>
+    </a>
+  </div>
+</div>
+
 <div class="grid-2">
 <div class="card">
   <div class="card-header"><h2><i class="fa-solid fa-sliders"></i>General Settings</h2></div>
@@ -207,7 +232,19 @@ ob_start(); ?>
     </div>
     <div class="form-group"><label class="form-label">Deposit Methods (comma-separated)</label><input type="text" name="deposit_methods" class="form-control" value="<?= e($get('deposit_methods','Wire Transfer,Crypto,Card')) ?>"></div>
     <div class="form-group"><label class="form-label">Withdrawal Methods (comma-separated)</label><input type="text" name="withdrawal_methods" class="form-control" value="<?= e($get('withdrawal_methods','Wire Transfer,Crypto')) ?>"></div>
+    <div class="form-group"><label class="form-label">Large Withdrawal Alert Threshold ($)</label><input type="number" name="large_withdrawal_threshold" class="form-control" min="0" step="100" value="<?= e($get('large_withdrawal_threshold','5000')) ?>"><small style="color:var(--fg2)">Withdrawals above this amount trigger a <strong>large_withdrawal</strong> event notification alert</small></div>
     <div class="form-group"><label class="form-label">Client Welcome Message</label><textarea name="welcome_message" class="form-control" rows="3"><?= e($get('welcome_message','Welcome to '.($get('brand_name','ForexCRM')).'!')) ?></textarea></div>
+    <hr style="border:none;border-top:1px solid var(--bor);margin:18px 0">
+    <div style="font-weight:600;font-size:13px;color:var(--fg2);text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px"><i class="fa-solid fa-scale-balanced"></i> Legal &amp; Compliance URLs</div>
+    <div class="form-group"><label class="form-label">Legal / Registered Company Name</label><input type="text" name="legal_company_name" class="form-control" value="<?= e($get('legal_company_name','')) ?>" placeholder="e.g. XYZ Markets Ltd"></div>
+    <div class="grid-2col" style="gap:14px">
+      <div class="form-group"><label class="form-label">Terms &amp; Conditions URL</label><input type="url" name="terms_url" class="form-control" value="<?= e($get('terms_url','')) ?>" placeholder="https://yourdomain.com/terms"></div>
+      <div class="form-group"><label class="form-label">Privacy Policy URL</label><input type="url" name="privacy_url" class="form-control" value="<?= e($get('privacy_url','')) ?>" placeholder="https://yourdomain.com/privacy"></div>
+    </div>
+    <div class="form-group"><label class="form-label">Risk Disclosure URL</label><input type="url" name="risk_disclosure_url" class="form-control" value="<?= e($get('risk_disclosure_url','')) ?>" placeholder="https://yourdomain.com/risk-disclosure"></div>
+    <div style="background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--fg2);margin-bottom:16px">
+      <i class="fa-solid fa-triangle-exclamation" style="color:var(--red)"></i> These URLs appear in the client portal footer, registration page, and risk warnings. Ensure they are publicly accessible. Empty URLs will show <code>#</code> as a placeholder.
+    </div>
     <div style="display:flex;gap:18px;margin-bottom:18px;flex-wrap:wrap">
       <label class="toggle-wrap">
         <input type="checkbox" name="require_kyc" <?= $get('require_kyc','1')=='1'?'checked':'' ?>>

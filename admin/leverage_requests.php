@@ -52,8 +52,12 @@ $filter = $_GET['status']??'pending';
 $validFilters = ['pending','approved','rejected','all'];
 if (!in_array($filter,$validFilters)) $filter='pending';
 
-$whereStatus = $filter==='all' ? '' : "WHERE lr.status=?";
-$params      = $filter==='all' ? [] : [$filter];
+$_dlr  = isDemoMode() ? ' AND c.is_demo=1' : '';
+$_dlrc = isDemoMode() ? ' AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
+$whereStatus = 'WHERE 1=1';
+$params      = [];
+if ($filter !== 'all') { $whereStatus .= ' AND lr.status=?'; $params[] = $filter; }
+$whereStatus .= $_dlr;
 
 $requests = dbRows(
     "SELECT lr.*,c.first_name,c.last_name,c.email,c.mt5_login AS login
@@ -65,7 +69,7 @@ $requests = dbRows(
     $params
 );
 
-$pendingCount = dbCount("SELECT COUNT(*) FROM crm_leverage_requests WHERE status='pending'");
+$pendingCount = dbCount("SELECT COUNT(*) FROM crm_leverage_requests WHERE status='pending'$_dlrc");
 
 $pageTitle='Leverage Requests'; $pageSection='leverage_requests';
 ob_start(); ?>

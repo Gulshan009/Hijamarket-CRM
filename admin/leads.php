@@ -33,21 +33,48 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         audit($admin->id,$admin->name,'lead_deleted','lead',$lid);
         $msg="Lead deleted."; $msgType='warning';
     } elseif ($act==='convert') {
-        $lid=(int)$_POST['lead_id'];
-        $lead=dbRow("SELECT * FROM crm_leads WHERE id=?",[$lid]);
-        if ($lead && $lead->status!=='converted') {
-            // No default password — client sets their own via emailed reset link
-            $cid=dbExec("INSERT IGNORE INTO crm_clients (email,password,first_name,last_name,phone,country,status,email_verified) VALUES (?,?,?,?,?,?,'pending',1)",
-                [$lead->email,'*LOCKED*',$lead->first_name,$lead->last_name,$lead->phone,$lead->country]);
+        $lid  = (int)($_POST['lead_id'] ?? 0);
+        $lead = dbRow("SELECT * FROM crm_leads WHERE id=?", [$lid]);
+        if ($lead && $lead->status !== 'converted') {
+            // Check if email already a client
+            $existing = dbRow("SELECT id FROM crm_clients WHERE email=?", [$lead->email]);
+            if ($existing) {
+                // Link lead to existing client
+                dbAffect("UPDATE crm_leads SET status='converted',converted_client_id=? WHERE id=?", [$existing->id, $lid]);
+                audit($admin->id,$admin->name,'lead_linked_existing','lead',$lid,"Linked to existing client #{$existing->id}");
+                $msg = "Lead linked to existing client #{$existing->id}."; $msgType = 'success';
+                header("Location: client_view.php?id={$existing->id}&from_lead=$lid"); exit;
+            }
+
+            $mode = $_POST['convert_mode'] ?? 'auto';
+            if ($mode === 'manual') {
+                // Redirect to client_view with pre-filled query params for manual review
+                $qs = http_build_query([
+                    'new'        => 1,
+                    'from_lead'  => $lid,
+                    'first_name' => $lead->first_name ?? '',
+                    'last_name'  => $lead->last_name  ?? '',
+                    'email'      => $lead->email       ?? '',
+                    'phone'      => $lead->phone       ?? '',
+                    'country'    => $lead->country     ?? '',
+                ]);
+                header("Location: client_view.php?$qs"); exit;
+            }
+
+            // Auto-convert: create client + send password-set email
+            $cid = dbExec("INSERT IGNORE INTO crm_clients (email,password,first_name,last_name,phone,country,status,email_verified,lead_source) VALUES (?,?,?,?,?,?,'pending',1,?)",
+                [$lead->email,'*LOCKED*',$lead->first_name,$lead->last_name,$lead->phone,$lead->country,$lead->source??'lead_converted']);
             if ($cid) {
-                dbAffect("UPDATE crm_leads SET status='converted',converted_client_id=? WHERE id=?",[$cid,$lid]);
-                audit($admin->id,$admin->name,'lead_converted','lead',$lid,"Client #$cid created");
-                // Send set-password email
-                $token   = generatePasswordResetToken($lead->email);
-                $resetUrl = USER_URL.'/reset_password.php?token='.urlencode($token);
+                dbAffect("UPDATE crm_leads SET status='converted',converted_client_id=?,converted_at=NOW() WHERE id=?", [$cid,$lid]);
+                audit($admin->id,$admin->name,'lead_converted','lead',$lid,"Auto-converted to client #$cid");
+                $token     = generatePasswordResetToken($lead->email);
+                $resetUrl  = USER_URL.'/reset_password.php?token='.urlencode($token);
                 $emailSent = sendPasswordResetEmail($lead->email, $lead->first_name, $resetUrl);
-                $msg="Lead converted to client #$cid. ".($emailSent?"Password-setup email sent to {$lead->email}.":'Email could not be sent — share the reset link manually.'); $msgType='success';
-            } else { $msg='Email already registered as client.'; $msgType='danger'; }
+                $msg = "Lead converted to client #{$cid}. ".($emailSent?"Password-setup email sent.":'Check email config — send reset link manually.'); $msgType='success';
+                header("Location: client_view.php?id=$cid&from_lead=$lid"); exit;
+            } else {
+                $msg = 'Email already registered as a client.'; $msgType = 'danger';
+            }
         }
     }
 }
@@ -59,6 +86,8 @@ $search = trim($_GET['q']??'');
 $page   = max(1,(int)($_GET['page']??1));
 $perPage= 25;
 
+// Demo: hide all real leads (leads contain prospect PII)
+if (isDemoMode()) { header('Location: index.php'); exit; }
 $where='WHERE 1=1'; $params=[];
 if ($status!=='all') { $where.=' AND status=?'; $params[]=$status; }
 if ($source) { $where.=' AND source=?'; $params[]=$source; }
@@ -177,12 +206,30 @@ foreach($pipe as [$s,$c,$l]): ?>
       <td class="tbl-actions">
           <a href="lead_view.php?id=<?= $l->id ?>" class="btn btn-xs btn-outline" title="View"><i class="fa-solid fa-eye"></i></a>
           <?php if($l->status!=='converted'): ?>
-          <form method="POST" style="display:inline" onsubmit="return confirm('Convert to client?')">
-            <?= csrf_field() ?><input type="hidden" name="action" value="convert"><input type="hidden" name="lead_id" value="<?= $l->id ?>">
-            <button class="btn btn-xs btn-success" title="Convert"><i class="fa-solid fa-user-check"></i></button>
-          </form>
+          <!-- Convert dropdown: Auto or Manual (review form) -->
+          <div style="position:relative;display:inline-block" class="convert-wrap" id="cw-<?= $l->id ?>">
+            <button class="btn btn-xs btn-success" onclick="toggleConvert(<?= $l->id ?>)" title="Convert to Client">
+              <i class="fa-solid fa-user-check"></i> Convert
+            </button>
+            <div id="cd-<?= $l->id ?>" style="display:none;position:absolute;bottom:100%;left:0;z-index:999;background:var(--card);border:1px solid var(--bor);border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.18);min-width:180px;overflow:hidden;margin-bottom:4px">
+              <form method="POST">
+                <?= csrf_field() ?><input type="hidden" name="action" value="convert"><input type="hidden" name="lead_id" value="<?= $l->id ?>">
+                <input type="hidden" name="convert_mode" value="auto">
+                <button type="submit" style="display:block;width:100%;padding:10px 14px;border:none;background:none;text-align:left;cursor:pointer;font-size:12.5px;color:var(--fg)" onmouseover="this.style.background='var(--inp)'" onmouseout="this.style.background='none'">
+                  <i class="fa-solid fa-bolt" style="color:#10b981;width:16px"></i> Auto-Convert &amp; Email
+                </button>
+              </form>
+              <form method="POST">
+                <?= csrf_field() ?><input type="hidden" name="action" value="convert"><input type="hidden" name="lead_id" value="<?= $l->id ?>">
+                <input type="hidden" name="convert_mode" value="manual">
+                <button type="submit" style="display:block;width:100%;padding:10px 14px;border:none;background:none;text-align:left;cursor:pointer;font-size:12.5px;color:var(--fg);border-top:1px solid var(--bor)" onmouseover="this.style.background='var(--inp)'" onmouseout="this.style.background='none'">
+                  <i class="fa-solid fa-pen-to-square" style="color:#3b82f6;width:16px"></i> Review &amp; Fill Form
+                </button>
+              </form>
+            </div>
+          </div>
           <?php else: ?>
-          <a href="client_view.php?id=<?= $l->converted_client_id ?>" class="btn btn-xs btn-success" title="View Client"><i class="fa-solid fa-user"></i></a>
+          <a href="client_view.php?id=<?= $l->converted_client_id ?>" class="btn btn-xs btn-success" title="View Converted Client"><i class="fa-solid fa-user"></i> Client</a>
           <?php endif; ?>
           <form method="POST" style="display:inline" onsubmit="return confirm('Delete this lead?')">
             <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="lead_id" value="<?= $l->id ?>">
@@ -233,5 +280,21 @@ foreach($pipe as [$s,$c,$l]): ?>
     </div>
   </div>
 </div>
+
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
+function toggleConvert(id) {
+  var d = document.getElementById('cd-'+id);
+  if (!d) return;
+  var open = d.style.display !== 'none';
+  // Close all others
+  document.querySelectorAll('[id^="cd-"]').forEach(function(el){ el.style.display='none'; });
+  d.style.display = open ? 'none' : 'block';
+}
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.convert-wrap')) {
+    document.querySelectorAll('[id^="cd-"]').forEach(function(el){ el.style.display='none'; });
+  }
+});
+</script>
 
 <?php $content = ob_get_clean(); include __DIR__.'/_layout.php';

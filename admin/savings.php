@@ -155,23 +155,26 @@ $presets = dbRows("SELECT p.*,
     (SELECT COUNT(*) FROM crm_savings_plans sp WHERE sp.preset_id=p.id AND sp.status='active') AS active_clients
     FROM crm_savings_presets p ORDER BY p.is_active DESC, p.created_at DESC");
 
+$_sdc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$_sdcp = isDemoMode() ? ' AND sp.client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
 $plans = dbRows("SELECT sp.*,
     CONCAT(c.first_name,' ',c.last_name) AS client_name, c.email AS client_email,
     pr.name AS preset_name, pr.payment_period
     FROM crm_savings_plans sp
     JOIN crm_clients c ON c.id=sp.client_id
     JOIN crm_savings_presets pr ON pr.id=sp.preset_id
-    WHERE sp.status='active'
+    WHERE sp.status='active'$_sdcp
     ORDER BY sp.started_at DESC");
 
 // Stats
 $totalActivePresets  = (int)dbVal("SELECT COUNT(*) FROM crm_savings_presets WHERE is_active=1");
-$totalActivePlans    = (int)dbVal("SELECT COUNT(*) FROM crm_savings_plans WHERE status='active'");
-$totalInterestPaid   = (float)dbVal("SELECT COALESCE(SUM(total_interest_paid),0) FROM crm_savings_plans");
-$totalEnrolledAmount = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_savings_plans WHERE status='active'");
+$totalActivePlans    = (int)dbVal("SELECT COUNT(*) FROM crm_savings_plans WHERE status='active'$_sdcp");
+$totalInterestPaid   = (float)dbVal("SELECT COALESCE(SUM(total_interest_paid),0) FROM crm_savings_plans WHERE 1=1$_sdcp");
+$totalEnrolledAmount = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_savings_plans WHERE status='active'$_sdcp");
 
 // Clients for new plan modal
-$clients = dbRows("SELECT id,first_name,last_name,email FROM crm_clients WHERE status='active' ORDER BY first_name LIMIT 500");
+$_sdc2 = isDemoMode() ? ' AND is_demo=1' : '';
+$clients = dbRows("SELECT id,first_name,last_name,email FROM crm_clients WHERE status='active'$_sdc2 ORDER BY first_name LIMIT 500");
 
 $pageTitle = 'Savings Programs'; $pageSection = 'savings';
 ob_start(); ?>

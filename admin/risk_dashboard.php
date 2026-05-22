@@ -7,22 +7,26 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
+// ── Demo scope helpers ────────────────────────────────────────
+$_rd  = isDemoMode() ? ' AND is_demo=1' : '';
+$_rdd = isDemoMode() ? ' AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
+
 // ── Aggregate CRM stats ───────────────────────────────────────
-$activeClients   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='active' AND mt5_login>0");
-$flaggedClients  = dbRows("SELECT id,first_name,last_name,email,mt5_login,flag_reason FROM crm_clients WHERE is_flagged=1 ORDER BY updated_at DESC LIMIT 20");
+$activeClients   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='active' AND mt5_login>0$_rd");
+$flaggedClients  = isDemoMode() ? [] : dbRows("SELECT id,first_name,last_name,email,mt5_login,flag_reason FROM crm_clients WHERE is_flagged=1 ORDER BY updated_at DESC LIMIT 20");
 
 // Net cash flow today
-$depositToday  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(created_at)=CURDATE()");
-$withdrawToday = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE(created_at)=CURDATE()");
+$depositToday  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(created_at)=CURDATE()$_rdd");
+$withdrawToday = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE(created_at)=CURDATE()$_rdd");
 $netFlowToday  = $depositToday - $withdrawToday;
 
 // Net cash flow this month
-$depositMonth  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND MONTH(created_at)=MONTH(NOW()) AND YEAR(created_at)=YEAR(NOW())");
-$withdrawMonth = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND MONTH(created_at)=MONTH(NOW()) AND YEAR(created_at)=YEAR(NOW())");
+$depositMonth  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND MONTH(created_at)=MONTH(NOW()) AND YEAR(created_at)=YEAR(NOW())$_rdd");
+$withdrawMonth = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND MONTH(created_at)=MONTH(NOW()) AND YEAR(created_at)=YEAR(NOW())$_rdd");
 
 // Pending counts
-$pendingDep = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'");
-$pendingWit = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending'");
+$pendingDep = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'$_rdd");
+$pendingWit = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending'$_rdd");
 
 // Leverage requests pending
 $pendingLev = (int)dbVal("SELECT COUNT(*) FROM crm_leverage_requests WHERE status='pending'");
@@ -36,12 +40,12 @@ $_riskTTL      = 300; // 5 minutes
 $_forceRefresh = !empty($_GET['refresh']);
 
 if ($_forceRefresh || empty($_SESSION[$_riskCacheKey]) || (time() - ($_SESSION[$_riskCacheTS] ?? 0)) > $_riskTTL) {
-    $clients = dbRows("SELECT id,first_name,last_name,mt5_login,email FROM crm_clients WHERE status='active' AND mt5_login>0 ORDER BY mt5_login LIMIT 200");
+    $clients = dbRows("SELECT id,first_name,last_name,mt5_login,email FROM crm_clients WHERE status='active' AND mt5_login>0$_rd ORDER BY mt5_login LIMIT 200");
     $loginToClient = [];
     foreach ($clients as $c) $loginToClient[(int)$c->mt5_login] = $c;
     $secondaryAccts = dbRows("SELECT ca.mt5_login, c.id, c.first_name, c.last_name, c.email
         FROM crm_client_accounts ca JOIN crm_clients c ON c.id=ca.client_id
-        WHERE c.status='active' AND ca.status='active' AND ca.mt5_login != COALESCE(c.mt5_login,0)
+        WHERE c.status='active' AND ca.status='active' AND ca.mt5_login != COALESCE(c.mt5_login,0)$_rd
         ORDER BY ca.mt5_login LIMIT 300");
     foreach ($secondaryAccts as $sa) {
         if (!isset($loginToClient[(int)$sa->mt5_login])) $loginToClient[(int)$sa->mt5_login] = $sa;
@@ -93,7 +97,7 @@ unset($_riskData, $_riskCacheKey, $_riskCacheTS, $_riskTTL, $_forceRefresh);
 // Recent audit log events for risk-relevant actions
 $riskAudit = dbRows("SELECT * FROM crm_audit_log WHERE action IN ('CLIENT_FLAGGED','MT5_PASSWORD_RESET','MT5_LEVERAGE_CHANGE') ORDER BY created_at DESC LIMIT 15");
 
-$pageTitle = 'Risk Dashboard'; $pageSection = 'risk';
+$pageTitle = 'Risk Dashboard'; $pageSection = 'risk_dashboard';
 ob_start(); ?>
 
 <div class="page-hdr">

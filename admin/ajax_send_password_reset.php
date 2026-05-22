@@ -5,7 +5,8 @@ $admin = require_admin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     $clientId = (int)($_POST['client_id'] ?? 0);
-    $client   = $clientId ? dbRow("SELECT id,first_name,last_name,email FROM crm_clients WHERE id=?", [$clientId]) : null;
+    $_pwrdc = isDemoMode() ? ' AND is_demo=1' : '';
+    $client   = $clientId ? dbRow("SELECT id,first_name,last_name,email FROM crm_clients WHERE id=?$_pwrdc", [$clientId]) : null;
     if ($client && filter_var($client->email, FILTER_VALIDATE_EMAIL)) {
         $token    = generatePasswordResetToken($client->email);
         $resetUrl = USER_URL.'/reset_password.php?token='.urlencode($token);

@@ -665,6 +665,47 @@ body.impersonating .topbar,body.impersonating .top-bar{top:var(--imp-h)}
     .main-wrapper{overflow-x:hidden}
     body{overflow-x:hidden}
 }
+/* ── New feature mobile fixes ────────────────────────────────────────────── */
+@media(max-width:768px){
+    /* Segment quick-filter pills — scroll horizontally */
+    .segment-filter-row{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;flex-wrap:nowrap;scrollbar-width:none;gap:6px;padding-bottom:4px}
+    .segment-filter-row::-webkit-scrollbar{display:none}
+    .segment-filter-row a{white-space:nowrap;flex-shrink:0}
+    /* Tab-bar on client detail page */
+    .tab-bar{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;flex-wrap:nowrap;scrollbar-width:none;padding-bottom:2px;gap:4px}
+    .tab-bar::-webkit-scrollbar{display:none}
+    .tab-btn{white-space:nowrap;flex-shrink:0;padding:6px 10px;font-size:11.5px}
+    /* IB clock widgets — hide on small mobile to save topbar space */
+    #crm-comm-clock,#crm-local-clock{display:none!important}
+    /* Legal footer — smaller on mobile */
+    #legal-footer{font-size:10px;padding:10px 14px}
+    /* Charts grid */
+    [style*="grid-template-columns:repeat(auto-fit,minmax(440px"]{grid-template-columns:1fr!important}
+    [style*="grid-template-columns:repeat(auto-fit,minmax(480px"]{grid-template-columns:1fr!important}
+    /* Materials grid */
+    [style*="grid-template-columns:repeat(auto-fill,minmax(240px"]{grid-template-columns:repeat(2,1fr)!important}
+    [style*="grid-template-columns:repeat(auto-fill,minmax(220px"]{grid-template-columns:repeat(2,1fr)!important}
+    /* QR code containers */
+    #qr-client,#qr-ib,#mktg-qr-client,#mktg-qr-ib{transform:scale(.85);transform-origin:center}
+    /* IB client table — hide non-critical columns */
+    .ib-client-table .col-wd,.ib-client-table .col-lots{display:none}
+    /* Admin positions table */
+    .positions-table .col-sl,.positions-table .col-tp,.positions-table .col-comment{display:none}
+    /* Fund flow tab */
+    .fund-flow-table .col-note{display:none}
+    /* Timezone selector */
+    #tz-selector-menu{position:fixed!important;top:auto!important;bottom:0!important;right:0!important;left:0!important;border-radius:14px 14px 0 0!important;max-height:55vh;overflow-y:auto}
+}
+@media(max-width:480px){
+    /* Materials grid — single column on small phones */
+    [style*="grid-template-columns:repeat(auto-fill,minmax(240px"]{grid-template-columns:1fr!important}
+    [style*="grid-template-columns:repeat(auto-fill,minmax(220px"]{grid-template-columns:1fr!important}
+    /* Stats grid for dashboard — tighter */
+    .stats-grid{grid-template-columns:1fr 1fr!important}
+    /* Page header actions stack vertically */
+    .page-hdr{gap:8px}
+    .page-hdr .btn{font-size:12px;padding:7px 12px}
+}
 @media(max-width:420px){
     .stats-grid{grid-template-columns:repeat(2,1fr);gap:8px}
     .stat-card .val{font-size:18px}
@@ -823,4 +864,114 @@ document.addEventListener('DOMContentLoaded',function(){
     if(chk)chk.style.opacity=isAct?'1':'0';
   });
 });
+
+/* ── Timezone Clock System ───────────────────────────────────────────────── */
+(function(){
+  var TZ_KEY = 'crm_user_timezone';
+  var COMM_OFFSET = 3; // UTC+3 for commission timezone
+
+  function getStoredOffset() {
+    var v = localStorage.getItem(TZ_KEY);
+    return v !== null ? parseFloat(v) : null;
+  }
+
+  function detectOffset() {
+    return -(new Date().getTimezoneOffset()) / 60;
+  }
+
+  function formatClock(offsetHours) {
+    var now = new Date();
+    var utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+    var t = new Date(utcMs + offsetHours * 3600000);
+    var h = t.getHours(), m = t.getMinutes(), s = t.getSeconds();
+    var hh = h < 10 ? '0'+h : h, mm = m < 10 ? '0'+m : m, ss = s < 10 ? '0'+s : s;
+    var sign = offsetHours >= 0 ? '+' : '';
+    return { time: hh+':'+mm+':'+ss, tz: 'UTC'+sign+offsetHours };
+  }
+
+  function tickClocks() {
+    var offset = getStoredOffset();
+    if (offset === null) offset = detectOffset();
+    var local = formatClock(offset);
+    var comm  = formatClock(COMM_OFFSET);
+    var el1 = document.getElementById('crm-local-clock');
+    var el2 = document.getElementById('crm-comm-clock');
+    if (el1) { el1.querySelector('.ck-time').textContent = local.time; el1.querySelector('.ck-tz').textContent = local.tz; }
+    if (el2) { el2.querySelector('.ck-time').textContent = comm.time;  el2.querySelector('.ck-tz').textContent = 'UTC+3 Commission'; }
+  }
+
+  window.crmTzToggle = function() {
+    var menu = document.getElementById('tz-selector-menu');
+    if (!menu) buildTzMenu();
+    menu = document.getElementById('tz-selector-menu');
+    menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+  };
+
+  window.crmTzSet = function(offset) {
+    localStorage.setItem(TZ_KEY, offset);
+    tickClocks();
+    var menu = document.getElementById('tz-selector-menu');
+    if (menu) menu.style.display = 'none';
+    document.querySelectorAll('.tz-opt').forEach(function(o){
+      o.classList.toggle('active', parseFloat(o.dataset.offset) === offset);
+    });
+  };
+
+  function buildTzMenu() {
+    var zones = [
+      {label:'UTC-12:00 (Baker Is.)',-12},
+      {label:'UTC-11:00 (Samoa)',-11},
+      {label:'UTC-10:00 (Hawaii)',-10},
+      {label:'UTC-8:00 (PST)',-8},
+      {label:'UTC-7:00 (MST)',-7},
+      {label:'UTC-6:00 (CST)',-6},
+      {label:'UTC-5:00 (EST)',-5},
+      {label:'UTC-4:00 (AST)',-4},
+      {label:'UTC-3:00 (BRT)',-3},
+      {label:'UTC+0:00 (GMT)',0},
+      {label:'UTC+1:00 (CET)',1},
+      {label:'UTC+2:00 (EET)',2},
+      {label:'UTC+3:00 (Moscow / Commission)',3},
+      {label:'UTC+4:00 (GST)',4},
+      {label:'UTC+5:00 (PKT)',5},
+      {label:'UTC+5:30 (IST)',5.5},
+      {label:'UTC+6:00 (BST)',6},
+      {label:'UTC+7:00 (ICT)',7},
+      {label:'UTC+8:00 (CST/HKT)',8},
+      {label:'UTC+9:00 (JST/KST)',9},
+      {label:'UTC+10:00 (AEST)',10},
+      {label:'UTC+12:00 (NZST)',12}
+    ];
+    var current = getStoredOffset() !== null ? getStoredOffset() : detectOffset();
+    var m = document.createElement('div');
+    m.id = 'tz-selector-menu';
+    m.style.cssText = 'position:fixed;top:52px;right:16px;z-index:10001;background:var(--card);border:1px solid var(--bor);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.18);min-width:240px;max-height:340px;overflow-y:auto;display:none';
+    var hdr = '<div style="padding:10px 14px;border-bottom:1px solid var(--bor);font-size:12px;font-weight:700;color:var(--fg2);text-transform:uppercase;letter-spacing:.5px">Select Your Timezone</div>';
+    var opts = zones.map(function(z){
+      var off = z[Object.keys(z)[1]] !== undefined ? z[1] : 0;
+      // actually zones are {label, offset}... let me redo
+      return '';
+    }).join('');
+    // rebuild with correct structure
+    var items = '';
+    zones.forEach(function(z){
+      var off = parseFloat(z[Object.keys(z).find(k=>k!=='label')]);
+      var isAct = off === current;
+      items += '<div class="tz-opt'+(isAct?' active':'')+'" data-offset="'+off+'" onclick="crmTzSet('+off+')" style="padding:9px 14px;cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;transition:.1s;'+(isAct?'background:var(--acc-g);color:var(--acc);font-weight:600':'color:var(--fg)')+'" onmouseover="this.style.background=\'var(--inp)\'" onmouseout="this.style.background=\''+(isAct?'var(--acc-g)':'transparent')+'\'">'+e(z.label)+'<span>'+(isAct?'<i class=\"fa-solid fa-check\" style=\"color:var(--acc)\"></i>':'')+'</span></div>';
+    });
+    m.innerHTML = hdr + items;
+    document.body.appendChild(m);
+    document.addEventListener('click', function(e){
+      if (m.style.display==='block' && !m.contains(e.target) && !e.target.closest('[onclick*="crmTzToggle"]')) m.style.display='none';
+    });
+
+    function e(s){ var d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+  }
+
+  // Tick immediately and then every second
+  document.addEventListener('DOMContentLoaded', function() {
+    tickClocks();
+    setInterval(tickClocks, 1000);
+  });
+})();
 </script>

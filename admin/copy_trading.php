@@ -5,6 +5,8 @@ $admin = require_admin();
 
 $msg = $msgType = '';
 
+if (isDemoMode()) { header('Location: index.php'); exit; }
+
 /**
  * Parse MT5 Manager API group-accounts response into a flat array of integer logins.
  * Handles all known response shapes:

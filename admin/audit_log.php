@@ -12,6 +12,10 @@ $page         = max(1,(int)($_GET['page']??1));
 $perPage      = 40;
 
 $where='WHERE 1=1'; $params=[];
+if (isDemoMode()) {
+    // Only expose this demo admin's own (no-op) audit entries — keeps real user activity private
+    $where.=' AND admin_id=?'; $params[]=$admin->id;
+}
 if($filterAdmin){$where.=' AND admin_id=?';$params[]=$filterAdmin;}
 if($filterAction){$where.=' AND action=?';$params[]=$filterAction;}
 if($dateFrom){$where.=' AND DATE(created_at)>=?';$params[]=$dateFrom;}

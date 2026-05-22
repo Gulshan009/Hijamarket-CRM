@@ -4,30 +4,35 @@ require_once __DIR__.'/_auth.php';
 $admin = require_admin('dashboard');
 $pageTitle = 'Dashboard'; $pageSection = 'dashboard';
 
-$totalClients   = (int)dbVal("SELECT COUNT(*) FROM crm_clients");
-$activeClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='active'");
-$pendingClients = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='pending'");
-$totalIbs       = (int)dbVal("SELECT COUNT(*) FROM crm_ibs WHERE status='active'");
-$pendingDep     = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'");
-$pendingWit     = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending'");
-$todayDep       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(processed_at)=CURDATE()");
-$monthDep       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND MONTH(processed_at)=MONTH(NOW()) AND YEAR(processed_at)=YEAR(NOW())");
-$totalDep       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved'");
-$totalWit       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved'");
-$totalIbWit     = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_ib_withdrawals WHERE status='approved'");
-$netInvestment  = $totalDep - $totalWit - $totalIbWit;
-$pendingKyc     = (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending'");
-$openTix        = (int)dbVal("SELECT COUNT(*) FROM crm_tickets WHERE status='open'");
+// Demo: scope all queries to demo data only
+$_dc  = isDemoMode() ? ' AND is_demo=1' : '';
+$_dcd = isDemoMode() ? ' AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
+$_dcj = isDemoMode() ? ' AND c.is_demo=1' : '';
 
-$recentClients    = dbRows("SELECT * FROM crm_clients ORDER BY created_at DESC LIMIT 8");
-$recentDeps       = dbRows("SELECT d.*,c.first_name,c.last_name,c.email FROM crm_deposits d JOIN crm_clients c ON c.id=d.client_id ORDER BY d.created_at DESC LIMIT 8");
-$recentWits       = dbRows("SELECT w.*,c.first_name,c.last_name FROM crm_withdrawals w JOIN crm_clients c ON c.id=w.client_id WHERE w.status='pending' ORDER BY w.created_at DESC LIMIT 6");
-$newLeads         = (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status='new'");
+$totalClients   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE 1=1$_dc");
+$activeClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='active'$_dc");
+$pendingClients = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='pending'$_dc");
+$totalIbs       = (int)dbVal("SELECT COUNT(*) FROM crm_ibs WHERE status='active'" . (isDemoMode() ? ' AND is_demo=1' : ''));
+$pendingDep     = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'$_dcd");
+$pendingWit     = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending'$_dcd");
+$todayDep       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(processed_at)=CURDATE()$_dcd");
+$monthDep       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND MONTH(processed_at)=MONTH(NOW()) AND YEAR(processed_at)=YEAR(NOW())$_dcd");
+$totalDep       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved'$_dcd");
+$totalWit       = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved'$_dcd");
+$totalIbWit     = isDemoMode() ? 0.0 : (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_ib_withdrawals WHERE status='approved'");
+$netInvestment  = $totalDep - $totalWit - $totalIbWit;
+$pendingKyc     = (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending'$_dcd");
+$openTix        = (int)dbVal("SELECT COUNT(*) FROM crm_tickets WHERE status='open'" . (isDemoMode() ? " AND user_id IN (SELECT id FROM crm_clients WHERE is_demo=1)" : ''));
+
+$recentClients    = dbRows("SELECT * FROM crm_clients WHERE 1=1$_dc ORDER BY created_at DESC LIMIT 8");
+$recentDeps       = dbRows("SELECT d.*,c.first_name,c.last_name,c.email FROM crm_deposits d JOIN crm_clients c ON c.id=d.client_id WHERE 1=1$_dcj ORDER BY d.created_at DESC LIMIT 8");
+$recentWits       = dbRows("SELECT w.*,c.first_name,c.last_name FROM crm_withdrawals w JOIN crm_clients c ON c.id=w.client_id WHERE w.status='pending'$_dcj ORDER BY w.created_at DESC LIMIT 6");
+$newLeads         = isDemoMode() ? 0 : (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status='new'");
 // Stale pending items — items overdue > 3 days
-$staleWits     = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)");
-$staleClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)");
-$staleKyc      = (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)");
-$staleDeposits = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)");
+$staleWits     = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)$_dcd");
+$staleClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)$_dc");
+$staleKyc      = (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)$_dcd");
+$staleDeposits = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)$_dcd");
 // CT profit reminder — if no profit credited this month and there are active CT accounts
 $ctProfitThisMonth = 0; $ctActiveAccounts = 0; $ctProfitDue = false;
 try {
@@ -72,14 +77,23 @@ try {
     }
 } catch(Exception $e) { $mt5ApiOffline = true; /* API offline — silent fail */ }
 
-// Chart data – monthly deposits vs withdrawals (last 6 months)
-$chartLabels = $chartDep = $chartWit = $chartReg = [];
-for ($i = 5; $i >= 0; $i--) {
-    $m = date('Y-m', strtotime("-$i months"));
-    $chartLabels[] = date('M Y', strtotime("-$i months"));
-    $chartDep[]    = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE_FORMAT(processed_at,'%Y-%m')=?",[$m]);
-    $chartWit[]    = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE_FORMAT(processed_at,'%Y-%m')=?",[$m]);
-    $chartReg[]    = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE_FORMAT(created_at,'%Y-%m')=?",[$m]);
+// Dashboard chart data — daily for last 30 days with accumulative series
+$chartDays   = (int)($_GET['chart_days'] ?? 30);
+$chartDays   = max(7, min(365, $chartDays));
+$chartLabels = $chartDep = $chartWit = $chartReg = $chartComm = [];
+$chartDepAccum = $chartWitAccum = $chartRegAccum = $chartCommAccum = [];
+$depRunning = $witRunning = $regRunning = $commRunning = 0;
+for ($i = $chartDays - 1; $i >= 0; $i--) {
+    $d = date('Y-m-d', strtotime("-$i days"));
+    $chartLabels[] = date('d M', strtotime($d));
+    $dv = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(processed_at)=?$_dcd", [$d]);
+    $wv = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE(processed_at)=?$_dcd", [$d]);
+    $rv = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE(created_at)=?$_dc", [$d]);
+    $cv = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_ib_commissions WHERE DATE(created_at)=?", [$d]);
+    $chartDep[]  = $dv; $depRunning  += $dv; $chartDepAccum[]  = round($depRunning, 2);
+    $chartWit[]  = $wv; $witRunning  += $wv; $chartWitAccum[]  = round($witRunning, 2);
+    $chartReg[]  = $rv; $regRunning  += $rv; $chartRegAccum[]  = $regRunning;
+    $chartComm[] = $cv; $commRunning += $cv; $chartCommAccum[] = round($commRunning, 2);
 }
 
 ob_start(); ?>
@@ -238,62 +252,170 @@ if ($ctProfitDue)       $actionItems[] = ['label' => "CT profit deduction not do
 </div>
 <?php endif; ?>
 
-<!-- Revenue Charts -->
-<div class="grid-2-1" style="margin-top:18px">
-  <div class="card" style="margin-bottom:0">
-    <div class="card-header"><h2><i class="fa-solid fa-chart-line"></i>Revenue Overview (Last 6 Months)</h2>
-      <a href="reports.php" class="btn btn-sm btn-outline">Full Reports</a></div>
-    <div class="card-body"><canvas id="revChart" height="180"></canvas></div>
+<!-- Live Activity Feed -->
+<div class="card" style="margin-top:18px;margin-bottom:0">
+  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
+    <h2 style="margin:0;display:flex;align-items:center;gap:8px">
+      <i class="fa-solid fa-tower-broadcast" style="color:var(--acc)"></i>
+      Live Activity Feed
+      <span id="feed-dot" style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;animation:ssePulse 2s infinite;margin-left:4px"></span>
+    </h2>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span id="feed-ts" style="font-size:11px;color:var(--fg2)"></span>
+      <button onclick="loadFeed(true)" class="btn btn-xs btn-outline"><i class="fa-solid fa-arrows-rotate" id="feed-refresh-ico"></i></button>
+    </div>
   </div>
-  <div class="card" style="margin-bottom:0">
-    <div class="card-header"><h2><i class="fa-solid fa-user-plus"></i>New Clients Monthly</h2></div>
-    <div class="card-body"><canvas id="regChart" height="180"></canvas></div>
+  <div id="activity-feed" style="padding:0;max-height:380px;overflow-y:auto">
+    <div style="padding:20px;text-align:center;color:var(--fg2);font-size:13px">
+      <i class="fa-solid fa-spinner fa-spin"></i> Loading activity…
+    </div>
   </div>
+</div>
+<style>@keyframes ssePulse{0%,100%{opacity:1}50%{opacity:.3}}</style>
+
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
+(function(){
+var _since = 0, _timer = null, _icons = {
+  registration:'fa-user-plus',deposit:'fa-arrow-down-to-line',
+  withdrawal:'fa-arrow-up-from-line',kyc:'fa-id-card',ticket:'fa-headset'
+};
+
+function timeSince(ts) {
+  var s = Math.floor(Date.now()/1000 - ts);
+  if (s < 60) return s + 's ago';
+  if (s < 3600) return Math.floor(s/60)+'m ago';
+  if (s < 86400) return Math.floor(s/3600)+'h ago';
+  return Math.floor(s/86400)+'d ago';
+}
+
+function renderFeed(events) {
+  var el = document.getElementById('activity-feed');
+  if (!events || !events.length) {
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:var(--fg2);font-size:13px"><i class="fa-solid fa-inbox"></i><p>No recent activity</p></div>';
+    return;
+  }
+  var html = '';
+  events.forEach(function(ev) {
+    html += '<a href="'+ev.link+'" style="display:flex;align-items:flex-start;gap:12px;padding:11px 16px;border-bottom:1px solid var(--bor);text-decoration:none;color:var(--fg);transition:.15s" onmouseover="this.style.background=\'var(--inp)\'" onmouseout="this.style.background=\'\'">'+
+      '<div style="width:34px;height:34px;border-radius:9px;background:'+ev.color+'18;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px">'+
+        '<i class="fa-solid '+ev.icon+'" style="font-size:13px;color:'+ev.color+'"></i>'+
+      '</div>'+
+      '<div style="flex:1;min-width:0">'+
+        '<div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+ev.title+'</div>'+
+        '<div style="font-size:11.5px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+ev.body+'</div>'+
+        (ev.sub?'<div style="font-size:11px;color:var(--fg2)">' + ev.sub + '</div>':'')+
+      '</div>'+
+      '<div style="font-size:11px;color:var(--fg2);white-space:nowrap;flex-shrink:0;margin-top:3px">'+timeSince(ev.ts)+'</div>'+
+    '</a>';
+  });
+  el.innerHTML = html;
+}
+
+function loadFeed(force) {
+  var ico = document.getElementById('feed-refresh-ico');
+  if (ico) ico.classList.add('fa-spin');
+  var url = 'ajax_activity_feed.php?limit=20'+((!force && _since)?'&since='+_since:'');
+  fetch(url, {credentials:'same-origin'})
+    .then(r=>r.json())
+    .then(function(d) {
+      if (d.ok) {
+        renderFeed(d.events);
+        if (d.latest > _since) _since = d.latest;
+        var ts = document.getElementById('feed-ts');
+        if (ts) ts.textContent = 'Updated '+new Date().toLocaleTimeString();
+      }
+    })
+    .catch(function(){
+      var dot = document.getElementById('feed-dot');
+      if (dot) { dot.style.background='#ef4444'; dot.style.animation='none'; }
+    })
+    .finally(function(){
+      if (ico) ico.classList.remove('fa-spin');
+    });
+}
+
+// Load now, then poll every 30s
+loadFeed(true);
+_timer = setInterval(function(){ loadFeed(false); }, 30000);
+
+// Pause polling when tab is hidden
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'hidden') clearInterval(_timer);
+  else { loadFeed(true); _timer = setInterval(function(){ loadFeed(false); }, 30000); }
+});
+})();
+</script>
+
+<!-- Dashboard Chart Controls -->
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px;margin-bottom:10px">
+  <span style="font-size:12px;font-weight:700;color:var(--fg2)">CHART PERIOD:</span>
+  <?php foreach([7=>'7d',14=>'14d',30=>'30d',90=>'90d',180=>'6mo',365=>'1yr'] as $d=>$lbl): ?>
+  <a href="?chart_days=<?= $d ?>" style="padding:4px 11px;border-radius:16px;border:1.5px solid <?= $chartDays===$d?'var(--acc)':'var(--bor)' ?>;background:<?= $chartDays===$d?'var(--acc-g)':'transparent' ?>;color:<?= $chartDays===$d?'var(--acc)':'var(--fg2)' ?>;text-decoration:none;font-size:12px;font-weight:600"><?= $lbl ?></a>
+  <?php endforeach; ?>
+  <span style="margin-left:auto;font-size:12px;color:var(--fg2)">Showing last <?= $chartDays ?> days</span>
+</div>
+
+<!-- Dual Charts Grid -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;margin-bottom:18px">
+
+<?php
+$dashCharts = [
+  ['dep',  'Deposits',       $chartDep,  $chartDepAccum,  '#10b981','money'],
+  ['wit',  'Withdrawals',    $chartWit,  $chartWitAccum,  '#ef4444','money'],
+  ['comm', 'Commissions',    $chartComm, $chartCommAccum, '#a78bfa','money'],
+  ['reg',  'New Clients',    $chartReg,  $chartRegAccum,  '#3b82f6','number'],
+];
+foreach($dashCharts as [$id,$title,$daily,$accum,$color,$fmt]):
+?>
+<div class="card" style="margin-bottom:0">
+  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <h2 style="color:<?= $color ?>"><?= $title ?></h2>
+    <div style="display:flex;gap:6px;align-items:center">
+      <span style="font-size:12px;color:var(--fg2)">Total: <strong style="color:<?= $color ?>"><?= $fmt==='money'?money(array_sum($daily)):number_format(array_sum($daily)) ?></strong></span>
+      <button class="tab-btn active" id="btn_acc_<?= $id ?>" onclick="switchDashChart('<?= $id ?>','acc')" style="padding:3px 10px;font-size:11px">Accum.</button>
+      <button class="tab-btn" id="btn_daily_<?= $id ?>" onclick="switchDashChart('<?= $id ?>','daily')" style="padding:3px 10px;font-size:11px">Daily</button>
+    </div>
+  </div>
+  <div style="padding:12px"><canvas id="chart_<?= $id ?>" height="160"></canvas></div>
+</div>
+<script>
+window._dashCharts = window._dashCharts || {};
+(function(){
+  var data = { labels:<?= json_encode($chartLabels) ?>, daily:<?= json_encode($daily) ?>, accum:<?= json_encode($accum) ?>, color:'<?= $color ?>', fmt:'<?= $fmt ?>' };
+  var ctx = document.getElementById('chart_<?= $id ?>').getContext('2d');
+  var c = new Chart(ctx, {
+    type:'line',
+    data:{ labels:data.labels, datasets:[{ label:'<?= $title ?>', data:data.accum, borderColor:data.color, backgroundColor:data.color+'15', fill:true, tension:0.4, borderWidth:2, pointRadius:data.labels.length>30?0:2 }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>data.fmt==='money'?'$'+c.parsed.y.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):c.parsed.y.toLocaleString() }}}, scales:{ x:{ticks:{maxTicksLimit:8,font:{size:10}},grid:{color:'rgba(128,128,128,.06)'}}, y:{ticks:{font:{size:10},callback:v=>data.fmt==='money'?'$'+v:v},grid:{color:'rgba(128,128,128,.06)'}} } }
+  });
+  window._dashCharts['<?= $id ?>'] = { chart:c, data:data };
+})();
+</script>
+<?php endforeach; ?>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
-(function(){
-  const labels = <?= json_encode($chartLabels) ?>;
-  const depData = <?= json_encode($chartDep) ?>;
-  const witData = <?= json_encode($chartWit) ?>;
-  const regData = <?= json_encode($chartReg) ?>;
-
-  new Chart(document.getElementById('revChart').getContext('2d'), {
-    type: 'line',
-    data: {
-      labels: labels,
-      datasets: [
-        { label: 'Deposits', data: depData, borderColor:'#22c55e', backgroundColor:'rgba(34,197,94,0.1)', tension:0.3, fill:true, borderWidth:2, pointRadius:3 },
-        { label: 'Withdrawals', data: witData, borderColor:'#f87171', backgroundColor:'rgba(248,113,113,0.08)', tension:0.3, fill:true, borderWidth:2, pointRadius:3 }
-      ]
-    },
-    options: {
-      responsive:true, maintainAspectRatio:false,
-      plugins: { legend:{ labels:{ color:'#ccc', font:{size:12} } } },
-      scales: {
-        x: { grid:{ color:'rgba(255,255,255,0.05)' }, ticks:{ color:'#aaa', font:{size:11} } },
-        y: { grid:{ color:'rgba(255,255,255,0.05)' }, ticks:{ color:'#aaa', font:{size:11}, callback: v=>'$'+v } }
-      }
-    }
-  });
-
-  new Chart(document.getElementById('regChart').getContext('2d'), {
-    type: 'bar',
-    data: {
-      labels: labels,
-      datasets: [{ label: 'New Clients', data: regData, backgroundColor:'rgba(108,140,255,0.7)', borderColor:'#6c8cff', borderWidth:1, borderRadius:4 }]
-    },
-    options: {
-      responsive:true, maintainAspectRatio:false,
-      plugins: { legend:{ display:false } },
-      scales: {
-        x: { grid:{ color:'rgba(255,255,255,0.05)' }, ticks:{ color:'#aaa', font:{size:11} } },
-        y: { grid:{ color:'rgba(255,255,255,0.05)' }, ticks:{ color:'#aaa', font:{size:11} } }
-      }
-    }
-  });
-})();
+function switchDashChart(id, mode) {
+  var dc = window._dashCharts[id]; if(!dc) return;
+  var c = dc.chart, d = dc.data;
+  if (mode === 'acc') {
+    c.config.type = 'line';
+    c.data.datasets[0].data = d.accum;
+    c.data.datasets[0].fill = true;
+    c.data.datasets[0].tension = 0.4;
+    c.data.datasets[0].backgroundColor = d.color+'15';
+  } else {
+    c.config.type = 'bar';
+    c.data.datasets[0].data = d.daily;
+    c.data.datasets[0].fill = false;
+    c.data.datasets[0].tension = 0;
+    c.data.datasets[0].backgroundColor = d.color+'99';
+  }
+  c.update();
+  document.getElementById('btn_acc_'+id).classList.toggle('active', mode==='acc');
+  document.getElementById('btn_daily_'+id).classList.toggle('active', mode==='daily');
+}
 </script>
 
 <?php $content = ob_get_clean(); include __DIR__.'/_layout.php';

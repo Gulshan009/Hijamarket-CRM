@@ -15,6 +15,12 @@ $admin = require_admin();
 
 header('X-Content-Type-Options: nosniff');
 
+if (isDemoMode()) {
+    header('Content-Type: application/json');
+    echo json_encode(['success'=>false,'error'=>'MT5 data lookup is not available in demo mode.']);
+    exit;
+}
+
 // ── Input ─────────────────────────────────────────────────────────────────────
 $rawLogins = $_REQUEST['logins']    ?? '';
 $dateFrom  = $_REQUEST['date_from'] ?? date('Y-m-01');

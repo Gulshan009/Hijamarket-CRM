@@ -3,12 +3,58 @@ require_once __DIR__.'/../config.php';
 if (!empty($_SESSION['crm_client_id'])) { header('Location: '.USER_BASE.'/index'); exit; }
 
 $err = '';
-$otpMode = !empty($_SESSION['crm_otp_pending']);
+$otpMode  = !empty($_SESSION['crm_otp_pending']);
+$totpMode = !empty($_SESSION['crm_totp_pending']);
 
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
 
-    // ── Phase 2: verify OTP ────────────────────────────────────────
-    if (!empty($_POST['otp_code']) && $otpMode) {
+    // ── Phase 2b: verify TOTP (authenticator app) ─────────────────
+    if (!empty($_POST['totp_code']) && $totpMode) {
+        // Strip spaces/dashes but keep alphanumeric (supports both 6-digit TOTP and 8-char backup codes)
+        $rawCode  = strtoupper(preg_replace('/[\s\-]/', '', $_POST['totp_code'] ?? ''));
+        $numCode  = preg_replace('/\D/', '', $rawCode); // digits only for TOTP
+        $state    = $_SESSION['crm_totp_pending'];
+        $cl       = dbRow("SELECT * FROM crm_clients WHERE id=?", [$state['id']]);
+        $valid    = false;
+
+        if ($cl && $cl->two_factor_enabled) {
+            // Try 6-digit TOTP first
+            if (strlen($numCode) === 6 && totp_verify($cl->two_factor_secret, $numCode)) {
+                $valid = true;
+            } else {
+                // Try backup code (8-char hex, case-insensitive)
+                $backups = json_decode($cl->two_factor_backup_codes ?? '[]', true) ?: [];
+                $idx = array_search($rawCode, array_map('strtoupper', $backups));
+                if ($idx !== false) {
+                    array_splice($backups, $idx, 1);
+                    dbAffect("UPDATE crm_clients SET two_factor_backup_codes=? WHERE id=?",
+                        [json_encode($backups), $cl->id]);
+                    $valid = true;
+                }
+            }
+        }
+
+        if ($valid) {
+            unset($_SESSION['crm_totp_pending']);
+            $totpMode = false;
+            session_regenerate_id(false);
+            $_SESSION['crm_client_id']   = $cl->id;
+            $_SESSION['crm_client_name'] = $cl->first_name.' '.$cl->last_name;
+            dbAffect("UPDATE crm_clients SET last_login=NOW() WHERE id=?", [$cl->id]);
+            session_write_close();
+            header('Location: '.USER_BASE.'/index'); exit;
+        } else {
+            $_SESSION['crm_totp_pending']['attempts'] = ($state['attempts'] ?? 0) + 1;
+            if (($_SESSION['crm_totp_pending']['attempts'] ?? 0) >= 5) {
+                unset($_SESSION['crm_totp_pending']); $totpMode = false;
+                $err = 'Too many failed attempts. Please log in again.';
+            } else {
+                $err = 'Incorrect code. Please check your authenticator app.';
+            }
+        }
+
+    // ── Phase 2a: verify OTP email ─────────────────────────────────
+    } elseif (!empty($_POST['otp_code']) && $otpMode) {
         $entered = trim($_POST['otp_code']??'');
         $otp     = $_SESSION['crm_otp_pending'];
 
@@ -61,6 +107,10 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                     if ($cl->status === 'suspended') {
                         try { dbAffect("UPDATE crm_client_devices SET login_status='failed' WHERE client_id=? ORDER BY id DESC LIMIT 1",[$cl->id]); } catch(\Throwable $e){}
                         $err = 'Your account is suspended. Contact support.';
+                    } elseif (!empty($cl->two_factor_enabled) && !empty($cl->two_factor_secret)) {
+                        // TOTP 2FA is enabled — require authenticator code
+                        $_SESSION['crm_totp_pending'] = ['id' => $cl->id, 'attempts' => 0];
+                        $totpMode = true;
                     } elseif (setting('otp_login', '0') === '1') {
                         // Generate OTP and send by email
                         $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
@@ -115,7 +165,38 @@ $brand = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: C
   <div class="auth-box">
     <div class="auth-brand"><i class="fa-solid fa-chart-pie"></i><?= e($brand) ?></div>
 
-<?php if($otpMode): ?>
+<?php if($totpMode): ?>
+    <h2 class="auth-title">Two-Factor Authentication</h2>
+    <p style="color:var(--fg2);font-size:13px;margin-bottom:16px;text-align:center">
+      <i class="fa-solid fa-mobile-screen" style="color:var(--acc);margin-right:4px"></i>
+      Enter the 6-digit code from your authenticator app.
+    </p>
+    <?php if($err): ?><div class="alert alert-danger"><i class="fa-solid fa-circle-exclamation"></i><?= e($err) ?></div><?php endif; ?>
+    <form method="post">
+      <?= csrf_field() ?>
+      <div class="form-group">
+        <label class="form-label">Authenticator Code</label>
+        <input type="text" name="totp_code" class="form-control" maxlength="10" required autofocus
+               placeholder="000000 or backup code"
+               style="font-size:22px;letter-spacing:6px;text-align:center;font-weight:700;text-transform:uppercase"
+               inputmode="text" autocomplete="one-time-code">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;margin-top:8px">
+        <i class="fa-solid fa-shield-check"></i> Verify & Sign In
+      </button>
+    </form>
+    <div style="margin-top:12px;text-align:center">
+      <details style="cursor:pointer">
+        <summary style="font-size:12px;color:var(--fg2)">Lost access to your authenticator?</summary>
+        <div style="margin-top:8px;font-size:12px;color:var(--fg2);line-height:1.6">
+          Enter one of your 8-character backup codes in the field above. Each code can only be used once.<br>
+          If you've lost your backup codes, contact support.
+        </div>
+      </details>
+    </div>
+    <p class="auth-footer"><a href="login" style="color:var(--fg2)" onclick="<?= "fetch('login.php',{method:'POST',body:new URLSearchParams({_cancel_2fa:1})});" ?>"><i class="fa-solid fa-arrow-left"></i> Back to login</a></p>
+
+<?php elseif($otpMode): ?>
     <h2 class="auth-title">Verify Your Identity</h2>
     <p style="color:var(--fg2);font-size:13px;margin-bottom:16px;text-align:center">
       A 6-digit code was sent to <strong style="color:var(--fg)"><?= e($_SESSION['crm_otp_pending']['email'] ?? '') ?></strong>.<br>

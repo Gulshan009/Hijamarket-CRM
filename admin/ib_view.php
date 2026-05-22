@@ -33,6 +33,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
 
 $ib = dbRow("SELECT * FROM crm_ibs WHERE id=?",[$id]);
 if (!$ib) { header('Location: ibs.php'); exit; }
+// Demo: block access to real IB profiles
+if (isDemoMode() && !($ib->is_demo ?? 0)) { header('Location: ibs.php'); exit; }
 
 // ── CSV download ────────────────────────────────────────────────────────────
 if (isset($_GET['download_csv'])) {
@@ -150,7 +152,8 @@ $totalNetworkDeposits = array_sum(array_column($lvlStats,'dep'));
 $activeIbIds = ($clvlFilter > 0 && isset($lvlIbMap[$clvlFilter])) ? $lvlIbMap[$clvlFilter] : array_keys($ibLvlMap);
 if (!$activeIbIds) $activeIbIds = [0];
 $ph2    = implode(',', $activeIbIds);
-$cWhere = "c.ib_id IN($ph2)"; $cParams = [];
+$_ibvdc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$cWhere = "c.ib_id IN($ph2)$_ibvdc"; $cParams = [];
 if ($csearch) { $cWhere .= ' AND (c.first_name LIKE ? OR c.last_name LIKE ? OR c.email LIKE ?)'; $s="%$csearch%"; $cParams=[$s,$s,$s]; }
 $lvlCase = 'CASE'; foreach ($ibLvlMap as $ibId=>$lvl) $lvlCase.=" WHEN c.ib_id=$ibId THEN $lvl"; $lvlCase.=' ELSE 0 END';
 $lvlColors = ['var(--acc)','var(--green)','var(--ora)','#a78bfa','#22d3ee','#fb7185','#34d399','#fbbf24','#60a5fa','#f472b6'];
@@ -166,7 +169,7 @@ $levelClients = $ibLvlMap ? dbRows(
      FROM crm_clients c WHERE $cWhere
      ORDER BY client_level ASC, c.created_at DESC LIMIT $cperPage OFFSET $coffset", $cParams) : [];
 
-$commissions = dbRows("SELECT ic.*,c.first_name,c.last_name FROM crm_ib_commissions ic LEFT JOIN crm_clients c ON c.id=ic.client_id WHERE ic.ib_id=? ORDER BY ic.created_at DESC LIMIT 50",[$id]);
+$commissions = dbRows("SELECT ic.*,c.first_name,c.last_name FROM crm_ib_commissions ic LEFT JOIN crm_clients c ON c.id=ic.client_id WHERE ic.ib_id=?$_ibvdc ORDER BY ic.created_at DESC LIMIT 50",[$id]);
 $withdrawals = dbRows("SELECT * FROM crm_ib_withdrawals WHERE ib_id=? ORDER BY created_at DESC LIMIT 20",[$id]);
 $totalEarned    = dbCount("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE ib_id=?",[$id]);
 $pendingComm    = dbCount("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE ib_id=? AND status='pending'",[$id]);

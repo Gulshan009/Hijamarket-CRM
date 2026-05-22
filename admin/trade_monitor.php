@@ -8,8 +8,10 @@ $filterLogin  = (int)($_GET['login'] ?? 0);
 $filterGroup  = trim($_GET['group'] ?? '');
 $dealsDate    = trim($_GET['date'] ?? date('Y-m-d'));  // for deals tab
 
+$_tmdc = isDemoMode() ? ' AND is_demo=1' : '';
+$_tmdcj = isDemoMode() ? ' AND c.is_demo=1' : '';
 // --- Load all CRM clients with MT5 login (including secondary accounts) ---
-$crmClients = dbRows("SELECT id, first_name, last_name, email, mt5_login FROM crm_clients WHERE mt5_login > 0 ORDER BY first_name, last_name");
+$crmClients = dbRows("SELECT id, first_name, last_name, email, mt5_login FROM crm_clients WHERE mt5_login > 0$_tmdc ORDER BY first_name, last_name");
 $loginToClient = [];
 foreach ($crmClients as $c) $loginToClient[(int)$c->mt5_login] = $c;
 
@@ -17,7 +19,7 @@ foreach ($crmClients as $c) $loginToClient[(int)$c->mt5_login] = $c;
 $secondaryAccts = dbRows("SELECT ca.mt5_login, c.id, c.first_name, c.last_name, c.email
     FROM crm_client_accounts ca
     JOIN crm_clients c ON c.id = ca.client_id
-    WHERE ca.status='active' AND ca.mt5_login != COALESCE(c.mt5_login,0)
+    WHERE ca.status='active' AND ca.mt5_login != COALESCE(c.mt5_login,0)$_tmdcj
     ORDER BY c.first_name, c.last_name");
 foreach ($secondaryAccts as $sa) {
     if (!isset($loginToClient[(int)$sa->mt5_login])) {

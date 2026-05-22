@@ -5,6 +5,19 @@ $client = require_client();
 
 $msg = $msgType = '';
 
+// Permission gate
+$_perms = getClientPermissions($client->id);
+if (!(int)$_perms->can_withdraw) {
+    $pageTitle = 'Withdrawal'; $pageSection = 'withdrawal';
+    ob_start(); ?>
+    <div class="page-hdr"><div><h1><i class="fa-solid fa-upload"></i>Request a Withdrawal</h1></div></div>
+    <div class="alert alert-warning" style="margin-top:16px">
+      <i class="fa-solid fa-lock"></i> <strong>Withdrawals are currently restricted on your account.</strong>
+      Please contact support if you believe this is an error.
+    </div>
+    <?php $content = ob_get_clean(); include __DIR__.'/_layout.php'; exit;
+}
+
 $minWd      = (float)(dbVal("SELECT `value` FROM crm_settings WHERE `key`='min_withdrawal'") ?: 10);
 $requireKyc = dbVal("SELECT `value` FROM crm_settings WHERE `key`='require_kyc'") === '1';
 
@@ -88,6 +101,13 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         dbExec("INSERT INTO crm_withdrawals (client_id,mt5_login,amount,method,bank_name,account_number,account_name,iban,swift_code,wallet_address,notes,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending')",
             [$client->id,$selectedLogin,$amount,$method,$bankName,$accountNum,$accountName,$iban,$swiftCode,$walletAddr,$notes]);
         notify('client',(int)$client->id,'Withdrawal Submitted','Your withdrawal request of $'.number_format($amount,2).' is pending review.');
+        notify('admin', 0, 'New Withdrawal Request', "{$client->first_name} {$client->last_name} requested \$".number_format($amount,2)." withdrawal.");
+        fireEventNotification('withdrawal_request',['client_id'=>$client->id,'amount'=>$amount,'method'=>$method]);
+        // Large withdrawal alert
+        $largeThreshold = (float)(setting('large_withdrawal_threshold','5000'));
+        if ($amount >= $largeThreshold) {
+            fireEventNotification('large_withdrawal',['client_id'=>$client->id,'amount'=>$amount,'threshold'=>$largeThreshold,'method'=>$method]);
+        }
         $msg='Withdrawal request submitted. Processing usually takes 1-3 business days.'; $msgType='success';
     } else {
         $msg = implode("\n",$errors); $msgType='danger';

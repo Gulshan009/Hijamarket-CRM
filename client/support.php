@@ -18,7 +18,11 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                 [$tid,$client->id,$message]);
             notify('admin',0,'New Support Ticket','Client '.$client->first_name.' opened ticket: '.$subject);
             fireEventNotification('ticket_opened',['client_id'=>$client->id,'subject'=>$subject,'ticket_id'=>$tid]);
-            header("Location: ticket_view.php?id=$tid&created=1"); exit;
+            if (isDemoMode()) {
+                $msg = 'Your support ticket has been submitted successfully.'; $msgType = 'success';
+            } else {
+                header("Location: ticket_view.php?id=$tid&created=1"); exit;
+            }
         } else { $msg='Subject and message are required.'; $msgType='danger'; }
     }
 }

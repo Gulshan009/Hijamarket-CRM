@@ -68,12 +68,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     // ── Run now ───────────────────────────────────────────────────────────────
     elseif ($action === 'run_now') {
         $id = (int)($_POST['id'] ?? 0);
-        $r  = dbRow("SELECT name FROM crm_scheduled_reports WHERE id=?", [$id]);
+        $r  = dbRow("SELECT * FROM crm_scheduled_reports WHERE id=?", [$id]);
         if ($r) {
-            dbAffect("UPDATE crm_scheduled_reports SET last_run_at=NOW() WHERE id=?", [$id]);
-            audit($admin->id,$admin->name,'REPORT_RUN_NOW','crm_scheduled_reports',$id,"Manually triggered report: {$r->name}");
-            $msg = "Report \"{$r->name}\" queued for immediate dispatch. The cron job will send it on next execution.";
-            $msgType = 'success';
+            $emails = json_decode($r->recipient_emails, true) ?? [];
+            if ($emails) {
+                // Determine date range
+                $now = new DateTimeImmutable('now');
+                [$startDate, $endDate] = match($r->date_range) {
+                    'day'      => [$now->modify('-1 day')->format('Y-m-d'), $now->modify('-1 day')->format('Y-m-d')],
+                    'week'     => [$now->modify('-7 days')->format('Y-m-d'), $now->modify('-1 day')->format('Y-m-d')],
+                    'month'    => [$now->modify('-30 days')->format('Y-m-d'), $now->modify('-1 day')->format('Y-m-d')],
+                    'curweek'  => [$now->modify('monday this week')->format('Y-m-d'), $now->format('Y-m-d')],
+                    'curmonth' => [$now->format('Y-m-01'), $now->format('Y-m-d')],
+                    default    => [$now->modify('-1 day')->format('Y-m-d'), $now->modify('-1 day')->format('Y-m-d')],
+                };
+                // Include the report generator
+                require_once __DIR__.'/cron_send_reports.php';
+                $csvContent = generateReportCSV($r->report_type, $startDate, $endDate);
+                $subject    = "[{$r->name}] Manual Report {$startDate}";
+                $brand      = defined('CRM_BRAND') ? CRM_BRAND : 'ForexCRM';
+                $body       = emailTemplate($r->name,
+                    "<p>This is a manually triggered report: <strong>{$r->name}</strong></p><p>Period: {$startDate} to {$endDate}</p>",
+                    $brand);
+                $ok = true;
+                foreach($emails as $email) {
+                    if (!filter_var($email,FILTER_VALIDATE_EMAIL)) continue;
+                    sendEmail($email, $subject, $body);
+                }
+                dbAffect("UPDATE crm_scheduled_reports SET last_run_at=NOW() WHERE id=?", [$id]);
+                audit($admin->id,$admin->name,'REPORT_RUN_NOW','crm_scheduled_reports',$id,"Manually triggered + emailed: {$r->name}");
+                $msg = "Report \"{$r->name}\" sent to ".implode(', ',$emails).".";
+                $msgType = 'success';
+            } else {
+                $msg = 'No recipient emails configured.'; $msgType = 'danger';
+            }
         }
     }
 }

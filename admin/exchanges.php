@@ -69,6 +69,7 @@ $page       = max(1, (int)($_GET['p'] ?? 1));
 $perPage    = 30;
 
 $where  = "WHERE 1=1"; $params = [];
+if (isDemoMode())                   { $where .= " AND c.is_demo=1"; }
 if ($fStatus && $fStatus !== 'all') { $where .= " AND e.status=?";             $params[] = $fStatus; }
 if ($fFromCurr)                     { $where .= " AND e.from_currency=?";       $params[] = $fFromCurr; }
 if ($fToCurr)                       { $where .= " AND e.to_currency=?";         $params[] = $fToCurr; }
@@ -111,11 +112,12 @@ $admins = dbRows("SELECT id, name FROM crm_admins ORDER BY name");
 // ── Detail modal: single exchange ─────────────────────────────────────────────
 $viewExchange = null;
 if (!empty($_GET['view'])) {
+    $_exvdc = isDemoMode() ? ' AND c.is_demo=1' : '';
     $viewExchange = dbRow("SELECT e.*, c.first_name, c.last_name, c.email, a.name AS admin_name
                            FROM crm_exchanges e
                            LEFT JOIN crm_clients c ON c.id=e.client_id
                            LEFT JOIN crm_admins a ON a.id=e.performed_by
-                           WHERE e.id=?", [(int)$_GET['view']]);
+                           WHERE e.id=?$_exvdc", [(int)$_GET['view']]);
 }
 
 $pageTitle = 'Currency Exchanges'; $pageSection = 'exchanges';

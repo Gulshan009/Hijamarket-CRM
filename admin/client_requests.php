@@ -50,7 +50,9 @@ $search   = trim($_GET['q'] ?? '');
 $page     = max(1,(int)($_GET['page']??1));
 $perPage  = 25;
 
+$_dcr = isDemoMode() ? " AND r.client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)" : '';
 $where = ['1=1']; $params = [];
+if (isDemoMode()) { $where[] = 'c.is_demo=1'; }
 if ($filter && $filter !== 'all') { $where[] = 'r.status=?'; $params[] = $filter; }
 if ($typeFilter) { $where[] = 'r.request_type=?'; $params[] = $typeFilter; }
 if ($search) {
@@ -66,7 +68,7 @@ $requests= dbRows("SELECT r.*,c.first_name,c.last_name,c.email,a.name AS resolve
                    LEFT JOIN crm_admins a ON a.id=r.resolved_by
                    WHERE $whereStr ORDER BY r.created_at DESC LIMIT $perPage OFFSET ".(($page-1)*$perPage),$params);
 $pages   = max(1,ceil($total/$perPage));
-$pending = (int)dbVal("SELECT COUNT(*) FROM crm_client_requests WHERE status='pending'");
+$pending = (int)dbVal("SELECT COUNT(*) FROM crm_client_requests WHERE status='pending'$_dcr");
 
 $requestTypes = ['account','address','archive','avatar','deposit','payout','exchange','transfer','internal_transfer','verification','client_test','ib_enrollment','payment_assistance','other'];
 

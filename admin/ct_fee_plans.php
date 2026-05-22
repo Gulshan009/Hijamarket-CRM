@@ -210,14 +210,15 @@ $recLimit  = 50;
 $recOffset = ($recPage - 1) * $recLimit;
 $recStatus = $_GET['rstatus'] ?? '';
 $recWhere  = $recStatus ? "WHERE fr.status='" . ($recStatus === 'collected' ? 'collected' : ($recStatus === 'failed' ? 'failed' : 'pending')) . "'" : '';
-$recTotal  = (int)dbVal("SELECT COUNT(*) FROM ct_fee_records fr $recWhere");
+$_fpdemo = isDemoMode() ? (($recWhere ? ' AND ' : 'WHERE ') . 'c.is_demo=1') : '';
+$recTotal  = (int)dbVal("SELECT COUNT(*) FROM ct_fee_records fr LEFT JOIN crm_clients c ON c.id=fr.client_id $recWhere$_fpdemo");
 $feeRecords = dbRows(
     "SELECT fr.*, c.first_name, c.last_name, c.email,
             m.display_name AS master_name, m.mt5_login AS master_mt5
      FROM ct_fee_records fr
      LEFT JOIN crm_clients c ON c.id = fr.client_id
      LEFT JOIN ct_master_profiles m ON m.id = fr.master_profile_id
-     $recWhere
+     $recWhere$_fpdemo
      ORDER BY fr.created_at DESC LIMIT $recLimit OFFSET $recOffset"
 );
 

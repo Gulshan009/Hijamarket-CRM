@@ -50,21 +50,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check_ajax()) {
         exit;
 
     } elseif ($act === 'poll_sessions') {
+        $_lcdemo = isDemoMode() ? ' AND c.is_demo=1' : '';
         $sessions = dbRows("SELECT s.*, c.first_name, c.last_name, c.email,
             (SELECT COUNT(*) FROM crm_chat_messages WHERE session_id=s.id AND is_read=0 AND sender_type='client') AS unread,
             (SELECT message FROM crm_chat_messages WHERE session_id=s.id ORDER BY id DESC LIMIT 1) AS last_message
             FROM crm_chat_sessions s JOIN crm_clients c ON c.id=s.client_id
-            WHERE s.status IN ('waiting','active') ORDER BY s.started_at DESC LIMIT 30");
+            WHERE s.status IN ('waiting','active')$_lcdemo ORDER BY s.started_at DESC LIMIT 30");
         echo json_encode(['sessions'=>$sessions]);
         exit;
     }
 }
 
+$_lcdemo2 = isDemoMode() ? ' AND c.is_demo=1' : '';
 // ── Initial data ────────────────────────────────────────────────────────────
 $sessions = dbRows("SELECT s.*, c.first_name, c.last_name, c.email,
     (SELECT COUNT(*) FROM crm_chat_messages WHERE session_id=s.id AND is_read=0 AND sender_type='client') AS unread
     FROM crm_chat_sessions s JOIN crm_clients c ON c.id=s.client_id
-    WHERE s.status IN ('waiting','active') ORDER BY s.started_at DESC LIMIT 30");
+    WHERE s.status IN ('waiting','active')$_lcdemo2 ORDER BY s.started_at DESC LIMIT 30");
 
 $stats = dbRow("SELECT
     SUM(status='waiting') AS waiting,

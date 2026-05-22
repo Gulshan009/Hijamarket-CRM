@@ -14,26 +14,31 @@ $dateTo   = $custom ? ($_GET['to']   ?? date('Y-m-d')) : date('Y-m-d');
 $prevFrom = date('Y-m-d', strtotime($dateFrom) - (strtotime($dateTo) - strtotime($dateFrom)));
 $prevTo   = date('Y-m-d', strtotime($dateFrom) - 86400);
 
+// ── Demo scope helpers ─────────────────────────────────────────────────────
+$_ac  = isDemoMode() ? ' AND is_demo=1' : '';
+$_ad  = isDemoMode() ? ' AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
+$_adj = isDemoMode() ? ' AND c.is_demo=1' : '';
+
 // ── KPI cards ──────────────────────────────────────────────────────────────
-$totalClients    = (int)dbVal("SELECT COUNT(*) FROM crm_clients");
-$newClients      = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE(created_at) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
-$prevNewClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE(created_at) BETWEEN ? AND ?", [$prevFrom, $prevTo]);
+$totalClients    = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE 1=1$_ac");
+$newClients      = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE(created_at) BETWEEN ? AND ?$_ac", [$dateFrom, $dateTo]);
+$prevNewClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE(created_at) BETWEEN ? AND ?$_ac", [$prevFrom, $prevTo]);
 
-$totalDeposited  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
-$prevDeposited   = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?", [$prevFrom, $prevTo]);
+$totalDeposited  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad", [$dateFrom, $dateTo]);
+$prevDeposited   = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad", [$prevFrom, $prevTo]);
 
-$totalWithdrawn  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
+$totalWithdrawn  = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad", [$dateFrom, $dateTo]);
 $netFlow         = $totalDeposited - $totalWithdrawn;
 
-$activeTraders   = (int)dbVal("SELECT COUNT(DISTINCT client_id) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
+$activeTraders   = (int)dbVal("SELECT COUNT(DISTINCT client_id) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad", [$dateFrom, $dateTo]);
 
-$newLeads        = (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE DATE(created_at) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
-$convertedLeads  = (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status='live_funded' AND DATE(COALESCE(last_activity_at, created_at)) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
+$newLeads        = isDemoMode() ? 0 : (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE DATE(created_at) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
+$convertedLeads  = isDemoMode() ? 0 : (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status='live_funded' AND DATE(COALESCE(last_activity_at, created_at)) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
 $convRate        = $newLeads > 0 ? round($convertedLeads / $newLeads * 100, 1) : 0;
 
-$openTickets     = (int)dbVal("SELECT COUNT(*) FROM crm_tickets WHERE status='open'");
-$pendingKyc      = (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending'");
-$pendingDep      = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'");
+$openTickets     = (int)dbVal("SELECT COUNT(*) FROM crm_tickets WHERE status='open'" . (isDemoMode() ? " AND user_id IN (SELECT id FROM crm_clients WHERE is_demo=1)" : ''));
+$pendingKyc      = (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending'$_ad");
+$pendingDep      = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending'$_ad");
 
 // ── Pct change helper ──────────────────────────────────────────────────────
 function pctChange(float $prev, float $curr): string {
@@ -50,26 +55,26 @@ $trendRows = dbRows("
     SELECT d.day, COALESCE(dep.total,0) AS deposits, COALESCE(wd.total,0) AS withdrawals
     FROM (
         SELECT DATE(created_at) AS day FROM crm_deposits
-        WHERE DATE(created_at) BETWEEN ? AND ?
+        WHERE DATE(created_at) BETWEEN ? AND ?$_ad
         UNION SELECT DATE(created_at) FROM crm_withdrawals
-        WHERE DATE(created_at) BETWEEN ? AND ?
+        WHERE DATE(created_at) BETWEEN ? AND ?$_ad
     ) d
-    LEFT JOIN (SELECT DATE(created_at) AS day, SUM(amount) AS total FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ? GROUP BY DATE(created_at)) dep ON dep.day=d.day
-    LEFT JOIN (SELECT DATE(created_at) AS day, SUM(amount) AS total FROM crm_withdrawals WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ? GROUP BY DATE(created_at)) wd ON wd.day=d.day
+    LEFT JOIN (SELECT DATE(created_at) AS day, SUM(amount) AS total FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad GROUP BY DATE(created_at)) dep ON dep.day=d.day
+    LEFT JOIN (SELECT DATE(created_at) AS day, SUM(amount) AS total FROM crm_withdrawals WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad GROUP BY DATE(created_at)) wd ON wd.day=d.day
     ORDER BY d.day ASC",
     [$dateFrom,$dateTo,$dateFrom,$dateTo,$dateFrom,$dateTo,$dateFrom,$dateTo]);
 
 // ── Client growth (monthly, last 12 months) ───────────────────────────────
 $growthRows = dbRows("
     SELECT DATE_FORMAT(created_at,'%Y-%m') AS mo, COUNT(*) AS cnt
-    FROM crm_clients WHERE created_at >= DATE_SUB(NOW(), INTERVAL 12 MONTH)
+    FROM crm_clients WHERE created_at >= DATE_SUB(NOW(), INTERVAL 12 MONTH)$_ac
     GROUP BY mo ORDER BY mo ASC");
 
 // ── Deposit volume by country ─────────────────────────────────────────────
 $countryRows = dbRows("
     SELECT c.country, COUNT(DISTINCT d.client_id) AS clients, SUM(d.amount) AS volume
     FROM crm_deposits d JOIN crm_clients c ON c.id=d.client_id
-    WHERE d.status='approved' AND DATE(d.created_at) BETWEEN ? AND ?
+    WHERE d.status='approved' AND DATE(d.created_at) BETWEEN ? AND ?$_adj
     GROUP BY c.country ORDER BY volume DESC LIMIT 10",
     [$dateFrom, $dateTo]);
 
@@ -77,23 +82,23 @@ $countryRows = dbRows("
 $funnelStages = ['new','contacted','qualified','demo_funded','live_funded'];
 $funnelCounts = [];
 foreach ($funnelStages as $s) {
-    $funnelCounts[$s] = (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status=?", [$s]);
+    $funnelCounts[$s] = isDemoMode() ? 0 : (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status=?", [$s]);
 }
 
 // ── Top deposit methods ───────────────────────────────────────────────────
 $methodRows = dbRows("
     SELECT method, COUNT(*) AS cnt, SUM(amount) AS vol
-    FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?
+    FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad
     GROUP BY method ORDER BY vol DESC LIMIT 8",
     [$dateFrom, $dateTo]);
 
 // ── KYC conversion rate ───────────────────────────────────────────────────
-$kycTotal    = (int)dbVal("SELECT COUNT(*) FROM crm_clients");
-$kycApproved = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='approved'");
+$kycTotal    = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE 1=1$_ac");
+$kycApproved = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='approved'$_ac");
 $kycPct      = $kycTotal > 0 ? round($kycApproved / $kycTotal * 100) : 0;
 
 // ── Avg deposit value ────────────────────────────────────────────────────
-$avgDeposit = (float)dbVal("SELECT AVG(amount) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?", [$dateFrom, $dateTo]);
+$avgDeposit = (float)dbVal("SELECT AVG(amount) FROM crm_deposits WHERE status='approved' AND DATE(created_at) BETWEEN ? AND ?$_ad", [$dateFrom, $dateTo]);
 
 ob_start();
 ?>

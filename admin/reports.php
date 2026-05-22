@@ -3,6 +3,11 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
+if (isDemoMode() && (isset($_GET['download_xlsx']) || isset($_GET['download_pdf']) || isset($_GET['download_csv']))) {
+    header('Content-Type: application/json');
+    echo json_encode(['error' => 'Data exports are disabled in demo mode.']); exit;
+}
+
 // --- XLSX Export (generated server-side from CRM database) ---
 if (isset($_GET['download_xlsx'])) {
     // Auth via require_admin() is sufficient for GET downloads.
@@ -322,48 +327,52 @@ if (isset($_GET['download_xlsx'])) {
     exit;
 }
 
+$_rdc  = isDemoMode() ? ' AND is_demo=1' : '';
+$_rdcd = isDemoMode() ? " AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)" : '';
+$_rdib = isDemoMode() ? ' AND is_demo=1' : '';
+
 // --- Summary stats ---
-$totalDep = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved'");
-$totalWit = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved'");
-$totalIbWit = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_ib_withdrawals WHERE status='approved'");
+$totalDep = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved'$_rdcd");
+$totalWit = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved'$_rdcd");
+$totalIbWit = isDemoMode() ? 0 : (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_ib_withdrawals WHERE status='approved'");
 $netInvestment = $totalDep - $totalWit - $totalIbWit;
-$totalClients = (int)dbVal("SELECT COUNT(*) FROM crm_clients");
-$totalIBs     = (int)dbVal("SELECT COUNT(*) FROM crm_ibs WHERE status='active'");
-$monthDep     = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND MONTH(processed_at)=MONTH(NOW()) AND YEAR(processed_at)=YEAR(NOW())");
-$monthWit     = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND MONTH(processed_at)=MONTH(NOW()) AND YEAR(processed_at)=YEAR(NOW())");
+$totalClients = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE 1=1$_rdc");
+$totalIBs     = (int)dbVal("SELECT COUNT(*) FROM crm_ibs WHERE status='active'$_rdib");
+$monthDep     = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND MONTH(processed_at)=MONTH(NOW()) AND YEAR(processed_at)=YEAR(NOW())$_rdcd");
+$monthWit     = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND MONTH(processed_at)=MONTH(NOW()) AND YEAR(processed_at)=YEAR(NOW())$_rdcd");
 
 // --- Monthly data (last 12 months) ---
 $monthLabels=$depArr=$witArr=$regArr=[];
 for ($i=11;$i>=0;$i--) {
     $m = date('Y-m', strtotime("-$i months"));
     $monthLabels[] = date('M y', strtotime("-$i months"));
-    $depArr[] = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE_FORMAT(processed_at,'%Y-%m')=?",[$m]);
-    $witArr[] = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE_FORMAT(processed_at,'%Y-%m')=?",[$m]);
-    $regArr[] = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE_FORMAT(created_at,'%Y-%m')=?",[$m]);
+    $depArr[] = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_deposits WHERE status='approved' AND DATE_FORMAT(processed_at,'%Y-%m')=?$_rdcd",[$m]);
+    $witArr[] = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_withdrawals WHERE status='approved' AND DATE_FORMAT(processed_at,'%Y-%m')=?$_rdcd",[$m]);
+    $regArr[] = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE DATE_FORMAT(created_at,'%Y-%m')=?$_rdc",[$m]);
 }
 
 // --- Top clients ---
-$topClients = dbRows("SELECT c.id,c.first_name,c.last_name,c.email,c.country,IFNULL(SUM(d.amount),0) AS total_dep FROM crm_clients c LEFT JOIN crm_deposits d ON d.client_id=c.id AND d.status='approved' GROUP BY c.id ORDER BY total_dep DESC LIMIT 10");
+$topClients = dbRows("SELECT c.id,c.first_name,c.last_name,c.email,c.country,IFNULL(SUM(d.amount),0) AS total_dep FROM crm_clients c LEFT JOIN crm_deposits d ON d.client_id=c.id AND d.status='approved' WHERE 1=1$_rdc GROUP BY c.id ORDER BY total_dep DESC LIMIT 10");
 
 // --- IB performance ---
 $topIBs = dbRows("SELECT i.id,i.name,i.email,i.referral_code,i.total_commission,
     (SELECT COUNT(*) FROM crm_clients c WHERE c.ib_id=i.id) AS clients
-    FROM crm_ibs i WHERE i.status='active' ORDER BY i.total_commission DESC LIMIT 10");
+    FROM crm_ibs i WHERE i.status='active'$_rdib ORDER BY i.total_commission DESC LIMIT 10");
 
 // --- KYC stats ---
-$kycNone     = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='none'");
-$kycPending  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='pending'");
-$kycApproved = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='approved'");
-$kycRejected = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='rejected'");
+$kycNone     = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='none'$_rdc");
+$kycPending  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='pending'$_rdc");
+$kycApproved = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='approved'$_rdc");
+$kycRejected = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE kyc_status='rejected'$_rdc");
 
 // --- Country distribution ---
-$countries = dbRows("SELECT country, COUNT(*) AS cnt FROM crm_clients WHERE country!='' GROUP BY country ORDER BY cnt DESC LIMIT 8");
+$countries = dbRows("SELECT country, COUNT(*) AS cnt FROM crm_clients WHERE country!=''$_rdc GROUP BY country ORDER BY cnt DESC LIMIT 8");
 
 // --- Deposit methods breakdown ---
-$methods = dbRows("SELECT method, COUNT(*) AS cnt, SUM(amount) AS total FROM crm_deposits WHERE status='approved' AND method!='' GROUP BY method ORDER BY total DESC LIMIT 6");
+$methods = dbRows("SELECT method, COUNT(*) AS cnt, SUM(amount) AS total FROM crm_deposits WHERE status='approved' AND method!=''$_rdcd GROUP BY method ORDER BY total DESC LIMIT 6");
 
 // --- Lead Pipeline ---
-$leadsByStatus  = dbRows("SELECT status, COUNT(*) AS cnt FROM crm_leads GROUP BY status ORDER BY FIELD(status,'new','contacted','qualified','converted','lost')");
+$leadsByStatus = isDemoMode() ? [] : dbRows("SELECT status, COUNT(*) AS cnt FROM crm_leads GROUP BY status ORDER BY FIELD(status,'new','contacted','qualified','converted','lost')");
 $leadsBySource  = dbRows("SELECT source, COUNT(*) AS cnt FROM crm_leads GROUP BY source ORDER BY cnt DESC");
 $totalLeads     = (int)dbVal("SELECT COUNT(*) FROM crm_leads");
 $convertedLeads = (int)dbVal("SELECT COUNT(*) FROM crm_leads WHERE status='converted'");

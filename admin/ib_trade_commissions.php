@@ -52,12 +52,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
 }
 
 // ── Data ─────────────────────────────────────────────────────────────────────
+$_itcdc = isDemoMode() ? ' AND c.is_demo=1' : '';
 $clients = dbRows(
     "SELECT c.id, c.first_name, c.last_name, c.mt5_login, c.mt5_group, c.ib_id,
             i.name AS ib_name
      FROM crm_clients c
      LEFT JOIN crm_ibs i ON i.id = c.ib_id
-     WHERE c.mt5_login > 0 AND c.ib_id > 0
+     WHERE c.mt5_login > 0 AND c.ib_id > 0$_itcdc
      ORDER BY c.first_name, c.last_name"
 );
 

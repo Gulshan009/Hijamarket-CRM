@@ -1,5 +1,6 @@
 <?php
 function require_ib(): object {
+    demoExpireCheck();
     if (empty($_SESSION['crm_ib_id'])) {
         header('Location: '.IB_BASE.'/login.php');
         exit;

@@ -22,11 +22,12 @@ $admin = require_admin();
 // ── AJAX: Get list of clients to process ──────────────────────────────────────
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'clients') {
     header('Content-Type: application/json');
+    $_rcdemo = isDemoMode() ? ' AND c.is_demo=1' : '';
     $rows = dbRows(
         "SELECT c.id, c.first_name, c.last_name, c.mt5_login, c.mt5_group, c.ib_id, i.name AS ib_name
          FROM crm_clients c
          JOIN crm_ibs i ON i.id = c.ib_id AND i.status = 'active'
-         WHERE c.mt5_login > 0 AND c.ib_id > 0
+         WHERE c.mt5_login > 0 AND c.ib_id > 0$_rcdemo
          ORDER BY c.id"
     );
     // Also include secondary accounts

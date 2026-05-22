@@ -165,8 +165,9 @@ ob_start();
 // View specific contest leaderboard
 if ($viewId) {
     $contest   = dbRow("SELECT * FROM crm_contests WHERE id=?", [$viewId]);
+    $_cntdc = isDemoMode() ? ' AND c.is_demo=1' : '';
     $leaders   = dbRows("SELECT p.*, c.first_name, c.last_name FROM crm_contest_participants p
-        JOIN crm_clients c ON c.id=p.client_id WHERE p.contest_id=? ORDER BY p.rank ASC LIMIT 100", [$viewId]);
+        JOIN crm_clients c ON c.id=p.client_id WHERE p.contest_id=?$_cntdc ORDER BY p.rank ASC LIMIT 100", [$viewId]);
     if ($contest && $leaders):
 ?>
 <div class="card">

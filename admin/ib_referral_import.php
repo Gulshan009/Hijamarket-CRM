@@ -7,12 +7,22 @@ require __DIR__.'/../config.php';
 require __DIR__.'/_auth.php';
 $admin = require_admin();
 
+if (isDemoMode()) { header('Location: index.php'); exit; }
+
 // ── Old CRM DB connection ──────────────────────────────
 try {
     $old_db = new PDO('mysql:host=localhost;dbname=old_crm;charset=utf8', 'root', '',
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ]);
 } catch (Exception $e) {
-    die('<div class="alert alert-danger">Cannot connect to old_crm database: '.e($e->getMessage()).'</div>');
+    $pageTitle = 'Import Referrals'; $pageSection = 'ibs';
+    ob_start(); ?>
+    <div class="page-hdr"><div><h1><i class="fa-solid fa-code-branch"></i> Import Referrals</h1></div></div>
+    <div class="alert alert-warning"><i class="fa-solid fa-triangle-exclamation"></i>
+      <strong>Legacy migration tool — not needed.</strong>
+      The <code>old_crm</code> database is not present on this server. This tool was used during the initial CRM migration and is no longer required.
+      <br>All referral relationships should be managed via <a href="ibs" class="alert-link">IB Partners</a>.
+    </div>
+    <?php $content = ob_get_clean(); include __DIR__.'/_layout.php'; exit;
 }
 
 // ── MLM DB connection ──────────────────────────────────

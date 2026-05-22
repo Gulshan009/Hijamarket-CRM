@@ -57,7 +57,7 @@ $levels = dbRows("SELECT l.*,(SELECT COUNT(*) FROM crm_clients c WHERE c.kyc_lev
 $editLevel = null;
 if (isset($_GET['edit'])) { $editLevel = dbRow("SELECT * FROM crm_kyc_levels WHERE id=?",[(int)$_GET['edit']]); }
 
-$pageTitle='KYC Verification Levels'; $pageSection='kyc';
+$pageTitle='KYC Verification Levels'; $pageSection='kyc_levels';
 ob_start(); ?>
 
 <div class="page-hdr">

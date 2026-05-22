@@ -49,8 +49,12 @@ if ($allDone) {
     $firstDone = min(array_map(fn($s) => $s->completed_at ? strtotime($s->completed_at) : time(), $steps));
     if (time() - $firstDone > 7 * 86400) return;
 }
+
+// Respect manual dismissal (session-level, resets on next login)
+$dismissKey = 'onboarding_dismissed_'.$client->id;
+if (!empty($_SESSION[$dismissKey])) return;
 ?>
-<div style="margin-bottom:20px;background:var(--card);border:1px solid var(--bor);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden">
+<div id="onboarding-widget" style="margin-bottom:20px;background:var(--card);border:1px solid var(--bor);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden">
   <div style="padding:18px 22px;border-bottom:1px solid var(--bor);display:flex;align-items:center;justify-content:space-between;gap:12px">
     <div>
       <div style="font-weight:700;font-size:14px">
@@ -58,8 +62,9 @@ if ($allDone) {
       </div>
       <div style="font-size:12px;color:var(--fg2);margin-top:2px"><?= $completed ?> of <?= $total ?> steps completed</div>
     </div>
-    <div style="text-align:right;min-width:80px">
+    <div style="display:flex;align-items:center;gap:12px">
       <div style="font-size:20px;font-weight:800;color:var(--acc)"><?= $pct ?>%</div>
+      <button onclick="dismissOnboarding()" title="Hide checklist" style="background:none;border:none;cursor:pointer;color:var(--fg2);font-size:16px;padding:4px;line-height:1"><i class="fa-solid fa-xmark"></i></button>
     </div>
   </div>
   <!-- Progress bar -->
@@ -83,7 +88,10 @@ if ($allDone) {
         <?php endif; ?>
       </div>
       <?php if ($done): ?>
-      <span class="badge badge-green badge-nd" style="font-size:10px">Done</span>
+        <div style="text-align:right">
+          <span class="badge badge-green badge-nd" style="font-size:10px">Done</span>
+          <?php if ($s->reward_text): ?><div style="font-size:10px;color:var(--green);margin-top:3px"><?= e($s->reward_text) ?></div><?php endif; ?>
+        </div>
       <?php else: ?>
       <span class="badge badge-orange badge-nd" style="font-size:10px">Pending</span>
       <?php endif; ?>
@@ -91,3 +99,10 @@ if ($allDone) {
     <?php endforeach; ?>
   </div>
 </div>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE, ENT_QUOTES) : '' ?>">
+function dismissOnboarding() {
+  var w = document.getElementById('onboarding-widget');
+  if (w) { w.style.transition='opacity .3s'; w.style.opacity='0'; setTimeout(function(){ w.remove(); },300); }
+  fetch('ajax_dismiss_onboarding.php', {method:'POST', headers:{'X-Requested-With':'XMLHttpRequest','X-CSRF-Token':document.querySelector('meta[name=csrf-token]')?.content||''}});
+}
+</script>

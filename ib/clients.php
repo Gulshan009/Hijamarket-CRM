@@ -62,7 +62,8 @@ $activeIds = ($levelFilter > 0 && isset($levelIbMap[$levelFilter]))
     ? $levelIbMap[$levelFilter]
     : $allIbIds;
 $ph2    = implode(',', $activeIds);
-$where  = "WHERE c.ib_id IN($ph2)";
+$_ibcldc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$where  = "WHERE c.ib_id IN($ph2)$_ibcldc";
 $params = [];
 if ($search) {
     $where .= ' AND (c.first_name LIKE ? OR c.last_name LIKE ? OR c.email LIKE ?)';
@@ -85,7 +86,9 @@ $clients = $ibLevelMap ? dbRows(
             c.mt5_login, c.created_at, c.ib_id,
             $lvlCase AS client_level,
             COALESCE((SELECT SUM(d.amount) FROM crm_deposits d WHERE d.client_id=c.id AND d.status='approved'),0) AS total_dep,
-            COALESCE((SELECT SUM(ic.amount) FROM crm_ib_commissions ic WHERE ic.client_id=c.id AND ic.ib_id=?),0) AS my_commission
+            COALESCE((SELECT SUM(w.amount) FROM crm_withdrawals w WHERE w.client_id=c.id AND w.status='approved'),0) AS total_wd,
+            COALESCE((SELECT SUM(ic.amount) FROM crm_ib_commissions ic WHERE ic.client_id=c.id AND ic.ib_id=?),0) AS my_commission,
+            COALESCE((SELECT SUM(ic.lots) FROM crm_ib_commissions ic WHERE ic.client_id=c.id AND ic.commission_type='trade'),0) AS total_lots
      FROM crm_clients c $where
      ORDER BY client_level ASC, c.created_at DESC
      LIMIT $perPage OFFSET $offset",
@@ -191,9 +194,12 @@ ob_start();
         <th>MT5 Login</th>
         <th style="color:var(--green)">Balance</th>
         <th style="color:#38bdf8">Equity</th>
-        <th>P&amp;L</th>
+        <th>Open P&amp;L</th>
         <th>Status</th><th>KYC</th>
-        <th>Deposits</th><th>Commission</th><th>Joined</th>
+        <th>Deposits</th>
+        <th>Withdrawals</th>
+        <th style="color:#a78bfa">Lots Traded</th>
+        <th>My Comm.</th><th>Joined</th>
       </tr></thead>
       <tbody>
       <?php foreach($clients as $c):
@@ -231,6 +237,8 @@ ob_start();
         <td><?= badge($c->status) ?></td>
         <td><?= badge($c->kyc_status) ?></td>
         <td style="font-weight:600;color:var(--green)"><?= money($c->total_dep) ?></td>
+        <td style="font-size:.83rem;color:#ef4444;font-weight:600"><?= $c->total_wd > 0 ? money($c->total_wd) : '—' ?></td>
+        <td style="font-weight:700;color:#a78bfa;font-size:.85rem"><?= $c->total_lots > 0 ? number_format((float)$c->total_lots, 2) : '—' ?></td>
         <td style="font-weight:600;color:var(--ora)"><?= money($c->my_commission) ?></td>
         <td style="font-size:.8rem;color:var(--fg2)"><?= date('d M Y', strtotime($c->created_at)) ?></td>
       </tr>

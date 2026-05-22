@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920">
+<title>MT5Solution – KYC Review Queue</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:#EEF1F6;width:1920px;height:1080px;overflow:hidden;display:flex;}
+.sb{width:256px;height:100%;background:#0D1526;display:flex;flex-direction:column;flex-shrink:0;box-shadow:2px 0 12px rgba(0,0,0,0.18);}
+.sb-head{padding:24px 22px 20px;border-bottom:1px solid rgba(255,255,255,0.07);}
+.logo-row{display:flex;align-items:center;gap:11px;}
+.logo-mark{width:38px;height:38px;flex-shrink:0;}
+.logo-txt .l1{font-size:17px;font-weight:800;color:#fff;letter-spacing:-0.4px;line-height:1.1;}
+.logo-txt .l1 span{color:#F5A623;}
+.logo-txt .l2{font-size:7.5px;color:#F5A623;letter-spacing:2px;font-weight:700;text-transform:uppercase;margin-top:3px;}
+.sec-lbl{font-size:9.5px;color:rgba(255,255,255,0.25);letter-spacing:1.8px;font-weight:700;text-transform:uppercase;padding:20px 22px 7px;}
+.ni{display:flex;align-items:center;gap:11px;padding:10px 22px;color:rgba(255,255,255,0.52);font-size:13.5px;font-weight:500;cursor:pointer;}
+.ni.active{background:linear-gradient(90deg,rgba(26,115,232,0.22),rgba(26,115,232,0.04));color:#fff;border-right:3px solid #1A73E8;}
+.ni.active .ic{background:#1A73E8;}
+.ic{width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,0.07);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.nb{margin-left:auto;background:#EF4444;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;}
+.sb-foot{padding:18px 22px;border-top:1px solid rgba(255,255,255,0.07);margin-top:auto;}
+.adm{display:flex;align-items:center;gap:10px;}
+.adm-av{width:34px;height:34px;background:#1A73E8;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;}
+.adm-n{font-size:13px;font-weight:600;color:rgba(255,255,255,0.9);}
+.adm-r{font-size:11px;color:rgba(255,255,255,0.38);}
+
+/* main */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.topbar{height:64px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 34px;border-bottom:1px solid #E8ECF1;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.04);}
+.pg-t{font-size:19px;font-weight:700;color:#1A202C;}
+.pg-s{font-size:12.5px;color:#A0AEC0;margin-top:1px;}
+.tb-r{display:flex;align-items:center;gap:14px;}
+.srch{display:flex;align-items:center;gap:8px;background:#F7F9FC;border:1px solid #E8ECF1;border-radius:10px;padding:9px 15px;width:260px;}
+.srch span{font-size:13px;color:#CBD5E0;}
+.tb-btn{width:38px;height:38px;border-radius:10px;background:#F7F9FC;border:1px solid #E8ECF1;display:flex;align-items:center;justify-content:center;position:relative;}
+.bdot{position:absolute;top:6px;right:6px;width:8px;height:8px;background:#EF4444;border-radius:50%;border:2px solid #fff;}
+.upill{display:flex;align-items:center;gap:9px;padding:7px 13px;background:#F7F9FC;border:1px solid #E8ECF1;border-radius:10px;}
+.upill-av{width:28px;height:28px;background:linear-gradient(135deg,#1A73E8,#0D47A1);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;}
+.upill span{font-size:13px;font-weight:500;color:#2D3748;}
+
+.body-area{flex:1;display:flex;overflow:hidden;}
+
+/* Queue area */
+.queue{flex:1;display:flex;flex-direction:column;padding:28px 0 28px 34px;gap:18px;overflow:hidden;}
+.queue-header{display:flex;align-items:center;justify-content:space-between;padding-right:28px;}
+.qh-left h2{font-size:16px;font-weight:700;color:#1A202C;}
+.qh-left p{font-size:12.5px;color:#94A3B8;margin-top:2px;}
+.qh-right{display:flex;gap:10px;}
+.filter-btn{display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;font-size:13px;color:#4A5568;font-weight:500;cursor:pointer;}
+.filter-btn.active{background:#1A73E8;color:#fff;border-color:#1A73E8;}
+.queue-card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,0.06),0 3px 10px rgba(0,0,0,0.03);overflow:hidden;flex:1;}
+
+/* Table */
+table{width:100%;border-collapse:collapse;}
+th{font-size:11px;color:#94A3B8;font-weight:700;text-transform:uppercase;letter-spacing:0.7px;text-align:left;padding:13px 20px;background:#F8FAFC;border-bottom:1px solid #F1F5F9;}
+td{font-size:13.5px;color:#2D3748;padding:15px 20px;border-bottom:1px solid #F8FAFC;}
+tr:last-child td{border-bottom:none;}
+tr.selected td{background:#EFF6FF;}
+.uc{display:flex;align-items:center;gap:10px;}
+.mav{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex-shrink:0;}
+.un{font-size:13.5px;font-weight:600;color:#1A202C;}
+.ue{font-size:11.5px;color:#94A3B8;}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:20px;font-size:11.5px;font-weight:600;}
+.bp{background:#FFFBEB;color:#D97706;}
+.bur{background:#EFF6FF;color:#2563EB;}
+.bs{background:#ECFDF5;color:#059669;}
+.bdm{background:#FEF2F2;color:#DC2626;}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;}
+.dp{background:#D97706;}.dur{background:#2563EB;}.ds{background:#059669;}.ddm{background:#DC2626;}
+
+.flag{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:#4A5568;}
+.flag-circle{width:20px;height:14px;border-radius:3px;font-size:9px;display:flex;align-items:center;justify-content:center;font-weight:700;color:white;}
+
+.action-btn{padding:7px 14px;border-radius:8px;border:none;font-size:12.5px;font-weight:600;cursor:pointer;}
+.btn-review{background:#1A73E8;color:#fff;}
+.btn-cont{background:#F0F7FF;color:#1A73E8;border:1px solid #BFDBFE;}
+.btn-req{background:#FFF7ED;color:#C2410C;border:1px solid #FED7AA;}
+.btn-view{background:#F8FAFC;color:#64748B;border:1px solid #E2E8F0;}
+
+/* DETAIL PANEL */
+.panel{width:420px;height:100%;background:#fff;border-left:1px solid #E8ECF1;display:flex;flex-direction:column;flex-shrink:0;overflow:hidden;}
+.panel-head{padding:22px 26px;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;justify-content:space-between;}
+.panel-head h3{font-size:15px;font-weight:700;color:#1A202C;}
+.close-btn{width:28px;height:28px;background:#F8FAFC;border-radius:7px;display:flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid #E2E8F0;}
+.panel-body{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:20px;}
+.user-hero{display:flex;align-items:center;gap:14px;padding:18px;background:#F8FAFC;border-radius:12px;border:1px solid #F1F5F9;}
+.hero-av{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563EB,#1A73E8);display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:700;}
+.hero-n{font-size:15.5px;font-weight:700;color:#1A202C;}
+.hero-e{font-size:12.5px;color:#94A3B8;margin-top:2px;}
+.hero-d{font-size:12px;color:#94A3B8;margin-top:1px;}
+.info-row{display:flex;gap:12px;}
+.info-item{flex:1;padding:12px 14px;background:#F8FAFC;border-radius:10px;border:1px solid #F1F5F9;}
+.info-lbl{font-size:10.5px;color:#94A3B8;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:4px;}
+.info-val{font-size:13px;font-weight:600;color:#1A202C;}
+.doc-section h4{font-size:13px;font-weight:700;color:#1A202C;margin-bottom:10px;}
+.passport-mock{width:100%;height:130px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);border-radius:10px;position:relative;overflow:hidden;padding:14px 18px;display:flex;flex-direction:column;justify-content:space-between;}
+.passport-mock::before{content:'';position:absolute;right:-20px;top:-20px;width:120px;height:120px;border:20px solid rgba(255,255,255,0.05);border-radius:50%;}
+.passport-mock::after{content:'';position:absolute;right:20px;bottom:-30px;width:100px;height:100px;border:15px solid rgba(255,255,255,0.04);border-radius:50%;}
+.pp-top{display:flex;justify-content:space-between;align-items:flex-start;}
+.pp-country{font-size:10px;color:rgba(255,255,255,0.6);font-weight:700;letter-spacing:2px;text-transform:uppercase;}
+.pp-type{font-size:9px;color:rgba(255,255,255,0.4);background:rgba(255,255,255,0.1);padding:3px 8px;border-radius:4px;font-weight:600;}
+.pp-face{width:38px;height:45px;background:rgba(255,255,255,0.15);border-radius:6px;display:flex;align-items:center;justify-content:center;}
+.pp-mid{display:flex;gap:10px;align-items:flex-end;}
+.pp-info .field{font-size:9px;color:rgba(255,255,255,0.45);font-weight:600;letter-spacing:0.5px;text-transform:uppercase;margin-bottom:2px;}
+.pp-info .val{font-size:12px;color:#fff;font-weight:600;}
+.pp-mrz{font-size:7.5px;color:rgba(255,255,255,0.3);font-family:monospace;letter-spacing:1px;margin-top:4px;}
+.verified-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#F5A623;background:rgba(245,166,35,0.1);padding:3px 9px;border-radius:6px;margin-top:6px;}
+.checklist{display:flex;flex-direction:column;gap:9px;}
+.checklist h4{font-size:13px;font-weight:700;color:#1A202C;margin-bottom:4px;}
+.ci{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-radius:10px;border:1px solid #F1F5F9;background:#FAFBFC;}
+.ci-left{display:flex;align-items:center;gap:10px;}
+.ci-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;}
+.ci-t{font-size:13px;font-weight:500;color:#2D3748;}
+.ci-s{font-size:11px;color:#94A3B8;margin-top:1px;}
+.check-done{background:#ECFDF5;} .check-pend{background:#FFF8F1;} .check-na{background:#F8FAFC;}
+.chk-badge-done{font-size:11px;font-weight:600;color:#059669;background:#DCFCE7;padding:3px 9px;border-radius:6px;}
+.chk-badge-pend{font-size:11px;font-weight:600;color:#D97706;background:#FEF3C7;padding:3px 9px;border-radius:6px;}
+.chk-badge-na{font-size:11px;font-weight:600;color:#64748B;background:#F1F5F9;padding:3px 9px;border-radius:6px;}
+.panel-actions{padding:20px 26px;border-top:1px solid #F1F5F9;display:flex;gap:10px;flex-shrink:0;}
+.btn-approve{flex:1;padding:13px;background:#10B981;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;}
+.btn-reject{flex:1;padding:13px;background:#FEF2F2;color:#DC2626;border:1px solid #FECACA;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;}
+.risk-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:4px 11px;border-radius:8px;background:#FFFBEB;color:#D97706;border:1px solid #FDE68A;}
+</style>
+</head>
+<body>
+<!-- SIDEBAR -->
+<aside class="sb">
+  <div class="sb-head">
+    <div class="logo-row">
+      <svg class="logo-mark" viewBox="0 0 38 38" fill="none">
+        <rect x="1" y="1" width="16" height="16" rx="3" fill="#4A5568"/>
+        <rect x="21" y="1" width="16" height="16" rx="3" fill="#F5A623" opacity="0.35"/>
+        <rect x="1" y="21" width="16" height="16" rx="3" fill="#F5A623" opacity="0.35"/>
+        <rect x="21" y="21" width="16" height="16" rx="3" fill="#4A5568"/>
+        <rect x="11" y="11" width="16" height="16" rx="3" fill="#F5A623"/>
+        <path d="M15 19l4 4 4-4M19 23V15" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="logo-txt">
+        <div class="l1">MT<span>5</span>Solution</div>
+        <div class="l2">Affordable Forex Solution</div>
+      </div>
+    </div>
+  </div>
+  <div class="sec-lbl">Main</div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.6)"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.4)"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.4)"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.3)"/></svg></div>
+    Dashboard
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="rgba(255,255,255,0.65)" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/></svg></div>
+    Leads
+    <span class="nb">12</span>
+  </div>
+  <div class="ni active">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    KYC Verification
+    <span class="nb">38</span>
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/></svg></div>
+    Finance
+  </div>
+  <div class="sec-lbl">Management</div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/></svg></div>
+    Reports
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/></svg></div>
+    IB Management
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke="rgba(255,255,255,0.65)" stroke-width="2"/><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" stroke="rgba(255,255,255,0.65)" stroke-width="2"/></svg></div>
+    Settings
+  </div>
+  <div class="sb-foot">
+    <div class="adm">
+      <div class="adm-av">SA</div>
+      <div><div class="adm-n">Super Admin</div><div class="adm-r">System Administrator</div></div>
+    </div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div>
+      <div class="pg-t">KYC Review Queue</div>
+      <div class="pg-s">Onboard &amp; Verify · 38 pending applications</div>
+    </div>
+    <div class="tb-r">
+      <div class="srch">
+        <svg width="15" height="15" fill="none" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" stroke="#CBD5E0" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="#CBD5E0" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Search by name, document ID…</span>
+      </div>
+      <div class="tb-btn">
+        <svg width="17" height="17" fill="none" viewBox="0 0 24 24"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" stroke="#4A5568" stroke-width="2" stroke-linecap="round"/></svg>
+        <div class="bdot"></div>
+      </div>
+      <div class="upill">
+        <div class="upill-av">SA</div>
+        <span>Super Admin</span>
+        <svg width="12" height="12" fill="none" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="body-area">
+    <!-- QUEUE -->
+    <div class="queue">
+      <div class="queue-header">
+        <div class="qh-left">
+          <h2>Pending Applications</h2>
+          <p>Sorted by submission date · Auto-refreshes every 60s</p>
+        </div>
+        <div class="qh-right">
+          <div class="filter-btn active">All (38)</div>
+          <div class="filter-btn">Pending (22)</div>
+          <div class="filter-btn">Under Review (9)</div>
+          <div class="filter-btn">Docs Missing (7)</div>
+          <div style="display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;font-size:13px;color:#4A5568;font-weight:500;">
+            <svg width="14" height="14" fill="none" viewBox="0 0 24 24"><path d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" stroke="#4A5568" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Filter
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;border:1px solid #1A73E8;background:#1A73E8;font-size:13px;color:#fff;font-weight:600;">
+            <svg width="14" height="14" fill="none" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Export
+          </div>
+        </div>
+      </div>
+
+      <div class="queue-card">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:32px;"><input type="checkbox" style="accent-color:#1A73E8;width:14px;height:14px;"></th>
+              <th>Applicant</th>
+              <th>Country</th>
+              <th>Document Type</th>
+              <th>Submitted</th>
+              <th>Risk Level</th>
+              <th>Status</th>
+              <th>Assigned To</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="selected">
+              <td><input type="checkbox" checked style="accent-color:#1A73E8;width:14px;height:14px;"></td>
+              <td><div class="uc"><div class="mav" style="background:#1A73E8;">AA</div><div><div class="un">Ahmed Al-Rashid</div><div class="ue">ahmed@email.com · #KYC-10842</div></div></div></td>
+              <td><div class="flag">🇦🇪 UAE</div></td>
+              <td>Passport</td>
+              <td style="color:#6B7280;font-size:13px;">19 May 2026, 14:32</td>
+              <td><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#D97706;background:#FFFBEB;padding:4px 10px;border-radius:6px;border:1px solid #FDE68A;">● Medium</span></td>
+              <td><span class="badge bp"><span class="dot dp"></span>Pending Review</span></td>
+              <td style="color:#94A3B8;font-size:13px;">Unassigned</td>
+              <td><button class="action-btn btn-review">Review</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" style="accent-color:#1A73E8;width:14px;height:14px;"></td>
+              <td><div class="uc"><div class="mav" style="background:#7C3AED;">MS</div><div><div class="un">Maria Santos</div><div class="ue">msantos@email.com · #KYC-10841</div></div></div></td>
+              <td><div class="flag">🇧🇷 Brazil</div></td>
+              <td>National ID</td>
+              <td style="color:#6B7280;font-size:13px;">19 May 2026, 11:15</td>
+              <td><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#059669;background:#ECFDF5;padding:4px 10px;border-radius:6px;border:1px solid #A7F3D0;">● Low</span></td>
+              <td><span class="badge bur"><span class="dot dur"></span>Under Review</span></td>
+              <td style="font-size:13px;font-weight:500;color:#2D3748;">James O.</td>
+              <td><button class="action-btn btn-cont">Continue</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" style="accent-color:#1A73E8;width:14px;height:14px;"></td>
+              <td><div class="uc"><div class="mav" style="background:#059669;">JC</div><div><div class="un">John Chen</div><div class="ue">jchen@email.com · #KYC-10839</div></div></div></td>
+              <td><div class="flag">🇸🇬 Singapore</div></td>
+              <td>Passport</td>
+              <td style="color:#6B7280;font-size:13px;">18 May 2026, 09:44</td>
+              <td><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#059669;background:#ECFDF5;padding:4px 10px;border-radius:6px;border:1px solid #A7F3D0;">● Low</span></td>
+              <td><span class="badge bp"><span class="dot dp"></span>Pending Review</span></td>
+              <td style="color:#94A3B8;font-size:13px;">Unassigned</td>
+              <td><button class="action-btn btn-review">Review</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" style="accent-color:#1A73E8;width:14px;height:14px;"></td>
+              <td><div class="uc"><div class="mav" style="background:#DC2626;">EW</div><div><div class="un">Emma Wilson</div><div class="ue">ewilson@email.com · #KYC-10838</div></div></div></td>
+              <td><div class="flag">🇬🇧 United Kingdom</div></td>
+              <td>Driver's Licence</td>
+              <td style="color:#6B7280;font-size:13px;">18 May 2026, 08:20</td>
+              <td><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#D97706;background:#FFFBEB;padding:4px 10px;border-radius:6px;border:1px solid #FDE68A;">● Medium</span></td>
+              <td><span class="badge bdm"><span class="dot ddm"></span>Docs Missing</span></td>
+              <td style="font-size:13px;font-weight:500;color:#2D3748;">Sarah L.</td>
+              <td><button class="action-btn btn-req">Request Docs</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" style="accent-color:#1A73E8;width:14px;height:14px;"></td>
+              <td><div class="uc"><div class="mav" style="background:#0891B2;">RP</div><div><div class="un">Raj Patel</div><div class="ue">rpatel@email.com · #KYC-10836</div></div></div></td>
+              <td><div class="flag">🇮🇳 India</div></td>
+              <td>Passport</td>
+              <td style="color:#6B7280;font-size:13px;">17 May 2026, 16:55</td>
+              <td><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#DC2626;background:#FEF2F2;padding:4px 10px;border-radius:6px;border:1px solid #FECACA;">● High</span></td>
+              <td><span class="badge bp"><span class="dot dp"></span>Pending Review</span></td>
+              <td style="color:#94A3B8;font-size:13px;">Unassigned</td>
+              <td><button class="action-btn btn-review">Review</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" style="accent-color:#1A73E8;width:14px;height:14px;"></td>
+              <td><div class="uc"><div class="mav" style="background:#F59E0B;">LT</div><div><div class="un">Liu Tao</div><div class="ue">ltao@email.com · #KYC-10834</div></div></div></td>
+              <td><div class="flag">🇨🇳 China</div></td>
+              <td>Passport</td>
+              <td style="color:#6B7280;font-size:13px;">17 May 2026, 10:12</td>
+              <td><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#059669;background:#ECFDF5;padding:4px 10px;border-radius:6px;border:1px solid #A7F3D0;">● Low</span></td>
+              <td><span class="badge bs"><span class="dot ds"></span>Approved</span></td>
+              <td style="font-size:13px;font-weight:500;color:#2D3748;">James O.</td>
+              <td><button class="action-btn btn-view">View</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- DETAIL PANEL -->
+    <div class="panel">
+      <div class="panel-head">
+        <h3>KYC Detail — Ahmed Al-Rashid</h3>
+        <div class="close-btn"><svg width="12" height="12" fill="none" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke="#4A5568" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="panel-body">
+        <!-- User hero -->
+        <div class="user-hero">
+          <div class="hero-av">AA</div>
+          <div>
+            <div class="hero-n">Ahmed Al-Rashid</div>
+            <div class="hero-e">ahmed.alrashid@email.com</div>
+            <div class="hero-d">Application #KYC-10842 · Submitted 19 May 2026</div>
+          </div>
+        </div>
+
+        <!-- Info row -->
+        <div class="info-row">
+          <div class="info-item"><div class="info-lbl">Nationality</div><div class="info-val">🇦🇪 UAE</div></div>
+          <div class="info-item"><div class="info-lbl">Date of Birth</div><div class="info-val">14 Mar 1988</div></div>
+          <div class="info-item"><div class="info-lbl">Account Type</div><div class="info-val">ECN Pro</div></div>
+        </div>
+
+        <!-- Document -->
+        <div class="doc-section">
+          <h4>Identity Document — Passport</h4>
+          <div class="passport-mock">
+            <div class="pp-top">
+              <div>
+                <div class="pp-country">United Arab Emirates</div>
+                <div style="font-size:18px;font-weight:800;color:rgba(255,255,255,0.9);margin-top:2px;letter-spacing:1px;">PASSPORT</div>
+              </div>
+              <div class="pp-type">TYPE P</div>
+            </div>
+            <div class="pp-mid">
+              <div class="pp-face">
+                <svg width="22" height="22" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke="rgba(255,255,255,0.5)" stroke-width="2"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="rgba(255,255,255,0.5)" stroke-width="2" stroke-linecap="round"/></svg>
+              </div>
+              <div style="display:flex;gap:16px;">
+                <div class="pp-info"><div class="field">Surname</div><div class="val">AL-RASHID</div></div>
+                <div class="pp-info"><div class="field">Given Name</div><div class="val">AHMED</div></div>
+                <div class="pp-info"><div class="field">Doc No.</div><div class="val">AE8821043</div></div>
+                <div class="pp-info"><div class="field">Expiry</div><div class="val">2030-03-14</div></div>
+              </div>
+            </div>
+            <div class="pp-mrz">P&lt;AREAAL&lt;RASHID&lt;&lt;AHMED&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<br>AE8821043&lt;0ARE8803144M3003149&lt;&lt;&lt;&lt;&lt;&lt;8</div>
+          </div>
+          <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;">
+            <span class="verified-tag">
+              <svg width="12" height="12" fill="none" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="#F5A623" stroke-width="2" stroke-linecap="round"/></svg>
+              OCR Extracted
+            </span>
+            <span style="font-size:11.5px;color:#94A3B8;">Proof of Address: Pending upload</span>
+          </div>
+        </div>
+
+        <!-- Checklist -->
+        <div class="checklist">
+          <h4>Verification Checklist</h4>
+          <div class="ci">
+            <div class="ci-left">
+              <div class="ci-icon check-done"><svg width="15" height="15" fill="none" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="#059669" stroke-width="2" stroke-linecap="round"/></svg></div>
+              <div><div class="ci-t">Identity Document</div><div class="ci-s">Passport scanned &amp; OCR verified</div></div>
+            </div>
+            <span class="chk-badge-done">Verified</span>
+          </div>
+          <div class="ci">
+            <div class="ci-left">
+              <div class="ci-icon check-pend"><svg width="15" height="15" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="#D97706" stroke-width="2"/><path d="M12 8v4m0 4h.01" stroke="#D97706" stroke-width="2" stroke-linecap="round"/></svg></div>
+              <div><div class="ci-t">Proof of Address</div><div class="ci-s">Awaiting client upload</div></div>
+            </div>
+            <span class="chk-badge-pend">Pending</span>
+          </div>
+          <div class="ci">
+            <div class="ci-left">
+              <div class="ci-icon check-na"><svg width="15" height="15" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="#94A3B8" stroke-width="2"/><path d="M12 8v4m0 4h.01" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/></svg></div>
+              <div><div class="ci-t">Liveness / Selfie Check</div><div class="ci-s">Not yet initiated</div></div>
+            </div>
+            <span class="chk-badge-na">Not Started</span>
+          </div>
+          <div class="ci">
+            <div class="ci-left">
+              <div class="ci-icon check-na"><svg width="15" height="15" fill="none" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+              <div><div class="ci-t">Compliance &amp; Sanctions Check</div><div class="ci-s">Awaiting all docs before screening</div></div>
+            </div>
+            <span class="chk-badge-na">Queued</span>
+          </div>
+        </div>
+
+        <!-- Risk note -->
+        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:13px 16px;">
+          <div style="font-size:12px;font-weight:700;color:#92400E;margin-bottom:4px;">⚠ Compliance Note</div>
+          <div style="font-size:12px;color:#92400E;line-height:1.6;">Client declared PEP (Politically Exposed Person) on registration form. Enhanced Due Diligence (EDD) required before approval.</div>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button class="btn-approve">✓ Approve KYC</button>
+        <button class="btn-reject">✗ Reject</button>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

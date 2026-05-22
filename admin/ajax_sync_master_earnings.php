@@ -16,6 +16,7 @@ $admin = require_admin();
 header('Content-Type: application/json');
 
 if (!csrf_check_ajax()) { echo json_encode(['ok'=>false,'msg'=>'CSRF error']); exit; }
+if (isDemoMode()) { echo json_encode(['ok'=>false,'msg'=>'Not available in demo mode.']); exit; }
 
 $masterId = (int)($_POST['master_id'] ?? 0);
 if (!$masterId) { echo json_encode(['ok'=>false,'msg'=>'master_id required']); exit; }

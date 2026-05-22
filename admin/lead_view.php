@@ -3,6 +3,9 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
+// Leads contain real prospect PII — block in demo mode
+if (isDemoMode()) { header('Location: index.php'); exit; }
+
 $id = (int)($_GET['id']??0);
 $lead = $id ? dbRow("SELECT * FROM crm_leads WHERE id=?",[$id]) : null;
 if (!$lead) { header('Location: leads.php'); exit; }

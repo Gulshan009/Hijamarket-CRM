@@ -15,6 +15,11 @@ $ticket = dbRow("SELECT t.*,
   LEFT JOIN crm_ibs ib ON t.user_type='ib' AND ib.id=t.user_id
   WHERE t.id=?",[$id]);
 if (!$ticket) { header('Location: tickets.php'); exit; }
+// Demo: block access to tickets belonging to real users
+if (isDemoMode() && $ticket->user_type === 'client') {
+    $isDemo = (bool)dbVal("SELECT is_demo FROM crm_clients WHERE id=?", [$ticket->user_id]);
+    if (!$isDemo) { header('Location: tickets.php'); exit; }
+}
 
 $msg = $msgType = '';
 

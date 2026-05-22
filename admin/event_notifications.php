@@ -19,6 +19,8 @@ $eventTypes = [
     'large_withdrawal'   => 'Large Withdrawal',
     'login_failed_5x'    => 'Login Failed 5×',
     'ib_new_client'      => 'IB New Client',
+    'risk_alert'         => 'Risk Alert (P&L / Margin)',
+    'ct_master_application' => 'CT Master Application',
 ];
 
 $channels = ['email' => 'Email', 'sms' => 'SMS', 'slack' => 'Slack', 'telegram' => 'Telegram'];

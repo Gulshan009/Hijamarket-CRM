@@ -52,12 +52,15 @@ function renderTree(array $nodes, bool $isRoot=false): void {
     echo '</ul>';
 }
 
+$_ibtDemo = isDemoMode() ? ' AND i.is_demo=1' : '';
+$_ibtDemoIb = isDemoMode() ? ' AND ib.is_demo=1' : '';
+
 // Build tree starting from top-level IBs (parent_ib_id=0 or NULL)
 $topLevel = dbRows(
     "SELECT i.*,
         (SELECT COUNT(*) FROM crm_clients c WHERE c.ib_id=i.id) AS client_count,
         (SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions ic WHERE ic.ib_id=i.id) AS total_comm
-     FROM crm_ibs i WHERE (i.parent_ib_id IS NULL OR i.parent_ib_id=0) ORDER BY i.name"
+     FROM crm_ibs i WHERE (i.parent_ib_id IS NULL OR i.parent_ib_id=0)$_ibtDemo ORDER BY i.name"
 );
 foreach ($topLevel as $ib) {
     $ib->depth    = 0;
@@ -65,10 +68,10 @@ foreach ($topLevel as $ib) {
 }
 
 // Stats
-$totalIbs       = dbCount("SELECT COUNT(*) FROM crm_ibs");
-$activeIbs      = dbCount("SELECT COUNT(*) FROM crm_ibs WHERE status='active'");
-$totalIbComm    = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions");
-$pendingIbWd    = dbCount("SELECT COUNT(*) FROM crm_ib_withdrawals WHERE status='pending'");
+$totalIbs       = dbCount("SELECT COUNT(*) FROM crm_ibs WHERE 1=1".str_replace(' AND i.', ' AND ', $_ibtDemo));
+$activeIbs      = dbCount("SELECT COUNT(*) FROM crm_ibs WHERE status='active'".str_replace(' AND i.', ' AND ', $_ibtDemo));
+$totalIbComm    = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions".(isDemoMode()?' WHERE ib_id IN (SELECT id FROM crm_ibs WHERE is_demo=1)':''));
+$pendingIbWd    = dbCount("SELECT COUNT(*) FROM crm_ib_withdrawals WHERE status='pending'".(isDemoMode()?' AND ib_id IN (SELECT id FROM crm_ibs WHERE is_demo=1)':''));
 
 // ── Table view variables ──────────────────────────────────────────────────
 $view    = $_GET['view'] ?? 'tree';
@@ -79,7 +82,7 @@ $page    = max(1, (int)($_GET['p'] ?? 1));
 $perPage = 25;
 $vSorts  = ['name'=>'ib.name','email'=>'ib.email','clients'=>'client_count','earned'=>'total_earned','status'=>'ib.status','joined'=>'ib.created_at'];
 $sortCol = $vSorts[$sort] ?? 'ib.name';
-$ftWhere = 'WHERE 1=1'; $ftParams = [];
+$ftWhere = 'WHERE 1=1'.$_ibtDemoIb; $ftParams = [];
 if ($search) { $ftWhere .= ' AND (ib.name LIKE ? OR ib.email LIKE ? OR ib.referral_code LIKE ?)'; $s = "%$search%"; $ftParams = [$s,$s,$s]; }
 $flatTotal = (int)dbVal("SELECT COUNT(*) FROM crm_ibs ib $ftWhere", $ftParams);
 $flatIbs   = ($view === 'table') ? dbRows("

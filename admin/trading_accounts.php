@@ -104,7 +104,8 @@ $filter  = $_GET['filter']??'all'; // all | linked | unlinked
 $page    = max(1,(int)($_GET['p']??1));
 $perPage = 30;
 
-$where  = 'WHERE 1=1'; $params=[];
+$_dc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$where  = 'WHERE 1=1'.$_dc; $params=[];
 if ($filter==='linked')   { $where.=' AND EXISTS (SELECT 1 FROM crm_client_accounts ca WHERE ca.client_id=c.id AND ca.status="active")'; }
 if ($filter==='unlinked') { $where.=' AND NOT EXISTS (SELECT 1 FROM crm_client_accounts ca WHERE ca.client_id=c.id AND ca.status="active")'; }
 if ($search) {
@@ -112,14 +113,16 @@ if ($search) {
     $s="%$search%"; $params=array_merge($params,[$s,$s,$s,$s]);
 }
 
+$_dcc = isDemoMode() ? ' WHERE client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
 $total   = (int)dbVal("SELECT COUNT(*) FROM crm_clients c $where",$params);
 $clients = dbRows("SELECT c.*, CONCAT(c.first_name,' ',c.last_name) AS full_name
     FROM crm_clients c $where ORDER BY c.id DESC LIMIT $perPage OFFSET ".(($page-1)*$perPage),$params);
 $pages   = max(1,ceil($total/$perPage));
 
-$totalLinked   = (int)dbVal("SELECT COUNT(DISTINCT client_id) FROM crm_client_accounts WHERE status='active'");
-$totalAccounts = (int)dbVal("SELECT COUNT(*) FROM crm_client_accounts WHERE status='active'");
-$totalUnlinked = (int)dbVal("SELECT COUNT(*) FROM crm_clients c WHERE NOT EXISTS (SELECT 1 FROM crm_client_accounts ca WHERE ca.client_id=c.id AND ca.status='active')");
+$_dcc2 = isDemoMode() ? ' AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
+$totalLinked   = (int)dbVal("SELECT COUNT(DISTINCT client_id) FROM crm_client_accounts WHERE status='active'$_dcc2");
+$totalAccounts = (int)dbVal("SELECT COUNT(*) FROM crm_client_accounts WHERE status='active'$_dcc2");
+$totalUnlinked = (int)dbVal("SELECT COUNT(*) FROM crm_clients c WHERE 1=1$_dc AND NOT EXISTS (SELECT 1 FROM crm_client_accounts ca WHERE ca.client_id=c.id AND ca.status='active')");
 
 $ibs = dbRows("SELECT id,name,referral_code FROM crm_ibs WHERE status='active' ORDER BY name");
 

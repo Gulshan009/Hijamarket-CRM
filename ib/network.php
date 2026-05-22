@@ -28,14 +28,18 @@ function renderDownline(array $nodes): void {
     foreach ($nodes as $n) {
         $hasKids = !empty($n->children);
         $tid = 'dn'.$n->id;
+        $kycVal = $n->kyc_status ?? ($n->status === 'active' ? 'approved' : 'pending');
+        $kycLabel = match($kycVal) { 'approved'=>'✅ KYC', 'pending'=>'⏳ Pending', 'rejected'=>'🚫 Rejected', default=>'❓ None' };
+        $kycColor = match($kycVal) { 'approved'=>'#10b981', 'pending'=>'#f59e0b', 'rejected'=>'#ef4444', default=>'#6b7280' };
         echo '<li>';
-        echo '<div class="dl-node" onclick="toggle(\''.$tid.'\')">';
+        echo '<div class="dl-node" onclick="toggle(\''.$tid.'\')" data-name="'.htmlspecialchars(strtolower($n->name),ENT_QUOTES).'" data-email="'.htmlspecialchars(strtolower($n->email??''),ENT_QUOTES).'">';
         echo '<span class="dl-arrow '.($hasKids?'has-kids':'').'" id="arr-'.$tid.'">'.($hasKids?'▶':'•').'</span>';
         echo '<div class="dl-info">';
         echo '<span class="dl-name">'.e($n->name).'</span>';
         echo ' <code style="font-size:11px;color:var(--fg2)">'.e($n->referral_code).'</code>';
         echo '<div class="dl-meta">';
         echo '<span class="badge badge-'.($n->status==='active'?'green':'red').'">'.e($n->status).'</span>';
+        echo '<span data-kyc="'.htmlspecialchars($kycVal,ENT_QUOTES).'" style="font-size:11px;font-weight:600;color:'.$kycColor.'">'.$kycLabel.'</span>';
         echo '<span style="font-size:11px;color:var(--fg2)">Joined '.date('d M Y',strtotime($n->created_at)).'</span>';
         echo '<span style="font-size:11px;color:var(--fg2)">'.$n->direct_clients.' clients</span>';
         if ((float)$n->my_comm_from > 0) echo '<span class="badge badge-green">Your comm: $'.number_format((float)$n->my_comm_from,2).'</span>';
@@ -91,17 +95,34 @@ ob_start(); ?>
 <div class="card">
   <div class="card-header">
     <h2><i class="fa-solid fa-network-wired"></i>Network Tree</h2>
-    <div class="flex-row">
+    <div class="flex-row" style="gap:8px;flex-wrap:wrap">
+      <div style="position:relative;min-width:180px">
+        <input type="text" id="tree-search" placeholder="Search name, email, code…" class="form-control" style="padding-left:32px;height:32px;font-size:12px"
+               oninput="filterTree(this.value)">
+        <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--fg2);font-size:12px"></i>
+      </div>
+      <select id="kyc-filter" class="form-control" style="height:32px;font-size:12px;width:140px" onchange="filterTree(document.getElementById('tree-search').value)">
+        <option value="">All KYC Status</option>
+        <option value="approved">✅ KYC Approved</option>
+        <option value="pending">⏳ KYC Pending</option>
+        <option value="none">❌ No KYC</option>
+        <option value="rejected">🚫 KYC Rejected</option>
+      </select>
       <button class="btn btn-sm btn-outline" onclick="expandAll()"><i class="fa-solid fa-plus"></i> Expand All</button>
       <button class="btn btn-sm btn-outline" onclick="collapseAll()"><i class="fa-solid fa-minus"></i> Collapse All</button>
+      <span id="tree-count" style="font-size:12px;color:var(--fg2);align-self:center"></span>
     </div>
   </div>
 
   <?php if(!$tree): ?>
   <div class="empty"><i class="fa-solid fa-users"></i><p>No sub-IBs in your network yet. Share your referral link to grow your team.</p></div>
   <?php else: ?>
-  <div class="card-padded">
+  <div class="card-padded" id="tree-container">
     <?php renderDownline($tree); ?>
+  </div>
+  <div id="tree-empty" style="display:none;padding:30px;text-align:center;color:var(--fg2)">
+    <i class="fa-solid fa-magnifying-glass" style="font-size:24px;margin-bottom:10px"></i>
+    <div>No network members match your search.</div>
   </div>
   <?php endif; ?>
 </div>
@@ -148,6 +169,62 @@ function copyLink(){
   const btn=inp.nextElementSibling;
   const orig=btn.innerHTML;btn.innerHTML='<i class="fa-solid fa-check"></i> Copied!';
   setTimeout(()=>btn.innerHTML=orig,2000);
+}
+
+// ── Tree search + KYC filter ───────────────────────────────────────────────
+function filterTree(query) {
+  const q = (query||'').toLowerCase().trim();
+  const kycFilter = (document.getElementById('kyc-filter')||{}).value || '';
+  const allNodes = document.querySelectorAll('#tree-container .dl-node');
+  let visibleCount = 0;
+
+  allNodes.forEach(function(node) {
+    const name  = (node.dataset.name  || '').toLowerCase();
+    const email = (node.dataset.email || '').toLowerCase();
+    const code  = (node.querySelector('code')||{}).textContent || '';
+    const text  = name + ' ' + email + ' ' + code;
+    const kycBadge = node.querySelector('[data-kyc]');
+    const nodeKyc  = kycBadge ? kycBadge.dataset.kyc : '';
+
+    const textMatch = !q || text.includes(q);
+    const kycMatch  = !kycFilter || nodeKyc === kycFilter;
+
+    const li = node.closest('li');
+    if (li) {
+      li.style.display = textMatch && kycMatch ? '' : 'none';
+      if (textMatch && kycMatch) {
+        visibleCount++;
+        // Expand parents
+        let parent = li.parentElement;
+        while (parent) {
+          if (parent.tagName === 'DIV' && parent.id && parent.id.startsWith('dn')) {
+            parent.style.display = 'block';
+            const arr = document.getElementById('arr-'+parent.id);
+            if (arr) arr.classList.add('open');
+          }
+          if (parent.id === 'tree-container') break;
+          parent = parent.parentElement;
+        }
+      }
+    }
+  });
+
+  const cnt = document.getElementById('tree-count');
+  if (cnt) cnt.textContent = (q||kycFilter) ? visibleCount+' result(s)' : '';
+
+  const empty = document.getElementById('tree-empty');
+  const cont  = document.getElementById('tree-container');
+  if (empty && cont) {
+    empty.style.display = (q||kycFilter) && visibleCount===0 ? 'block' : 'none';
+  }
+
+  // If no filter, restore all
+  if (!q && !kycFilter) {
+    allNodes.forEach(function(node) {
+      const li = node.closest('li');
+      if (li) li.style.display = '';
+    });
+  }
 }
 </script>
 

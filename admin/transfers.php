@@ -19,8 +19,9 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         elseif ($fromClientId === $toClientId) { $msg='Sender and recipient must be different.'; $msgType='danger'; }
         elseif ($amount <= 0) { $msg='Amount must be greater than 0.'; $msgType='danger'; }
         else {
-            $from = dbRow("SELECT id,first_name,last_name,email FROM crm_clients WHERE id=? AND status='active'",[$fromClientId]);
-            $to   = dbRow("SELECT id,first_name,last_name,email FROM crm_clients WHERE id=? AND status='active'",[$toClientId]);
+            $_tcl = isDemoMode() ? ' AND is_demo=1' : '';
+            $from = dbRow("SELECT id,first_name,last_name,email FROM crm_clients WHERE id=? AND status='active'$_tcl",[$fromClientId]);
+            $to   = dbRow("SELECT id,first_name,last_name,email FROM crm_clients WHERE id=? AND status='active'$_tcl",[$toClientId]);
             if (!$from || !$to) { $msg='One or both clients not found or not active.'; $msgType='danger'; }
             else {
                 dbExec("INSERT INTO crm_exchanges (client_id,from_currency,to_currency,from_amount,to_amount,rate,markup_pct,commission,status,performed_by,notes)
@@ -48,8 +49,11 @@ $page    = max(1,(int)($_GET['page']??1));
 $perPage = 30;
 $search  = trim($_GET['q']??'');
 
+$_dtc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$_dtcs = isDemoMode() ? " AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)" : '';
 // Internal transfers are stored as exchange records with from_currency=to_currency and admin performed_by
 $where = ["e.from_currency=e.to_currency","e.performed_by IS NOT NULL","e.notes LIKE 'Internal transfer%'"]; $params=[];
+if (isDemoMode()) { $where[]='c.is_demo=1'; }
 if ($search) { $where[]='(c.first_name LIKE ? OR c.last_name LIKE ? OR c.email LIKE ?)'; $s="%$search%"; $params=[$s,$s,$s]; }
 $whereStr = implode(' AND ',$where);
 
@@ -61,9 +65,10 @@ $transfers = dbRows("SELECT e.*,c.first_name,c.last_name,c.email,a.name AS admin
                      WHERE $whereStr ORDER BY e.created_at DESC LIMIT $perPage OFFSET ".(($page-1)*$perPage),$params);
 $pages     = max(1,ceil($total/$perPage));
 
-$totalVol  = (float)dbVal("SELECT COALESCE(SUM(from_amount),0) FROM crm_exchanges WHERE from_currency=to_currency AND performed_by IS NOT NULL AND notes LIKE 'Internal transfer%'");
-$todayVol  = (float)dbVal("SELECT COALESCE(SUM(from_amount),0) FROM crm_exchanges WHERE from_currency=to_currency AND performed_by IS NOT NULL AND notes LIKE 'Internal transfer%' AND DATE(created_at)=CURDATE()");
-$recentClients = dbRows("SELECT id,first_name,last_name,email FROM crm_clients WHERE status='active' ORDER BY last_login DESC LIMIT 200");
+$totalVol  = (float)dbVal("SELECT COALESCE(SUM(from_amount),0) FROM crm_exchanges WHERE from_currency=to_currency AND performed_by IS NOT NULL AND notes LIKE 'Internal transfer%'$_dtcs");
+$todayVol  = (float)dbVal("SELECT COALESCE(SUM(from_amount),0) FROM crm_exchanges WHERE from_currency=to_currency AND performed_by IS NOT NULL AND notes LIKE 'Internal transfer%' AND DATE(created_at)=CURDATE()$_dtcs");
+$_demoClientFilter = isDemoMode() ? ' AND is_demo=1' : '';
+$recentClients = dbRows("SELECT id,first_name,last_name,email FROM crm_clients WHERE status='active'$_demoClientFilter ORDER BY last_login DESC LIMIT 200");
 
 $pageTitle='Internal Transfers'; $pageSection='transfers';
 ob_start(); ?>

@@ -1,12 +1,34 @@
 <?php
+register_shutdown_function(function() {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_RECOVERABLE_ERROR])) {
+        error_log('client_view FATAL: '.$e['message'].' in '.$e['file'].':'.$e['line']);
+    }
+});
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
 $id = (int)($_GET['id']??0);
 // New client form
-$isNew = isset($_GET['new']);
+$isNew   = isset($_GET['new']);
+$fromLead = (int)($_GET['from_lead'] ?? 0);
 $msg = $msgType = '';
+
+// Pre-fill from lead conversion or from_lead query params
+$prefill = [];
+if ($isNew && !$_POST) {
+    $prefill = [
+        'first_name' => trim($_GET['first_name'] ?? ''),
+        'last_name'  => trim($_GET['last_name']  ?? ''),
+        'email'      => trim($_GET['email']       ?? ''),
+        'phone'      => trim($_GET['phone']       ?? ''),
+        'country'    => trim($_GET['country']     ?? ''),
+    ];
+}
+
+// Display lead source banner if converting
+$sourceLead = $fromLead ? dbRow("SELECT * FROM crm_leads WHERE id=?",[$fromLead]) : null;
 
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $act = $_POST['action']??'';
@@ -29,10 +51,32 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             $msg='Client updated.'; $msgType='success';
         } else {
             $pw = $_POST['password']??'';
-            if (!$pw) { $msg='Password required for new client.'; $msgType='danger'; }
+            if (!$f['first_name'] || !$f['last_name']) { $msg='First and last name are required.'; $msgType='danger'; }
+            elseif (!filter_var($f['email'], FILTER_VALIDATE_EMAIL)) { $msg='Invalid email address.'; $msgType='danger'; }
+            elseif (dbVal("SELECT COUNT(*) FROM crm_clients WHERE email=?",[$f['email']])) { $msg='A client with this email already exists.'; $msgType='danger'; }
+            elseif (strlen($pw) < 8) { $msg='Password must be at least 8 characters.'; $msgType='danger'; }
             else {
                 $id = dbExec("INSERT INTO crm_clients (first_name,last_name,email,phone,country,city,mt5_login,ib_id,status,password,email_verified) VALUES (?,?,?,?,?,?,?,?,?,?,1)",
                     array_merge(array_values($f),[password_hash($pw,PASSWORD_BCRYPT)]));
+                audit($admin->id,$admin->name,'create_client','client',$id,"Created: {$f['first_name']} {$f['last_name']} <{$f['email']}>");
+                // Mark lead as converted if created from a lead
+                $fromLeadPost = (int)($_POST['from_lead']??0);
+                if ($fromLeadPost > 0) {
+                    dbExec("UPDATE crm_leads SET status='converted', converted_client_id=?, converted_at=NOW() WHERE id=? AND status!='converted'",
+                        [$id, $fromLeadPost]);
+                }
+                // Send welcome email if requested
+                if (!empty($_POST['send_welcome']) && $f['email']) {
+                    $brand = defined('CRM_BRAND') ? CRM_BRAND : 'CRM';
+                    $body  = "<p>Hi {$f['first_name']},</p>"
+                           . "<p>Your trading account has been created on <strong>{$brand}</strong>.</p>"
+                           . "<table style='border-collapse:collapse;margin:16px 0'>"
+                           . "<tr><td style='padding:6px 12px 6px 0;color:#666'>Email:</td><td style='padding:6px 0;font-weight:600'>{$f['email']}</td></tr>"
+                           . "<tr><td style='padding:6px 12px 6px 0;color:#666'>Password:</td><td style='padding:6px 0;font-weight:600;font-family:monospace'>{$pw}</td></tr>"
+                           . "</table>"
+                           . "<p>Please log in and change your password after your first login.</p>";
+                    sendEmail($f['email'], "Welcome to {$brand} — Your Account Details", emailTemplate("Welcome to {$brand}", $body, $brand), $f['first_name'].' '.$f['last_name']);
+                }
                 header("Location: client_view.php?id=$id&created=1"); exit;
             }
         }
@@ -96,6 +140,11 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
 if (!$isNew && !$id) { header('Location: clients.php'); exit; }
 $client = $id ? dbRow("SELECT c.*,ib.name AS ib_name FROM crm_clients c LEFT JOIN crm_ibs ib ON ib.id=c.ib_id WHERE c.id=?"  ,[$id]) : null;
 if (!$isNew && !$client) { header('Location: clients.php'); exit; }
+// Demo: block access to real client profiles
+if (isDemoMode() && $client && !($client->is_demo ?? 0)) {
+    $demoClient = dbRow("SELECT id FROM crm_clients WHERE is_demo=1 LIMIT 1");
+    header('Location: client_view.php?id='.($demoClient->id ?? '').'&demo_blocked=1'); exit;
+}
 
 // Companion data — multi-account
 $clientAccounts = $client ? getClientAccounts($client->id) : [];
@@ -120,22 +169,35 @@ if (!$mt5 && $client && $client->mt5_login) {
 $deposits    = $id ? dbRows("SELECT * FROM crm_deposits WHERE client_id=? ORDER BY created_at DESC LIMIT 20",[$id]) : [];
 $withdrawals = $id ? dbRows("SELECT * FROM crm_withdrawals WHERE client_id=? ORDER BY created_at DESC LIMIT 20",[$id]) : [];
 $docs        = $id ? dbRows("SELECT * FROM crm_documents WHERE client_id=? ORDER BY created_at DESC",[$id]) : [];
-$balanceOps  = $id ? dbRows("SELECT * FROM crm_balance_ops WHERE client_id=? ORDER BY created_at DESC LIMIT 30",[$id]) : [];
+$balanceOps  = [];
+try { $balanceOps = $id ? dbRows("SELECT * FROM crm_balance_ops WHERE client_id=? ORDER BY created_at DESC LIMIT 30",[$id]) : []; } catch(\Throwable $_e){}
 $ibs         = dbRows("SELECT id,name,email FROM crm_ibs WHERE status='active' ORDER BY name");
-$clientTags  = $id ? getClientTags($id) : [];
-$activityLog = $id ? dbRows("SELECT e.*,a.name AS admin_name FROM crm_client_events e LEFT JOIN crm_admins a ON a.id=e.admin_id WHERE e.client_id=? ORDER BY e.created_at DESC LIMIT 40",[$id]) : [];
+$clientTags  = [];
+try { $clientTags = $id ? getClientTags($id) : []; } catch(\Throwable $_e){}
+$activityLog = [];
+try { $activityLog = $id ? dbRows("SELECT e.*,a.name AS admin_name FROM crm_client_events e LEFT JOIN crm_admins a ON a.id=e.admin_id WHERE e.client_id=? ORDER BY e.created_at DESC LIMIT 40",[$id]) : []; } catch(\Throwable $_e){}
 $mt5Groups   = fetchMT5Groups();
-// New tabs data
-$clientDevices    = $id ? dbRows("SELECT * FROM crm_client_devices WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]) : [];
-$clientComments   = $id ? dbRows("SELECT cc.*,a.name AS admin_name FROM crm_client_comments cc LEFT JOIN crm_admins a ON a.id=cc.created_by WHERE cc.client_id=? ORDER BY cc.created_at DESC",[$id]) : [];
-$clientPerms      = $id ? dbRow("SELECT * FROM crm_client_permissions WHERE client_id=?",[$id]) : null;
-$mailingLog       = $id ? dbRows("SELECT * FROM crm_mailing_log WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]) : [];
-$loginHistory     = $id ? (function() use ($id) { try { return dbRows("SELECT * FROM login_history WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]); } catch(\Throwable $e){ return []; } })() : [];
-$kycLevels        = dbRows("SELECT * FROM crm_kyc_levels ORDER BY level_index ASC");
-$clientTypes      = dbRows("SELECT * FROM crm_client_types WHERE is_enabled=1 ORDER BY sort_order");
-$jurisdictions    = dbRows("SELECT * FROM crm_jurisdictions WHERE is_active=1 ORDER BY caption");
-$exchanges        = $id ? dbRows("SELECT * FROM crm_exchanges WHERE client_id=? ORDER BY created_at DESC LIMIT 20",[$id]) : [];
-$savingsPlans     = $id ? dbRows("SELECT sp.*,pr.name AS preset_name FROM crm_savings_plans sp LEFT JOIN crm_savings_presets pr ON pr.id=sp.preset_id WHERE sp.client_id=? ORDER BY sp.started_at DESC",[$id]) : [];
+// New tabs data — all wrapped in try/catch: tables may not exist until install_features.php runs
+$clientDevices = [];
+try { $clientDevices = $id ? dbRows("SELECT * FROM crm_client_devices WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]) : []; } catch(\Throwable $_e){}
+$clientComments = [];
+try { $clientComments = $id ? dbRows("SELECT cc.*,a.name AS admin_name FROM crm_client_comments cc LEFT JOIN crm_admins a ON a.id=cc.created_by WHERE cc.client_id=? ORDER BY cc.created_at DESC",[$id]) : []; } catch(\Throwable $_e){}
+$clientPerms = null;
+try { $clientPerms = $id ? dbRow("SELECT * FROM crm_client_permissions WHERE client_id=?",[$id]) : null; } catch(\Throwable $_e){}
+$mailingLog = [];
+try { $mailingLog = $id ? dbRows("SELECT * FROM crm_mailing_log WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]) : []; } catch(\Throwable $_e){}
+$loginHistory = [];
+try { $loginHistory = $id ? dbRows("SELECT * FROM login_history WHERE client_id=? ORDER BY created_at DESC LIMIT 50",[$id]) : []; } catch(\Throwable $_e){}
+$kycLevels = [];
+try { $kycLevels = dbRows("SELECT * FROM crm_kyc_levels ORDER BY level_index ASC"); } catch(\Throwable $_e){}
+$clientTypes = [];
+try { $clientTypes = dbRows("SELECT * FROM crm_client_types WHERE is_enabled=1 ORDER BY sort_order"); } catch(\Throwable $_e){}
+$jurisdictions = [];
+try { $jurisdictions = dbRows("SELECT * FROM crm_jurisdictions WHERE is_active=1 ORDER BY caption"); } catch(\Throwable $_e){}
+$exchanges = [];
+try { $exchanges = $id ? dbRows("SELECT * FROM crm_exchanges WHERE client_id=? ORDER BY created_at DESC LIMIT 20",[$id]) : []; } catch(\Throwable $_e){}
+$savingsPlans = [];
+try { $savingsPlans = $id ? dbRows("SELECT sp.*,pr.name AS preset_name FROM crm_savings_plans sp LEFT JOIN crm_savings_presets pr ON pr.id=sp.preset_id WHERE sp.client_id=? ORDER BY sp.started_at DESC",[$id]) : []; } catch(\Throwable $_e){}
 // Handle new tab POST actions
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check() && $id) {
     $act2 = $_POST['action2']??'';
@@ -205,12 +267,324 @@ if ($id && $client) {
 
 $pageTitle = $isNew ? 'Add Client' : 'Client: '.($client->first_name??'').' '.($client->last_name??'');
 $pageSection = 'clients';
+
+// ── Dedicated full-page Add Client form (replaces cramped sidebar for new clients) ──
+if ($isNew):
+ob_start();
+$_countries = ['Afghanistan','Albania','Algeria','Andorra','Angola','Antigua and Barbuda','Argentina','Armenia','Australia','Austria','Azerbaijan','Bahamas','Bahrain','Bangladesh','Barbados','Belarus','Belgium','Belize','Benin','Bhutan','Bolivia','Bosnia and Herzegovina','Botswana','Brazil','Brunei','Bulgaria','Burkina Faso','Burundi','Cabo Verde','Cambodia','Cameroon','Canada','Central African Republic','Chad','Chile','China','Colombia','Comoros','Congo','Costa Rica','Croatia','Cuba','Cyprus','Czech Republic','Denmark','Djibouti','Dominica','Dominican Republic','Ecuador','Egypt','El Salvador','Equatorial Guinea','Eritrea','Estonia','Eswatini','Ethiopia','Fiji','Finland','France','Gabon','Gambia','Georgia','Germany','Ghana','Greece','Grenada','Guatemala','Guinea','Guinea-Bissau','Guyana','Haiti','Honduras','Hungary','Iceland','India','Indonesia','Iran','Iraq','Ireland','Israel','Italy','Jamaica','Japan','Jordan','Kazakhstan','Kenya','Kiribati','Kuwait','Kyrgyzstan','Laos','Latvia','Lebanon','Lesotho','Liberia','Libya','Liechtenstein','Lithuania','Luxembourg','Madagascar','Malawi','Malaysia','Maldives','Mali','Malta','Marshall Islands','Mauritania','Mauritius','Mexico','Micronesia','Moldova','Monaco','Mongolia','Montenegro','Morocco','Mozambique','Myanmar','Namibia','Nauru','Nepal','Netherlands','New Zealand','Nicaragua','Niger','Nigeria','North Korea','North Macedonia','Norway','Oman','Pakistan','Palau','Palestine','Panama','Papua New Guinea','Paraguay','Peru','Philippines','Poland','Portugal','Qatar','Romania','Russia','Rwanda','Saint Kitts and Nevis','Saint Lucia','Saint Vincent and the Grenadines','Samoa','San Marino','Sao Tome and Principe','Saudi Arabia','Senegal','Serbia','Seychelles','Sierra Leone','Singapore','Slovakia','Slovenia','Solomon Islands','Somalia','South Africa','South Korea','South Sudan','Spain','Sri Lanka','Sudan','Suriname','Sweden','Switzerland','Syria','Taiwan','Tajikistan','Tanzania','Thailand','Timor-Leste','Togo','Tonga','Trinidad and Tobago','Tunisia','Turkey','Turkmenistan','Tuvalu','Uganda','Ukraine','United Arab Emirates','United Kingdom','United States','Uruguay','Uzbekistan','Vanuatu','Vatican City','Venezuela','Vietnam','Yemen','Zambia','Zimbabwe'];
+?>
+<div class="page-hdr">
+  <div>
+    <h1><i class="fa-solid fa-user-plus"></i> Add New Client</h1>
+    <div class="breadcrumb"><a href="clients">Clients</a><span class="breadcrumb-sep">›</span>New Client</div>
+  </div>
+  <a href="clients" class="btn btn-outline"><i class="fa-solid fa-arrow-left"></i> Back to Clients</a>
+</div>
+
+<?php if($msg): ?><div class="alert alert-<?= $msgType ?>"><i class="fa-solid fa-circle-info"></i> <?= e($msg) ?></div><?php endif; ?>
+
+<?php if($sourceLead): ?>
+<div style="background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.25);border-radius:10px;padding:14px 18px;margin-bottom:18px;display:flex;gap:14px;align-items:center">
+  <i class="fa-solid fa-filter-circle-dollar" style="color:var(--acc);font-size:22px;flex-shrink:0"></i>
+  <div>
+    <div style="font-weight:700;font-size:13px;margin-bottom:4px">Converting Lead #<?= $sourceLead->id ?></div>
+    <div style="font-size:12px;color:var(--fg2)">
+      <?= e($sourceLead->first_name) ?> <?= e($sourceLead->last_name) ?> &bull;
+      <?= e($sourceLead->email) ?>
+      <?php if($sourceLead->phone): ?> &bull; <?= e($sourceLead->phone) ?><?php endif; ?>
+      <?php if($sourceLead->source): ?> &bull; Source: <strong><?= e($sourceLead->source) ?></strong><?php endif; ?>
+    </div>
+  </div>
+  <input type="hidden" name="from_lead" value="<?= $sourceLead->id ?>">
+</div>
+<?php endif; ?>
+
+<form method="post" id="add-client-form" autocomplete="off">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="save_client">
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
+
+    <!-- Left: Personal Details -->
+    <div class="card">
+      <div class="card-header"><h2><i class="fa-solid fa-id-card"></i> Personal Details</h2></div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">First Name <span style="color:var(--red)">*</span></label>
+          <input type="text" name="first_name" class="form-control" required autocomplete="off"
+                 value="<?= e($_POST['first_name']??$prefill['first_name']??'') ?>" placeholder="John">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Last Name <span style="color:var(--red)">*</span></label>
+          <input type="text" name="last_name" class="form-control" required autocomplete="off"
+                 value="<?= e($_POST['last_name']??$prefill['last_name']??'') ?>" placeholder="Smith">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Email Address <span style="color:var(--red)">*</span></label>
+        <div style="position:relative">
+          <input type="email" name="email" id="f_email" class="form-control" required autocomplete="off"
+                 value="<?= e($_POST['email']??$prefill['email']??'') ?>" placeholder="client@example.com"
+                 style="padding-right:36px">
+          <span id="email-status" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:14px"></span>
+        </div>
+        <div id="email-msg" style="font-size:12px;margin-top:4px"></div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Phone</label>
+          <input type="tel" name="phone" class="form-control" autocomplete="off"
+                 value="<?= e($_POST['phone']??$prefill['phone']??'') ?>" placeholder="+1 555 000 0000">
+          <div style="font-size:11px;color:var(--fg2);margin-top:3px">Include country code (e.g. +971)</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Country</label>
+          <select name="country" class="form-control">
+            <option value="">— Select country —</option>
+            <?php foreach ($_countries as $c): ?>
+            <option value="<?= e($c) ?>" <?= (($_POST['country']??$prefill['country']??'')===$c)?'selected':'' ?>><?= e($c) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">City</label>
+        <input type="text" name="city" class="form-control" autocomplete="off"
+               value="<?= e($_POST['city']??'') ?>" placeholder="Dubai">
+      </div>
+    </div>
+
+    <!-- Right: Account Setup -->
+    <div style="display:flex;flex-direction:column;gap:20px">
+      <div class="card">
+        <div class="card-header"><h2><i class="fa-solid fa-lock"></i> Account Credentials</h2></div>
+
+        <div class="form-group">
+          <label class="form-label">Password <span style="color:var(--red)">*</span></label>
+          <div style="position:relative">
+            <input type="password" name="password" id="f_password" class="form-control" required
+                   autocomplete="new-password" placeholder="Min. 8 characters"
+                   style="padding-right:80px" oninput="checkPwStrength(this.value)">
+            <div style="position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;gap:4px;align-items:center">
+              <button type="button" onclick="togglePw('f_password','eye1')" title="Show/hide" style="background:none;border:none;cursor:pointer;color:var(--fg2);padding:4px;font-size:13px"><i id="eye1" class="fa-solid fa-eye"></i></button>
+              <button type="button" onclick="genPassword()" title="Generate password" style="background:none;border:none;cursor:pointer;color:var(--acc);padding:4px;font-size:13px"><i class="fa-solid fa-dice"></i></button>
+            </div>
+          </div>
+          <!-- Strength bar -->
+          <div style="margin-top:6px;height:4px;background:var(--inp);border-radius:2px;overflow:hidden">
+            <div id="pw-bar" style="height:100%;width:0;border-radius:2px;transition:width .3s,background .3s"></div>
+          </div>
+          <div id="pw-label" style="font-size:11px;color:var(--fg2);margin-top:3px"></div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Confirm Password <span style="color:var(--red)">*</span></label>
+          <div style="position:relative">
+            <input type="password" id="f_confirm" class="form-control" required
+                   autocomplete="new-password" placeholder="Re-enter password"
+                   style="padding-right:44px" oninput="checkConfirm()">
+            <button type="button" onclick="togglePw('f_confirm','eye2')" title="Show/hide" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--fg2);padding:4px;font-size:13px"><i id="eye2" class="fa-solid fa-eye"></i></button>
+          </div>
+          <div id="confirm-msg" style="font-size:12px;margin-top:4px"></div>
+        </div>
+
+        <div style="background:var(--acc-g);border:1px solid var(--bor-acc);border-radius:var(--rs);padding:12px 14px">
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
+            <input type="checkbox" name="send_welcome" value="1" style="accent-color:var(--acc);margin-top:2px;flex-shrink:0">
+            <div>
+              <div style="font-size:13px;font-weight:600">Send Welcome Email</div>
+              <div style="font-size:12px;color:var(--fg2);margin-top:2px">Email login credentials to the client after account creation</div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2><i class="fa-solid fa-sliders"></i> Account Settings</h2></div>
+
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select name="status" class="form-control">
+            <option value="active" selected>Active</option>
+            <option value="pending">Pending</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">MT5 Login <span style="font-size:11px;color:var(--fg2);font-weight:400">(optional — link existing account)</span></label>
+          <input type="number" name="mt5_login" class="form-control" autocomplete="off"
+                 value="<?= e($_POST['mt5_login']??'') ?>" placeholder="e.g. 100001">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">IB Partner <span style="font-size:11px;color:var(--fg2);font-weight:400">(optional)</span></label>
+          <?php
+            $ibListJson = json_encode(array_map(fn($i)=>['id'=>$i->id,'name'=>$i->name,'email'=>$i->email], $ibs), JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT);
+          ?>
+          <input type="hidden" id="ib_id_val" name="ib_id" value="0">
+          <div style="position:relative">
+            <input type="text" id="ib_search_input" class="form-control" autocomplete="off"
+                   placeholder="Type to search IB by name or email…">
+            <span id="ib_clear_btn" onclick="ibClear()" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);cursor:pointer;color:#f87171;font-size:14px;padding:4px"><i class="fa-solid fa-xmark"></i></span>
+          </div>
+          <div id="ib_current_badge" style="display:none;margin-top:6px;font-size:12px;color:var(--fg2)"></div>
+        </div>
+
+        <button type="submit" id="submit-btn" class="btn btn-primary" style="width:100%;padding:14px;font-size:15px;margin-top:4px">
+          <i class="fa-solid fa-user-plus"></i> Create Client
+        </button>
+      </div>
+    </div>
+
+  </div><!-- /grid -->
+</form>
+
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE, ENT_QUOTES) : '' ?>">
+// ── Password show/hide ───────────────────────────────────────────
+function togglePw(inputId, iconId) {
+  var inp = document.getElementById(inputId);
+  var ico = document.getElementById(iconId);
+  if (inp.type === 'password') { inp.type = 'text'; ico.className = 'fa-solid fa-eye-slash'; }
+  else { inp.type = 'password'; ico.className = 'fa-solid fa-eye'; }
+}
+
+// ── Password strength ────────────────────────────────────────────
+function checkPwStrength(v) {
+  var bar = document.getElementById('pw-bar');
+  var lbl = document.getElementById('pw-label');
+  var score = 0;
+  if (v.length >= 8)  score++;
+  if (v.length >= 12) score++;
+  if (/[A-Z]/.test(v)) score++;
+  if (/[0-9]/.test(v)) score++;
+  if (/[^A-Za-z0-9]/.test(v)) score++;
+  var colours = ['#ef4444','#f97316','#eab308','#22c55e','#16a34a'];
+  var labels  = ['Very weak','Weak','Fair','Strong','Very strong'];
+  bar.style.width   = (score * 20) + '%';
+  bar.style.background = colours[score-1] || '#ef4444';
+  lbl.textContent   = v.length ? labels[score-1] || 'Very weak' : '';
+  lbl.style.color   = colours[score-1] || 'var(--fg2)';
+  checkConfirm();
+}
+
+// ── Confirm password ─────────────────────────────────────────────
+function checkConfirm() {
+  var pw  = document.getElementById('f_password').value;
+  var cpw = document.getElementById('f_confirm').value;
+  var msg = document.getElementById('confirm-msg');
+  if (!cpw) { msg.textContent = ''; return; }
+  if (pw === cpw) { msg.textContent = '✓ Passwords match'; msg.style.color = 'var(--green)'; }
+  else            { msg.textContent = '✗ Passwords do not match'; msg.style.color = 'var(--red)'; }
+}
+
+// ── Generate password ────────────────────────────────────────────
+function genPassword() {
+  var chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%';
+  var pw = '';
+  for (var i=0; i<14; i++) pw += chars[Math.floor(Math.random()*chars.length)];
+  var inp = document.getElementById('f_password');
+  inp.type = 'text';
+  document.getElementById('eye1').className = 'fa-solid fa-eye-slash';
+  inp.value = pw;
+  checkPwStrength(pw);
+  document.getElementById('f_confirm').value = pw;
+  checkConfirm();
+}
+
+// ── Email uniqueness check ───────────────────────────────────────
+var _emailTimer;
+document.getElementById('f_email').addEventListener('input', function(){
+  var s = document.getElementById('email-status');
+  var m = document.getElementById('email-msg');
+  s.textContent = ''; m.textContent = '';
+  clearTimeout(_emailTimer);
+  var v = this.value.trim();
+  if (!v || !v.includes('@')) return;
+  s.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="color:var(--fg2)"></i>';
+  _emailTimer = setTimeout(function(){
+    fetch('ajax_check_email.php?email='+encodeURIComponent(v)+'&_csrf='+encodeURIComponent(<?= json_encode(csrf_token()) ?>))
+      .then(r=>r.json()).then(d=>{
+        if (d.exists) {
+          s.innerHTML = '<i class="fa-solid fa-circle-xmark" style="color:var(--red)"></i>';
+          m.innerHTML = '<span style="color:var(--red)">A client with this email already exists. <a href="client_view.php?id='+d.id+'" style="color:var(--red);text-decoration:underline">View client #'+d.id+'</a></span>';
+        } else {
+          s.innerHTML = '<i class="fa-solid fa-circle-check" style="color:var(--green)"></i>';
+          m.innerHTML = '<span style="color:var(--green)">Email is available</span>';
+        }
+      }).catch(function(){ s.textContent = ''; m.textContent = ''; });
+  }, 500);
+});
+
+// ── Form submit validation ───────────────────────────────────────
+document.getElementById('add-client-form').addEventListener('submit', function(e){
+  var pw  = document.getElementById('f_password').value;
+  var cpw = document.getElementById('f_confirm').value;
+  if (pw !== cpw) { e.preventDefault(); alert('Passwords do not match.'); return; }
+  if (pw.length < 8) { e.preventDefault(); alert('Password must be at least 8 characters.'); return; }
+  document.getElementById('submit-btn').disabled = true;
+  document.getElementById('submit-btn').innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating…';
+});
+
+// ── IB autocomplete (reuse same pattern) ────────────────────────
+(function(){
+  const ibList  = <?= $ibListJson ?>;
+  const inp     = document.getElementById('ib_search_input');
+  const hid     = document.getElementById('ib_id_val');
+  const clearBtn= document.getElementById('ib_clear_btn');
+  const badge   = document.getElementById('ib_current_badge');
+  let ddOpen    = false;
+
+  const dd = document.createElement('div');
+  dd.style.cssText = 'display:none;position:fixed;z-index:9999;background:var(--card);border:1px solid var(--bor);border-radius:10px;max-height:260px;overflow-y:auto;box-shadow:var(--sh-lg);min-width:300px';
+  dd.innerHTML = '<div style="padding:8px 12px;font-size:11px;color:var(--fg2);border-bottom:1px solid var(--bor);text-transform:uppercase;letter-spacing:.5px">Select IB Partner</div>'
+    + '<div onmousedown="event.preventDefault();ibSelect(0)" style="padding:9px 14px;cursor:pointer;font-size:13px;color:#f87171;border-bottom:1px solid var(--bor);display:flex;gap:8px"><i class="fa-solid fa-xmark"></i> No IB — Direct Client</div>'
+    + '<div id="ib_dd_list2"></div>';
+  document.body.appendChild(dd);
+  var list2 = document.getElementById('ib_dd_list2');
+
+  function pos(){ var r=inp.getBoundingClientRect(); dd.style.top=(r.bottom+4)+'px'; dd.style.left=r.left+'px'; dd.style.width=Math.max(r.width,300)+'px'; }
+  function render(q){
+    var lq=(q||'').toLowerCase(); list2.innerHTML='';
+    (lq?ibList.filter(i=>i.name.toLowerCase().includes(lq)||i.email.toLowerCase().includes(lq)):ibList).slice(0,40).forEach(function(i){
+      var d=document.createElement('div');
+      d.style.cssText='padding:9px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid rgba(0,0,0,.05);display:flex;align-items:center;gap:8px';
+      d.onmouseenter=function(){d.style.background='var(--acc-g)';}; d.onmouseleave=function(){d.style.background='';};
+      d.innerHTML='<div style="flex:1"><strong>'+i.name+'</strong> <span style="color:var(--fg2);font-size:11px">'+i.email+'</span></div><span style="color:var(--acc);font-size:11px">#'+i.id+'</span>';
+      d.addEventListener('mousedown',function(e){e.preventDefault();ibSelect(i.id,i.name,i.email);});
+      list2.appendChild(d);
+    });
+  }
+  inp.addEventListener('focus',function(){render(inp.value);dd.style.display='block';pos();ddOpen=true;});
+  inp.addEventListener('input',function(){render(inp.value);pos();});
+  inp.addEventListener('blur',function(){setTimeout(function(){dd.style.display='none';ddOpen=false;},200);});
+  window.addEventListener('scroll',function(){if(ddOpen)pos();},true);
+  window.ibSelect=function(id,name,email){
+    hid.value=id; inp.value=id?(name+' ('+email+')'):''; clearBtn.style.display=id?'':'none';
+    badge.innerHTML=id?'<i class="fa-solid fa-link" style="color:var(--acc)"></i> Assigned: <strong>'+name+'</strong> <span style="color:var(--fg2)">('+email+')</span>':'';
+    badge.style.display=id?'':'none'; dd.style.display='none';
+  };
+  window.ibClear=function(){ibSelect(0);inp.focus();};
+})();
+</script>
+
+<?php
+$content = ob_get_clean();
+include __DIR__.'/_layout.php';
+exit;
+endif;
+// ── End dedicated new-client form ─────────────────────────────────────────
+
 ob_start(); ?>
 
 <div class="page-hdr">
   <div>
-    <h1><i class="fa-solid fa-user"></i><?= $isNew ? 'Add New Client' : e($client->first_name.' '.$client->last_name) ?></h1>
-    <div class="breadcrumb"><a href="clients.php">Clients</a> / <?= $isNew ? 'New' : '#'.$id ?></div>
+    <h1><i class="fa-solid fa-user"></i> <?= $isNew ? 'Add New Client' : e($client->first_name.' '.$client->last_name) ?></h1>
+    <div class="breadcrumb"><a href="clients">Clients</a><span class="breadcrumb-sep">›</span><?= $isNew ? 'New' : '#'.$id ?></div>
   </div>
   <?php if(!$isNew && $client): ?>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -352,10 +726,9 @@ if ($_pxRankProfile): ?>
     <?php if($isNew): ?><div class="form-group"><label class="form-label">Password</label><input type="password" name="password" class="form-control" required></div><?php endif; ?>
     <?php if(!$isNew): ?>
     <div class="form-group"><label class="form-label">Password Reset</label>
-      <form method="POST" action="ajax_send_password_reset.php" style="display:inline">
-        <?= csrf_field() ?><input type="hidden" name="client_id" value="<?= $client->id ?? '' ?>">
-        <button class="btn btn-xs btn-outline" type="submit"><i class="fa-solid fa-key"></i> Send Password Reset Email</button>
-      </form>
+      <button type="button" class="btn btn-xs btn-outline" onclick="sendPasswordReset(<?= (int)$client->id ?>)">
+        <i class="fa-solid fa-envelope"></i> Send Password Reset Email
+      </button>
     </div>
     <?php endif; ?>
     <div class="form-row">
@@ -563,6 +936,52 @@ if ($_pxRankProfile): ?>
     </div>
     <button type="submit" class="btn btn-sm btn-outline" style="width:100%">Save Note</button>
   </form>
+
+  <!-- Onboarding Checklist -->
+  <?php
+  $_ob = [];
+  // Profile complete: first name, last name, email, phone, country
+  $_profileOk = !empty($client->first_name) && !empty($client->last_name) && !empty($client->email) && !empty($client->phone) && !empty($client->country);
+  $_ob[] = ['Profile Complete', $_profileOk, 'Name + email + phone + country filled'];
+  // KYC approved
+  $_kycOk = ($client->kyc_status??'') === 'approved';
+  $_ob[] = ['KYC Approved', $_kycOk, 'Identity documents verified'];
+  // First deposit
+  $_depOk = count($deposits) > 0;
+  $_ob[] = ['First Deposit', $_depOk, count($deposits).' deposit(s) on record'];
+  // MT5 account linked
+  $_mt5Ok = !empty($client->mt5_login) || !empty($clientAccounts);
+  $_ob[] = ['MT5 Account Linked', $_mt5Ok, $_mt5Ok ? 'MT5 #'.($client->mt5_login ?: ($clientAccounts[0]->mt5_login??'')) : 'No MT5 account'];
+  // First trade placed
+  $_tradeOk = count($tradeHistory) > 0;
+  $_ob[] = ['First Trade Placed', $_tradeOk, count($tradeHistory).' trade(s) in history'];
+  // 2FA enabled (check column if exists, graceful fallback)
+  $_2faOk = !empty($client->two_factor_secret ?? null);
+  $_ob[] = ['2FA Enabled', $_2faOk, $_2faOk ? 'Two-factor auth active' : 'Not yet enabled'];
+
+  $_obDone = count(array_filter($_ob, fn($s)=>$s[1]));
+  $_obTotal = count($_ob);
+  $_obPct = round($_obDone / $_obTotal * 100);
+  $_obColor = $_obPct >= 100 ? '#10b981' : ($_obPct >= 60 ? '#f59e0b' : '#ef4444');
+  ?>
+  <div style="margin-top:16px;background:var(--inp);border-radius:10px;padding:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--fg2)">Onboarding</div>
+      <div style="font-size:12px;font-weight:700;color:<?= $_obColor ?>"><?= $_obDone ?>/<?= $_obTotal ?></div>
+    </div>
+    <div style="height:4px;background:rgba(255,255,255,.1);border-radius:2px;margin-bottom:12px;overflow:hidden">
+      <div style="height:100%;width:<?= $_obPct ?>%;background:<?= $_obColor ?>;border-radius:2px;transition:width .4s"></div>
+    </div>
+    <?php foreach($_ob as $_step): ?>
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)">
+      <i class="fa-solid <?= $_step[1] ? 'fa-circle-check' : 'fa-circle' ?>" style="font-size:14px;color:<?= $_step[1] ? '#10b981' : 'rgba(255,255,255,.2)' ?>;flex-shrink:0"></i>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12px;font-weight:<?= $_step[1] ? '600' : '400' ?>;color:<?= $_step[1] ? 'var(--fg)' : 'var(--fg2)' ?>"><?= $_step[0] ?></div>
+        <div style="font-size:10px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?= $_step[2] ?></div>
+      </div>
+    </div>
+    <?php endforeach; ?>
+  </div>
   <?php endif; ?>
 </div>
 
@@ -570,7 +989,7 @@ if ($_pxRankProfile): ?>
 <?php if(!$isNew): ?>
 <div>
 <!-- Tab nav -->
-<div style="display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap">
+<div class="tab-bar" style="gap:4px;margin-bottom:12px">
   <button onclick="showTab('tab-positions')" class="tab-btn <?= $activeTab==='positions'?'active':'' ?>" id="btn-tab-positions">Positions</button>
   <button onclick="showTab('tab-deposits')" class="tab-btn <?= $activeTab==='deposits'?'active':'' ?>" id="btn-tab-deposits">Deposits</button>
   <button onclick="showTab('tab-withdrawals')" class="tab-btn <?= $activeTab==='withdrawals'?'active':'' ?>" id="btn-tab-withdrawals">Withdrawals</button>
@@ -583,6 +1002,10 @@ if ($_pxRankProfile): ?>
   <button onclick="showTab('tab-mailing')" class="tab-btn <?= $activeTab==='mailing'?'active':'' ?>" id="btn-tab-mailing">Emails</button>
   <button onclick="showTab('tab-history')" class="tab-btn <?= $activeTab==='history'?'active':'' ?>" id="btn-tab-history">History</button>
   <button onclick="showTab('tab-trades')" class="tab-btn <?= $activeTab==='trades'?'active':'' ?>" id="btn-tab-trades">Trades</button>
+  <button onclick="showTab('tab-accounts')" class="tab-btn <?= $activeTab==='accounts'?'active':'' ?>" id="btn-tab-accounts"><i class="fa-solid fa-chart-column" style="font-size:10px"></i> Accounts</button>
+  <button onclick="showTab('tab-fund-flow')" class="tab-btn <?= $activeTab==='fund-flow'?'active':'' ?>" id="btn-tab-fund-flow"><i class="fa-solid fa-arrows-left-right" style="font-size:10px"></i> Fund Flow</button>
+  <button onclick="showTab('tab-ib-info')" class="tab-btn <?= $activeTab==='ib-info'?'active':'' ?>" id="btn-tab-ib-info"><i class="fa-solid fa-handshake" style="font-size:10px"></i> IB/Agent</button>
+  <button onclick="showTab('tab-comms')" class="tab-btn <?= $activeTab==='comms'?'active':'' ?>" id="btn-tab-comms"><i class="fa-solid fa-comments" style="font-size:10px"></i> Comms</button>
   <button onclick="showTab('tab-settings-client')" class="tab-btn <?= $activeTab==='settings'?'active':'' ?>" id="btn-tab-settings-client">Settings</button>
   <button onclick="showTab('tab-activity')" class="tab-btn <?= $activeTab==='activity'?'active':'' ?>" id="btn-tab-activity">Activity</button>
 </div>
@@ -640,7 +1063,7 @@ if ($_pxRankProfile): ?>
   <table><thead><tr><th>Type</th><th>File</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>
   <?php foreach($docs as $d): ?><tr>
     <td><?= e(ucwords(str_replace('_',' ',$d->doc_type??''))) ?></td>
-    <td><a href="<?= KYC_URL.e($d->stored_name) ?>" target="_blank" style="color:var(--acc)">View →</a></td>
+    <td><a href="/uploads/kyc/<?= rawurlencode($d->stored_name??'') ?>" target="_blank" style="color:var(--acc)">View →</a></td>
     <td><?= badge($d->status) ?></td>
     <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y',strtotime($d->created_at)) ?></td>
     <td>
@@ -844,15 +1267,16 @@ if ($_pxRankProfile): ?>
 
     <div style="font-size:12px;font-weight:600;text-transform:uppercase;color:var(--fg2);letter-spacing:.5px;margin:16px 0 8px">Verification Level History</div>
     <?php
-    $kycHistory = dbRows("SELECT k.*,a.name AS admin_name FROM crm_kyc_overrides k LEFT JOIN crm_admins a ON a.id=k.override_by WHERE k.client_id=? ORDER BY k.created_at DESC",[$id]);
+    $kycHistory = [];
+    try { $kycHistory = dbRows("SELECT k.*,COALESCE(a.name,b.name,'System') AS admin_name FROM crm_kyc_overrides k LEFT JOIN crm_admins a ON a.id=k.approved_by LEFT JOIN crm_admins b ON b.id=k.requested_by WHERE k.client_id=? ORDER BY k.created_at DESC",[$id]); } catch(\Throwable $_e){}
     ?>
     <?php if(!$kycHistory): ?><p style="font-size:13px;color:var(--fg2)">No KYC level changes.</p>
     <?php else: ?>
-    <table class="data-table" style="margin-bottom:16px"><thead><tr><th>Date</th><th>Change</th><th>Reason</th><th>By</th></tr></thead><tbody>
+    <table class="data-table" style="margin-bottom:16px"><thead><tr><th>Date</th><th>Status</th><th>Reason</th><th>By</th></tr></thead><tbody>
     <?php foreach($kycHistory as $kh): ?>
     <tr>
       <td style="font-size:12px"><?= date('d M Y H:i',strtotime($kh->created_at)) ?></td>
-      <td><?= badge($kh->new_status??$kh->action??'') ?></td>
+      <td><?= badge($kh->status??'pending') ?></td>
       <td style="font-size:12px;color:var(--fg2)"><?= e($kh->reason??'—') ?></td>
       <td style="font-size:12px"><?= e($kh->admin_name??'System') ?></td>
     </tr>
@@ -962,6 +1386,223 @@ if ($_pxRankProfile): ?>
   </div>
 </div>
 
+<!-- ── ACCOUNTS TAB (structured MT5 account list) ─────────────────── -->
+<div id="tab-accounts" class="card tab-panel" style="display:none">
+  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
+    <h2><i class="fa-solid fa-chart-column"></i>Trading Accounts</h2>
+    <div style="font-size:12px;color:var(--fg2)"><?= count($clientAccounts) ?> account<?= count($clientAccounts)!=1?'s':'' ?></div>
+  </div>
+  <?php if(!$clientAccounts): ?>
+  <div class="empty"><i class="fa-solid fa-chart-column"></i><p>No trading accounts linked yet</p></div>
+  <?php else: ?>
+  <?php
+  // Summary row
+  $totalBal = 0; $totalEq = 0; $totalFm = 0;
+  foreach($clientAccounts as $_a) { $d=$mt5All[(int)$_a->mt5_login]??[]; $totalBal+=(float)($d['balance']??0); $totalEq+=(float)($d['equity']??0); $totalFm+=(float)($d['freeMargin']??0); }
+  ?>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px;border-bottom:1px solid var(--bor)">
+    <div style="text-align:center"><div style="font-size:11px;color:var(--fg2);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Total Balance</div><div style="font-size:20px;font-weight:700;color:var(--fg)"><?= money($totalBal) ?></div></div>
+    <div style="text-align:center"><div style="font-size:11px;color:var(--fg2);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Total Equity</div><div style="font-size:20px;font-weight:700;color:<?= $totalEq>=$totalBal?'var(--green)':'var(--red)' ?>"><?= money($totalEq) ?></div></div>
+    <div style="text-align:center"><div style="font-size:11px;color:var(--fg2);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Free Margin</div><div style="font-size:20px;font-weight:700;color:var(--fg)"><?= money($totalFm) ?></div></div>
+  </div>
+  <div class="table-wrap">
+  <table class="data-table"><thead><tr>
+    <th>Account #</th>
+    <th>Platform</th>
+    <th>Server</th>
+    <th>Group</th>
+    <th>Balance</th>
+    <th>Equity</th>
+    <th>Free Margin</th>
+    <th>Leverage</th>
+    <th>Status</th>
+    <th>Created</th>
+    <th>Primary</th>
+  </tr></thead><tbody>
+  <?php foreach($clientAccounts as $_a):
+    $d  = $mt5All[(int)$_a->mt5_login] ?? [];
+    $bal = (float)($d['balance']??0);
+    $eq  = (float)($d['equity']??0);
+    $fm  = (float)($d['freeMargin']??0);
+    $lev = $d['leverage']??($d['Leverage']??'—');
+    $grp = $d['group']??($d['Group']??$_a->account_group??'—');
+    $srv = $d['server']??'—';
+    $plat = stripos($grp,'mt4')!==false ? 'MT4' : 'MT5';
+  ?>
+  <tr>
+    <td><code style="font-size:12px">#<?= (int)$_a->mt5_login ?></code></td>
+    <td><span style="background:<?= $plat==='MT4'?'rgba(245,158,11,.15)':'rgba(59,130,246,.12)' ?>;color:<?= $plat==='MT4'?'#d97706':'#3b82f6' ?>;padding:2px 8px;border-radius:5px;font-size:11px;font-weight:700"><?= $plat ?></span></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= e($srv) ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= e($grp) ?></td>
+    <td style="font-weight:600;color:var(--fg)"><?= $bal?money($bal):'—' ?></td>
+    <td style="font-weight:600;color:<?= $eq>=$bal?'var(--green)':'var(--red)' ?>"><?= $bal||$eq?money($eq):'—' ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= $fm?money($fm):'—' ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= $lev?'1:'.$lev:'' ?></td>
+    <td><?= badge($_a->status??'active') ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= !empty($_a->created_at)?date('d M Y',strtotime($_a->created_at)):'—' ?></td>
+    <td style="text-align:center"><?= $_a->is_primary?'<i class="fa-solid fa-star" style="color:#f59e0b" title="Primary account"></i>':'—' ?></td>
+  </tr>
+  <?php endforeach; ?>
+  </tbody></table>
+  </div>
+  <?php endif; ?>
+</div>
+
+<!-- ── FUND FLOW TAB (unified deposits + withdrawals + transfers) ─── -->
+<div id="tab-fund-flow" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-arrows-left-right"></i>Fund Flow — Transaction History</h2></div>
+  <?php
+  // Merge deposits, withdrawals, and balance ops
+  $fundRows = [];
+  $deps2 = []; $wds2 = []; $bops2 = [];
+  try { $deps2 = dbRows("SELECT 'deposit' AS type, amount, status, method AS channel, created_at, notes AS note FROM crm_deposits WHERE client_id=?",[$id]); } catch(\Throwable $_e){}
+  try { $wds2  = dbRows("SELECT 'withdrawal' AS type, amount, status, method AS channel, created_at, notes AS note FROM crm_withdrawals WHERE client_id=?",[$id]); } catch(\Throwable $_e){}
+  try { $bops2 = dbRows("SELECT op_type AS type, amount, status, 'Internal' AS channel, created_at, comment AS note FROM crm_balance_ops WHERE client_id=?",[$id]); } catch(\Throwable $_e){}
+  foreach($deps2 as $r) { $r->dir='in';  $fundRows[] = $r; }
+  foreach($wds2 as $r)  { $r->dir='out'; $fundRows[] = $r; }
+  foreach($bops2 as $r) { $r->dir=in_array($r->type,['deposit','bonus','credit'])?'in':'out'; $fundRows[] = $r; }
+  usort($fundRows, fn($a,$b) => strcmp($b->created_at, $a->created_at));
+  ?>
+  <?php if(!$fundRows): ?>
+  <div class="empty"><i class="fa-solid fa-arrows-left-right"></i><p>No transactions yet</p></div>
+  <?php else: ?>
+  <div class="table-wrap"><table class="data-table"><thead><tr>
+    <th>Date/Time</th>
+    <th>Type</th>
+    <th>Direction</th>
+    <th>Channel</th>
+    <th>Amount</th>
+    <th>Status</th>
+    <th>Note</th>
+  </tr></thead><tbody>
+  <?php foreach($fundRows as $fr): ?>
+  <tr>
+    <td style="font-size:12px;color:var(--fg2);white-space:nowrap"><?= date('d M Y H:i', strtotime($fr->created_at)) ?></td>
+    <td style="font-size:12px;font-weight:600;text-transform:capitalize"><?= e(str_replace('_',' ',$fr->type)) ?></td>
+    <td>
+      <?php if($fr->dir==='in'): ?>
+      <span style="color:#10b981;font-size:11px;font-weight:700"><i class="fa-solid fa-arrow-down"></i> IN</span>
+      <?php else: ?>
+      <span style="color:#ef4444;font-size:11px;font-weight:700"><i class="fa-solid fa-arrow-up"></i> OUT</span>
+      <?php endif; ?>
+    </td>
+    <td style="font-size:12px;color:var(--fg2)"><?= e($fr->channel??'—') ?></td>
+    <td style="font-weight:700;color:<?= $fr->dir==='in'?'#10b981':'#ef4444' ?>"><?= $fr->dir==='in'?'+':'-' ?><?= money($fr->amount) ?></td>
+    <td><?= badge($fr->status) ?></td>
+    <td style="font-size:12px;color:var(--fg2);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><?= e($fr->note??'') ?></td>
+  </tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
+  <?php endif; ?>
+</div>
+
+<!-- ── IB/AGENT INFO TAB ─────────────────────────────────────────── -->
+<div id="tab-ib-info" class="card tab-panel" style="display:none">
+  <div class="card-header"><h2><i class="fa-solid fa-handshake"></i>IB / Agent Information</h2></div>
+  <?php
+  $ibRecord = $client->ib_id ? dbRow("SELECT * FROM crm_ibs WHERE id=?",[$client->ib_id]) : null;
+  $commFromClient = $client->ib_id ? (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE client_id=? AND ib_id=?",[$id,$client->ib_id]) : 0;
+  $allLevComm = [];
+  // Walk the IB chain up to 5 levels and find all IBs earning from this client
+  try {
+    $chain = dbRows("SELECT ic.ib_id, ib.name, ib.email, ib.referral_code, COALESCE(SUM(ic.amount),0) AS total_comm, COUNT(ic.id) AS num_trades
+      FROM crm_ib_commissions ic JOIN crm_ibs ib ON ib.id=ic.ib_id WHERE ic.client_id=? GROUP BY ic.ib_id ORDER BY total_comm DESC",[$id]);
+    $allLevComm = $chain;
+  } catch(\Throwable $_e) {}
+  ?>
+  <div style="padding:16px">
+  <?php if(!$ibRecord): ?>
+  <div style="text-align:center;padding:30px;color:var(--fg2)">
+    <i class="fa-solid fa-user-check" style="font-size:36px;margin-bottom:10px;color:var(--acc)"></i>
+    <div style="font-size:15px;font-weight:600">Direct Client — No IB Assigned</div>
+    <div style="font-size:13px;margin-top:8px">This client registered without a referral code and is not linked to any IB partner.</div>
+  </div>
+  <?php else: ?>
+  <div class="grid-2" style="gap:16px;margin-bottom:18px">
+    <div style="background:var(--inp);border-radius:10px;padding:16px">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--fg2);margin-bottom:10px">Referring IB / Agent</div>
+      <div style="font-weight:700;font-size:15px;margin-bottom:4px"><a href="ib_view.php?id=<?= $ibRecord->id ?>" style="color:var(--acc)"><?= e($ibRecord->name) ?></a></div>
+      <div style="font-size:12px;color:var(--fg2);margin-bottom:4px"><i class="fa-solid fa-envelope" style="width:14px"></i> <?= e($ibRecord->email) ?></div>
+      <div style="font-size:12px;color:var(--fg2);margin-bottom:4px"><i class="fa-solid fa-tag" style="width:14px"></i> Code: <code><?= e($ibRecord->referral_code) ?></code></div>
+      <div style="font-size:12px;color:var(--fg2)"><i class="fa-solid fa-circle" style="width:14px;color:<?= $ibRecord->status==='active'?'#10b981':'#ef4444' ?>"></i> <?= ucfirst($ibRecord->status) ?></div>
+      <div style="margin-top:12px">
+        <a href="ib_view.php?id=<?= $ibRecord->id ?>" class="btn btn-sm btn-outline"><i class="fa-solid fa-external-link-alt"></i> View IB Profile</a>
+      </div>
+    </div>
+    <div style="background:var(--inp);border-radius:10px;padding:16px">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--fg2);margin-bottom:10px">Commission Earned From This Client</div>
+      <div style="font-size:28px;font-weight:800;color:var(--acc);margin-bottom:8px"><?= money($commFromClient) ?></div>
+      <div style="font-size:12px;color:var(--fg2)">Total commission across all levels generated by this client's trading activity.</div>
+      <div style="margin-top:12px">
+        <a href="ib_trade_commissions.php?client_id=<?= $id ?>" class="btn btn-sm btn-outline"><i class="fa-solid fa-calculator"></i> View Commission Detail</a>
+      </div>
+    </div>
+  </div>
+  <?php if($allLevComm): ?>
+  <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--fg2);margin-bottom:10px">Commission Chain — All IBs Earning From This Client</div>
+  <div class="table-wrap"><table class="data-table"><thead><tr>
+    <th>IB / Agent</th><th>Email</th><th>Code</th><th>Trades Processed</th><th>Total Commission</th>
+  </tr></thead><tbody>
+  <?php foreach($allLevComm as $cc): ?>
+  <tr>
+    <td><a href="ib_view.php?id=<?= $cc->ib_id ?>"><?= e($cc->name) ?></a><?= $cc->ib_id===$client->ib_id?' <span style="background:rgba(59,130,246,.12);color:#3b82f6;font-size:10px;padding:1px 6px;border-radius:8px;font-weight:700">Direct</span>':'' ?></td>
+    <td style="font-size:12px;color:var(--fg2)"><?= e($cc->email) ?></td>
+    <td><code style="font-size:11px"><?= e($cc->referral_code) ?></code></td>
+    <td style="text-align:center"><?= number_format($cc->num_trades) ?></td>
+    <td style="font-weight:700;color:var(--green)"><?= money($cc->total_comm) ?></td>
+  </tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
+  <?php endif; ?>
+  <?php endif; ?>
+  </div>
+</div>
+
+<!-- ── COMMUNICATIONS TAB ─────────────────────────────────────── -->
+<div id="tab-comms" class="card tab-panel" style="display:none">
+  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between">
+    <h2><i class="fa-solid fa-comments"></i>Communications History</h2>
+    <a href="client_comms.php?client_id=<?= $id ?>" class="btn btn-xs btn-outline"><i class="fa-solid fa-external-link"></i> Full Log</a>
+  </div>
+  <?php
+  $recentComms = [];
+  try {
+      $recentComms = dbRows(
+          "SELECT cc.*, a.name AS admin_name FROM crm_client_comms cc
+           LEFT JOIN crm_admins a ON a.id=cc.admin_id
+           WHERE cc.client_id=? ORDER BY cc.created_at DESC LIMIT 10",
+          [$id]
+      );
+  } catch(\Throwable $e){}
+  $commChannelCfg = ['email'=>['fa-envelope','#6c8cff'],'sms'=>['fa-comment-sms','#10b981'],'phone'=>['fa-phone','#f59e0b'],'whatsapp'=>['fa-brands fa-whatsapp','#25d366'],'meeting'=>['fa-users','#8b5cf6'],'note'=>['fa-sticky-note','#94a3b8'],'ticket'=>['fa-headset','#06b6d4'],'system'=>['fa-robot','#64748b']];
+  if(!$recentComms): ?>
+  <div class="empty"><i class="fa-solid fa-comments"></i><p>No communications logged yet.
+    <a href="client_comms.php?client_id=<?= $id ?>">Log one now →</a></p></div>
+  <?php else: ?>
+  <div style="display:flex;flex-direction:column">
+  <?php foreach($recentComms as $rc):
+    [$ico,$col] = $commChannelCfg[$rc->channel] ?? ['fa-circle','#94a3b8'];
+  ?>
+  <div style="display:flex;gap:12px;padding:11px 16px;border-bottom:1px solid var(--bor)">
+    <div style="width:34px;height:34px;border-radius:50%;background:<?= $col ?>18;border:2px solid <?= $col ?>30;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px">
+      <i class="<?= $ico ?>" style="font-size:12px;color:<?= $col ?>"></i>
+    </div>
+    <div style="flex:1">
+      <div style="font-size:12.5px;font-weight:600"><?= e($rc->subject ?: '(no subject)') ?></div>
+      <?php if($rc->body): ?><div style="font-size:11.5px;color:var(--fg2)"><?= e(substr(strip_tags($rc->body),0,100)) ?></div><?php endif; ?>
+      <div style="font-size:11px;color:var(--fg2);margin-top:3px">
+        <?= ucfirst($rc->channel) ?> · <?= $rc->direction==='outbound'?'↑ Out':'↓ In' ?>
+        <?php if($rc->admin_name): ?> · <?= e($rc->admin_name) ?><?php endif; ?>
+        · <?= date('d M Y H:i', strtotime($rc->created_at)) ?>
+      </div>
+    </div>
+    <?= badge($rc->status) ?>
+  </div>
+  <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</div>
+
 </div><!-- /right col -->
 <?php endif; ?>
 
@@ -1006,7 +1647,7 @@ if ($_pxRankProfile): ?>
 
     <!-- Op type cards -->
     <div class="cv-op-grid">
-      <?php $ops=[['deposit','arrow-down','#22c55e','Deposit'],['withdraw','arrow-up','#ef4444','Withdraw'],['credit','chart-line','#6c8cff','Add Credit'],['credit_remove','chart-line-down','#f97316','Remove Credit'],['bonus','gift','#a78bfa','Bonus'],['correction','wrench','#94a3b8','Correction']]; ?>
+      <?php $ops=[['deposit','arrow-down','#22c55e','Deposit'],['withdraw','arrow-up','#ef4444','Withdraw'],['credit','chart-line','#6c8cff','Add Credit'],['credit_remove','circle-minus','#f97316','Remove Credit'],['bonus','gift','#a78bfa','Bonus'],['correction','wrench','#94a3b8','Correction']]; ?>
       <?php foreach($ops as $i=>[$val,$ico,$clr,$lbl]): ?>
       <label class="cv-op-card<?= $i===0?' selected':'' ?>">
         <input type="radio" name="op_type" value="<?= $val ?>" <?= $i===0?'checked':'' ?> style="display:none" onchange="document.querySelectorAll('.cv-op-card').forEach(c=>c.classList.remove('selected'));this.closest('.cv-op-card').classList.add('selected')">
@@ -1243,9 +1884,9 @@ if ($_pxRankProfile): ?>
 
 <style>
 /* -- Tab buttons -- */
-.tab-btn{padding:7px 14px;border-radius:8px;border:1px solid var(--bor);background:transparent;color:var(--fg2);cursor:pointer;font-size:13px;font-weight:500;transition:.15s}
-.tab-btn.active{background:var(--acc);color:#fff;border-color:var(--acc)}
-.tab-btn:hover:not(.active){background:rgba(255,255,255,.04);color:var(--fg)}
+.tab-btn{padding:7px 14px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--fg2);cursor:pointer;font-size:12.5px;font-weight:600;transition:.15s;white-space:nowrap}
+.tab-btn.active{background:var(--acc);color:#fff;border-color:var(--acc);box-shadow:0 2px 8px rgba(37,99,235,.28)}
+.tab-btn:hover:not(.active){background:var(--inp);color:var(--fg);border-color:var(--bor)}
 
 /* -- Modal shared -- */
 .cv-modal{padding:0;overflow:hidden}
@@ -1424,6 +2065,15 @@ function doFlag(){
   mt5Op(fd, null).then(j => { if(j.ok) location.reload(); });
 }
 
+function sendPasswordReset(cid) {
+  if (!confirm('Send password reset email to this client?')) return;
+  const fd = new FormData();
+  fd.append('_csrf', csrf);
+  fd.append('client_id', cid);
+  fetch('ajax_send_password_reset', {method:'POST', body:fd})
+    .then(() => location.reload())
+    .catch(() => alert('Failed to send reset email.'));
+}
 function doUnflag(){
   if (!confirm('Remove flag from this client?')) return;
   const fd = new FormData();

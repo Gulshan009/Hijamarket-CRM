@@ -40,7 +40,8 @@ if (!$acc) {
     exit;
 }
 
-$client = dbRow("SELECT * FROM crm_clients WHERE id=?", [$clientId]);
+$_demoCl = isDemoMode() ? ' AND is_demo=1' : '';
+$client = dbRow("SELECT * FROM crm_clients WHERE id=?$_demoCl", [$clientId]);
 if (!$client) {
     echo json_encode(['success' => false, 'error' => 'Client not found']);
     exit;

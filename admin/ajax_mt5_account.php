@@ -18,6 +18,18 @@ header('Content-Type: application/json');
 $login = (int)($_GET['login'] ?? 0);
 if (!$login) { echo json_encode(['error' => 'Invalid login']); exit; }
 
+// In demo mode, only allow looking up MT5 logins that belong to demo clients
+if (isDemoMode()) {
+    $isDemo = dbVal(
+        "SELECT 1 FROM crm_clients c WHERE c.is_demo=1 AND (c.mt5_login=? OR EXISTS (SELECT 1 FROM crm_client_accounts ca WHERE ca.client_id=c.id AND ca.mt5_login=?))",
+        [$login, $login]
+    );
+    if (!$isDemo) {
+        echo json_encode(['error' => 'Account not available in demo mode.']);
+        exit;
+    }
+}
+
 // ── 1. Fetch rich profile (account + open positions + recent deal count) ──
 $profile = apiGet("/api/account/$login/profile");
 if (!($profile['success'] ?? false)) {

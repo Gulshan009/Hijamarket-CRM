@@ -17,7 +17,8 @@ $grpFilter = trim($_GET['grp'] ?? '');
 $page    = max(1, (int)($_GET['p'] ?? 1));
 $perPage = 50;
 
-$where  = 'WHERE ca.status="active"';
+$_mt5dc = isDemoMode() ? ' AND c.is_demo=1' : '';
+$where  = 'WHERE ca.status="active"'.$_mt5dc;
 $params = [];
 
 if ($search) {

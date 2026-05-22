@@ -71,6 +71,12 @@ $fSearch   = trim($_GET['q'] ?? '');
 
 $where = ['1=1'];
 $params = [];
+// In demo mode: only show tasks that belong to demo entities (no real client data leaked)
+if (isDemoMode()) {
+    $where[] = "(t.entity_type IS NULL OR t.entity_type='' OR
+        (t.entity_type='client' AND t.entity_id IN (SELECT id FROM crm_clients WHERE is_demo=1)) OR
+        (t.entity_type='ib' AND t.entity_id IN (SELECT id FROM crm_ibs WHERE is_demo=1)))";
+}
 if ($fStatus)   { $where[] = 't.status=?'; $params[] = $fStatus; }
 if ($fPriority) { $where[] = 't.priority=?'; $params[] = $fPriority; }
 if ($fAssigned) { $where[] = 't.assigned_to=?'; $params[] = $fAssigned; }

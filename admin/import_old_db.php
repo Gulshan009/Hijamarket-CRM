@@ -7,6 +7,8 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 require_admin();
 
+if (isDemoMode()) { header('Location: index.php'); exit; }
+
 $sqlFile = 'C:/crm/trikundtrad_ffxliquidity (6).sql';
 $dbName  = 'old_crm';
 

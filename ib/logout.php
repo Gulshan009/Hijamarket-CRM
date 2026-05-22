@@ -1,5 +1,10 @@
 <?php
 require_once __DIR__.'/../config.php';
+$isDemo = isDemoMode();
 session_destroy();
-header('Location: '.IB_BASE.'/login.php');
+if ($isDemo) {
+    header('Location: ' . (defined('ADMIN_URL') ? ADMIN_URL : '') . '/demo/');
+} else {
+    header('Location: '.IB_BASE.'/login.php');
+}
 exit;

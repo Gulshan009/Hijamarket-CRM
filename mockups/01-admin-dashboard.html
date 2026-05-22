@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920">
+<title>MT5Solution – Admin Dashboard</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:#EEF1F6;width:1920px;height:1080px;overflow:hidden;display:flex;}
+
+/* ── SIDEBAR ── */
+.sb{width:256px;height:100%;background:#0D1526;display:flex;flex-direction:column;flex-shrink:0;box-shadow:2px 0 12px rgba(0,0,0,0.18);}
+.sb-head{padding:24px 22px 20px;border-bottom:1px solid rgba(255,255,255,0.07);}
+.logo-row{display:flex;align-items:center;gap:11px;}
+.logo-mark{width:38px;height:38px;flex-shrink:0;}
+.logo-txt .l1{font-size:17px;font-weight:800;color:#fff;letter-spacing:-0.4px;line-height:1.1;}
+.logo-txt .l1 span{color:#F5A623;}
+.logo-txt .l2{font-size:7.5px;color:#F5A623;letter-spacing:2px;font-weight:700;text-transform:uppercase;margin-top:3px;}
+.sec-lbl{font-size:9.5px;color:rgba(255,255,255,0.25);letter-spacing:1.8px;font-weight:700;text-transform:uppercase;padding:20px 22px 7px;}
+.ni{display:flex;align-items:center;gap:11px;padding:10px 22px;color:rgba(255,255,255,0.52);font-size:13.5px;font-weight:500;cursor:pointer;position:relative;}
+.ni.active{background:linear-gradient(90deg,rgba(26,115,232,0.22),rgba(26,115,232,0.04));color:#fff;border-right:3px solid #1A73E8;}
+.ni.active .ic{background:#1A73E8;}
+.ni:not(.active):hover{background:rgba(255,255,255,0.04);color:rgba(255,255,255,0.8);}
+.ic{width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,0.07);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.nb{margin-left:auto;background:#EF4444;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;}
+.sb-foot{padding:18px 22px;border-top:1px solid rgba(255,255,255,0.07);margin-top:auto;}
+.adm{display:flex;align-items:center;gap:10px;}
+.adm-av{width:34px;height:34px;background:#1A73E8;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;}
+.adm-n{font-size:13px;font-weight:600;color:rgba(255,255,255,0.9);}
+.adm-r{font-size:11px;color:rgba(255,255,255,0.38);}
+
+/* ── MAIN ── */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.topbar{height:64px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 34px;border-bottom:1px solid #E8ECF1;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.04);}
+.pg-t{font-size:19px;font-weight:700;color:#1A202C;}
+.pg-s{font-size:12.5px;color:#A0AEC0;margin-top:1px;}
+.tb-r{display:flex;align-items:center;gap:14px;}
+.srch{display:flex;align-items:center;gap:8px;background:#F7F9FC;border:1px solid #E8ECF1;border-radius:10px;padding:9px 15px;width:260px;}
+.srch span{font-size:13px;color:#CBD5E0;}
+.tb-btn{width:38px;height:38px;border-radius:10px;background:#F7F9FC;border:1px solid #E8ECF1;display:flex;align-items:center;justify-content:center;position:relative;}
+.bdot{position:absolute;top:6px;right:6px;width:8px;height:8px;background:#EF4444;border-radius:50%;border:2px solid #fff;}
+.upill{display:flex;align-items:center;gap:9px;padding:7px 13px;background:#F7F9FC;border:1px solid #E8ECF1;border-radius:10px;}
+.upill-av{width:28px;height:28px;background:linear-gradient(135deg,#1A73E8,#0D47A1);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;}
+.upill span{font-size:13px;font-weight:500;color:#2D3748;}
+
+/* content */
+.content{flex:1;padding:28px 34px;overflow:hidden;display:flex;flex-direction:column;gap:20px;}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;}
+.sc{background:#fff;border-radius:14px;padding:24px 26px;box-shadow:0 1px 3px rgba(0,0,0,0.06),0 3px 10px rgba(0,0,0,0.03);display:flex;align-items:flex-start;justify-content:space-between;}
+.sc-l .lbl{font-size:12.5px;color:#94A3B8;font-weight:500;letter-spacing:0.2px;margin-bottom:9px;}
+.sc-l .val{font-size:30px;font-weight:800;color:#1A202C;line-height:1;margin-bottom:9px;letter-spacing:-0.5px;}
+.trend{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;}
+.up{color:#10B981;} .dn{color:#EF4444;} .neu{color:#94A3B8;}
+.si{width:46px;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;}
+.si-b{background:rgba(26,115,232,0.1);}
+.si-o{background:rgba(245,166,35,0.1);}
+.si-g{background:rgba(16,185,129,0.1);}
+.si-p{background:rgba(139,92,246,0.1);}
+
+.brow{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;flex:1;min-height:0;}
+.card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,0.06),0 3px 10px rgba(0,0,0,0.03);display:flex;flex-direction:column;overflow:hidden;}
+.ch{padding:18px 26px;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.ct{font-size:14.5px;font-weight:700;color:#1A202C;}
+.cs{font-size:12px;color:#94A3B8;margin-top:2px;}
+.ca{font-size:12px;color:#1A73E8;font-weight:600;cursor:pointer;}
+.chart-wrap{padding:14px 26px 6px;flex:1;min-height:0;}
+.leg{display:flex;align-items:center;gap:5px;font-size:12px;color:#94A3B8;}
+.leg-line{width:20px;height:3px;border-radius:2px;}
+
+/* table */
+table{width:100%;border-collapse:collapse;}
+th{font-size:11px;color:#94A3B8;font-weight:700;text-transform:uppercase;letter-spacing:0.7px;text-align:left;padding:11px 20px;background:#F8FAFC;border-bottom:1px solid #F1F5F9;}
+td{font-size:13.5px;color:#2D3748;padding:14px 20px;border-bottom:1px solid #F8FAFC;}
+tr:last-child td{border-bottom:none;}
+.uc{display:flex;align-items:center;gap:10px;}
+.mav{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;flex-shrink:0;}
+.un{font-size:13.5px;font-weight:600;color:#1A202C;}
+.ue{font-size:11.5px;color:#94A3B8;}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:20px;font-size:11.5px;font-weight:600;}
+.bs{background:#ECFDF5;color:#059669;}
+.bw{background:#FFFBEB;color:#D97706;}
+.bd{background:#FEF2F2;color:#DC2626;}
+.bi{background:#EFF6FF;color:#2563EB;}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;}
+.ds{background:#059669;} .dw{background:#D97706;} .dd{background:#DC2626;}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sb">
+  <div class="sb-head">
+    <div class="logo-row">
+      <svg class="logo-mark" viewBox="0 0 38 38" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="1" width="16" height="16" rx="3" fill="#4A5568"/>
+        <rect x="21" y="1" width="16" height="16" rx="3" fill="#F5A623" opacity="0.35"/>
+        <rect x="1" y="21" width="16" height="16" rx="3" fill="#F5A623" opacity="0.35"/>
+        <rect x="21" y="21" width="16" height="16" rx="3" fill="#4A5568"/>
+        <rect x="11" y="11" width="16" height="16" rx="3" fill="#F5A623"/>
+        <path d="M15 19l4 4 4-4M19 23V15" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="logo-txt">
+        <div class="l1">MT<span>5</span>Solution</div>
+        <div class="l2">Affordable Forex Solution</div>
+      </div>
+    </div>
+  </div>
+  <div class="sec-lbl">Main</div>
+  <div class="ni active">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="white"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="white" opacity="0.6"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="white" opacity="0.6"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="white" opacity="0.4"/></svg></div>
+    Dashboard
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="rgba(255,255,255,0.65)" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/></svg></div>
+    Leads
+    <span class="nb">12</span>
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    KYC Verification
+    <span class="nb">38</span>
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/></svg></div>
+    Finance
+  </div>
+  <div class="sec-lbl">Management</div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    Reports
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/></svg></div>
+    IB Management
+  </div>
+  <div class="ni">
+    <div class="ic"><svg width="16" height="16" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke="rgba(255,255,255,0.65)" stroke-width="2"/><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" stroke="rgba(255,255,255,0.65)" stroke-width="2"/></svg></div>
+    Settings
+  </div>
+  <div class="sb-foot">
+    <div class="adm">
+      <div class="adm-av">SA</div>
+      <div>
+        <div class="adm-n">Super Admin</div>
+        <div class="adm-r">System Administrator</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="topbar">
+    <div>
+      <div class="pg-t">Dashboard Overview</div>
+      <div class="pg-s">Wednesday, 20 May 2026 &nbsp;·&nbsp; Live data</div>
+    </div>
+    <div class="tb-r">
+      <div class="srch">
+        <svg width="15" height="15" fill="none" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" stroke="#CBD5E0" stroke-width="2"/><path d="m21 21-4.35-4.35" stroke="#CBD5E0" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Search clients, accounts, tickets…</span>
+      </div>
+      <div class="tb-btn">
+        <svg width="17" height="17" fill="none" viewBox="0 0 24 24"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" stroke="#4A5568" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="bdot"></div>
+      </div>
+      <div class="upill">
+        <div class="upill-av">SA</div>
+        <span>Super Admin</span>
+        <svg width="12" height="12" fill="none" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- STATS -->
+    <div class="stats-row">
+      <div class="sc">
+        <div class="sc-l">
+          <div class="lbl">New Leads Today</div>
+          <div class="val">247</div>
+          <div class="trend up">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M7 17L17 7M17 7H7M17 7v10" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            +18% vs yesterday
+          </div>
+        </div>
+        <div class="si si-b"><svg width="22" height="22" fill="none" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="#1A73E8" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="#1A73E8" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="#1A73E8" stroke-width="2" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="sc">
+        <div class="sc-l">
+          <div class="lbl">Pending KYC Approvals</div>
+          <div class="val">38</div>
+          <div class="trend dn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#EF4444" stroke-width="2"/><path d="M12 8v4m0 4h.01" stroke="#EF4444" stroke-width="2" stroke-linecap="round"/></svg>
+            Action required
+          </div>
+        </div>
+        <div class="si si-o"><svg width="22" height="22" fill="none" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="#F5A623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      </div>
+      <div class="sc">
+        <div class="sc-l">
+          <div class="lbl">Deposits Today</div>
+          <div class="val" style="font-size:26px;">$124,500</div>
+          <div class="trend up">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M7 17L17 7M17 7H7M17 7v10" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            +$22,400 vs yesterday
+          </div>
+        </div>
+        <div class="si si-g"><svg width="22" height="22" fill="none" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="#10B981" stroke-width="2" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="sc">
+        <div class="sc-l">
+          <div class="lbl">Active Traders</div>
+          <div class="val">1,842</div>
+          <div class="trend up">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M7 17L17 7M17 7H7M17 7v10" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            +5.2% this month
+          </div>
+        </div>
+        <div class="si si-p"><svg width="22" height="22" fill="none" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" stroke="#8B5CF6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      </div>
+    </div>
+
+    <!-- BOTTOM ROW -->
+    <div class="brow">
+      <!-- CHART CARD -->
+      <div class="card">
+        <div class="ch">
+          <div>
+            <div class="ct">Monthly User Growth</div>
+            <div class="cs">Jan – May 2026 · Registered accounts</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:18px;">
+            <div class="leg"><div class="leg-line" style="background:#1A73E8;"></div>New Users</div>
+            <div class="leg"><div class="leg-line" style="background:#F5A623;border-top:2px dashed #F5A623;height:0;width:20px;border-radius:0;"></div>Target</div>
+            <div class="ca">Full Report →</div>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <svg width="100%" height="100%" viewBox="0 0 860 240" preserveAspectRatio="none" style="display:block;">
+            <defs>
+              <linearGradient id="ag" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1A73E8" stop-opacity="0.18"/>
+                <stop offset="100%" stop-color="#1A73E8" stop-opacity="0.01"/>
+              </linearGradient>
+            </defs>
+            <!-- grid -->
+            <line x1="70" y1="20" x2="830" y2="20" stroke="#F1F5F9" stroke-width="1"/>
+            <line x1="70" y1="60" x2="830" y2="60" stroke="#F1F5F9" stroke-width="1"/>
+            <line x1="70" y1="100" x2="830" y2="100" stroke="#F1F5F9" stroke-width="1"/>
+            <line x1="70" y1="140" x2="830" y2="140" stroke="#F1F5F9" stroke-width="1"/>
+            <line x1="70" y1="180" x2="830" y2="180" stroke="#F1F5F9" stroke-width="1"/>
+            <!-- y labels -->
+            <text x="62" y="24" text-anchor="end" font-size="12" fill="#CBD5E0" font-family="system-ui">500</text>
+            <text x="62" y="64" text-anchor="end" font-size="12" fill="#CBD5E0" font-family="system-ui">400</text>
+            <text x="62" y="104" text-anchor="end" font-size="12" fill="#CBD5E0" font-family="system-ui">300</text>
+            <text x="62" y="144" text-anchor="end" font-size="12" fill="#CBD5E0" font-family="system-ui">200</text>
+            <text x="62" y="184" text-anchor="end" font-size="12" fill="#CBD5E0" font-family="system-ui">100</text>
+            <!-- x labels -->
+            <text x="170" y="210" text-anchor="middle" font-size="12" fill="#CBD5E0" font-family="system-ui">Jan 2026</text>
+            <text x="340" y="210" text-anchor="middle" font-size="12" fill="#CBD5E0" font-family="system-ui">Feb 2026</text>
+            <text x="500" y="210" text-anchor="middle" font-size="12" fill="#CBD5E0" font-family="system-ui">Mar 2026</text>
+            <text x="660" y="210" text-anchor="middle" font-size="12" fill="#CBD5E0" font-family="system-ui">Apr 2026</text>
+            <text x="810" y="210" text-anchor="middle" font-size="12" fill="#CBD5E0" font-family="system-ui">May 2026</text>
+            <!--
+              Data: Jan=180, Feb=220, Mar=265, Apr=310, May=385
+              Scale: 0-500 mapped to y=180 (0) to y=20 (500)
+              y = 180 - (val/500)*160
+              Jan: 180-(180/500)*160=180-57.6=122.4
+              Feb: 180-(220/500)*160=180-70.4=109.6
+              Mar: 180-(265/500)*160=180-84.8=95.2
+              Apr: 180-(310/500)*160=180-99.2=80.8
+              May: 180-(385/500)*160=180-123.2=56.8
+            -->
+            <!-- Area -->
+            <path d="M170,122.4 C230,122.4 280,109.6 340,109.6 C400,109.6 440,95.2 500,95.2 C560,95.2 600,80.8 660,80.8 C720,80.8 760,56.8 810,56.8 L810,180 L170,180 Z" fill="url(#ag)"/>
+            <!-- Target dashed -->
+            <path d="M170,112 C230,105 280,96 340,90 C400,84 440,72 500,65 C560,58 600,48 660,41 C720,34 760,24 810,18" stroke="#F5A623" stroke-width="1.8" stroke-dasharray="6,4" fill="none" opacity="0.55"/>
+            <!-- Main line -->
+            <path d="M170,122.4 C230,122.4 280,109.6 340,109.6 C400,109.6 440,95.2 500,95.2 C560,95.2 600,80.8 660,80.8 C720,80.8 760,56.8 810,56.8" stroke="#1A73E8" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <!-- Points -->
+            <circle cx="170" cy="122.4" r="4.5" fill="#1A73E8" stroke="white" stroke-width="2.5"/>
+            <circle cx="340" cy="109.6" r="4.5" fill="#1A73E8" stroke="white" stroke-width="2.5"/>
+            <circle cx="500" cy="95.2" r="4.5" fill="#1A73E8" stroke="white" stroke-width="2.5"/>
+            <circle cx="660" cy="80.8" r="4.5" fill="#1A73E8" stroke="white" stroke-width="2.5"/>
+            <circle cx="810" cy="56.8" r="6" fill="#1A73E8" stroke="white" stroke-width="2.5"/>
+            <!-- Tooltip -->
+            <rect x="773" y="28" width="80" height="26" rx="7" fill="#1A73E8"/>
+            <text x="813" y="45" text-anchor="middle" font-size="12" fill="white" font-weight="700" font-family="system-ui">385 users</text>
+            <line x1="810" y1="56.8" x2="810" y2="180" stroke="#1A73E8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.3"/>
+            <!-- Value labels on points -->
+            <text x="170" y="114" text-anchor="middle" font-size="11" fill="#94A3B8" font-family="system-ui">180</text>
+            <text x="340" y="101" text-anchor="middle" font-size="11" fill="#94A3B8" font-family="system-ui">220</text>
+            <text x="500" y="87" text-anchor="middle" font-size="11" fill="#94A3B8" font-family="system-ui">265</text>
+            <text x="660" y="72" text-anchor="middle" font-size="11" fill="#94A3B8" font-family="system-ui">310</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- DEPOSITS TABLE -->
+      <div class="card">
+        <div class="ch">
+          <div>
+            <div class="ct">Recent Deposit Requests</div>
+            <div class="cs">Live · Last 6 transactions</div>
+          </div>
+          <div class="ca">View All →</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Client</th>
+              <th>Amount</th>
+              <th>Account</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><div class="uc"><div class="mav" style="background:#2563EB;">AK</div><div><div class="un">Ahmed K.</div><div class="ue">4 min ago</div></div></div></td>
+              <td style="font-weight:700;">$5,000</td>
+              <td>ECN</td>
+              <td><span class="badge bs"><span class="dot ds"></span>Approved</span></td>
+            </tr>
+            <tr>
+              <td><div class="uc"><div class="mav" style="background:#7C3AED;">MS</div><div><div class="un">Maria S.</div><div class="ue">11 min ago</div></div></div></td>
+              <td style="font-weight:700;">$1,200</td>
+              <td>Standard</td>
+              <td><span class="badge bw"><span class="dot dw"></span>Pending</span></td>
+            </tr>
+            <tr>
+              <td><div class="uc"><div class="mav" style="background:#059669;">JC</div><div><div class="un">John C.</div><div class="ue">28 min ago</div></div></div></td>
+              <td style="font-weight:700;">$10,000</td>
+              <td>Pro</td>
+              <td><span class="badge bs"><span class="dot ds"></span>Approved</span></td>
+            </tr>
+            <tr>
+              <td><div class="uc"><div class="mav" style="background:#DC2626;">RP</div><div><div class="un">Raj P.</div><div class="ue">45 min ago</div></div></div></td>
+              <td style="font-weight:700;">$2,500</td>
+              <td>ECN</td>
+              <td><span class="badge bw"><span class="dot dw"></span>Pending</span></td>
+            </tr>
+            <tr>
+              <td><div class="uc"><div class="mav" style="background:#0891B2;">EW</div><div><div class="un">Emma W.</div><div class="ue">1 hr ago</div></div></div></td>
+              <td style="font-weight:700;">$800</td>
+              <td>Standard</td>
+              <td><span class="badge bd"><span class="dot dd"></span>Rejected</span></td>
+            </tr>
+            <tr>
+              <td><div class="uc"><div class="mav" style="background:#F59E0B;">LT</div><div><div class="un">Liu T.</div><div class="ue">2 hr ago</div></div></div></td>
+              <td style="font-weight:700;">$15,000</td>
+              <td>Pro</td>
+              <td><span class="badge bs"><span class="dot ds"></span>Approved</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

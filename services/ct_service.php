@@ -179,8 +179,10 @@ function ct_updatePlan(int $id, array $d): bool {
 // ══ User Subscriptions ═══════════════════════════════════════════════════════
 
 function ct_getSubscriptions(string $status = ''): array {
-    $where = $status ? "WHERE s.status=?" : '';
-    $params = $status ? [$status] : [];
+    $conds = []; $params = [];
+    if ($status) { $conds[] = 's.status=?'; $params[] = $status; }
+    if (isDemoMode()) { $conds[] = 'c.is_demo=1'; }
+    $where = $conds ? 'WHERE '.implode(' AND ', $conds) : '';
     return dbRows(
         "SELECT s.*,
                 c.first_name, c.last_name, c.email AS client_email,

@@ -107,10 +107,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax'])) {
         ct_updateMaster($id, $d);
         audit($admin->id,$admin->name,'ct_master_edit','ct_master',$id,"Updated profile for MT5 #{$d['mt5_login']}");
         $msg = 'Master profile updated.'; $msgType = 'success';
+    } elseif ($act === 'approve_application') {
+        $appId = (int)($_POST['app_id'] ?? 0);
+        $app   = dbRow("SELECT * FROM ct_master_profiles WHERE id=? AND status='pending'", [$appId]);
+        if ($app) {
+            dbAffect("UPDATE ct_master_profiles SET status='active', is_public=1, is_verified=1, updated_at=NOW() WHERE id=?", [$appId]);
+            notify('client', (int)$app->client_id, 'Signal Provider Application Approved',
+                'Congratulations! Your application to become a signal provider has been approved. Your profile is now live on the leaderboard.',
+                'become_master.php');
+            audit($admin->id,$admin->name,'ct_master_approve','ct_master',$appId,"Approved application for client #{$app->client_id} MT5 #{$app->mt5_login}");
+            $msg = 'Application approved — master profile is now live.'; $msgType = 'success';
+        }
+    } elseif ($act === 'reject_application') {
+        $appId  = (int)($_POST['app_id'] ?? 0);
+        $reason = trim($_POST['reject_reason'] ?? 'Your application did not meet our current criteria.');
+        $app    = dbRow("SELECT * FROM ct_master_profiles WHERE id=? AND status='pending'", [$appId]);
+        if ($app) {
+            dbAffect("UPDATE ct_master_profiles SET status='rejected', updated_at=NOW() WHERE id=?", [$appId]);
+            notify('client', (int)$app->client_id, 'Signal Provider Application Update',
+                "Your application has been reviewed. {$reason}",
+                'become_master.php');
+            audit($admin->id,$admin->name,'ct_master_reject','ct_master',$appId,"Rejected application for client #{$app->client_id}");
+            $msg = 'Application rejected.'; $msgType = 'warning';
+        }
     }
 }
 
 RENDER:
+// Fetch pending applications from become_master.php submissions
+$pendingApplications = [];
+try {
+    $pendingApplications = dbRows(
+        "SELECT p.*, c.first_name, c.last_name, c.email, c.kyc_status,
+                (SELECT COALESCE(SUM(d.amount),0) FROM crm_deposits d WHERE d.client_id=c.id AND d.status='approved') AS total_dep
+         FROM ct_master_profiles p
+         JOIN crm_clients c ON c.id=p.client_id
+         WHERE p.status='pending'
+         ORDER BY p.created_at DESC"
+    );
+} catch (\Throwable $e) {}
+
 $masters = ct_getMasters();
 
 $pageTitle   = 'Master Profiles';
@@ -118,27 +154,104 @@ $pageSection = 'ct_masters';
 ob_start();
 ?>
 <?php if ($msg): ?>
-<div class="alert alert-<?= $msgType ?> mb-4"><i class="fa-solid fa-<?= $msgType==='success'?'check-circle':'exclamation-circle' ?>"></i> <?= e($msg) ?></div>
+<div class="alert alert-<?= $msgType ?>"><i class="fa-solid fa-<?= $msgType==='success'?'check-circle':'exclamation-circle' ?>"></i> <?= e($msg) ?></div>
 <?php endif; ?>
 
 <!-- ── Header ─────────────────────────────────────────────────── -->
-<div class="page-header mb-4">
+<div class="page-hdr" style="margin-bottom:18px">
   <div>
-    <h1 class="page-title"><i class="fa-solid fa-crown" style="color:var(--gold,#f59e0b)"></i> Master Trader Profiles</h1>
-    <p class="page-sub">Define and manage the master accounts users can subscribe to</p>
+    <h1><i class="fa-solid fa-crown" style="color:#f59e0b"></i> Master Trader Profiles</h1>
+    <div style="font-size:13px;color:var(--fg2)">Define and manage master accounts available for copy trading</div>
   </div>
   <button class="btn btn-primary" onclick="openCreateModal()">
     <i class="fa-solid fa-plus"></i> Add Master Profile
   </button>
 </div>
 
-<!-- ── Stats strip ─────────────────────────────────────────────── -->
-<div class="stats-strip mb-4">
-  <div class="stat-pill"><span><?= count($masters) ?></span><small>Total Masters</small></div>
-  <div class="stat-pill green"><span><?= count(array_filter($masters, fn($m) => $m->is_public)) ?></span><small>Public</small></div>
-  <div class="stat-pill blue"><span><?= count(array_filter($masters, fn($m) => $m->is_verified)) ?></span><small>Verified</small></div>
-  <div class="stat-pill red"><span><?= count(array_filter($masters, fn($m) => !empty($m->is_blocked))) ?></span><small>Blocked</small></div>
+<!-- ── Pending Applications Banner ─────────────────────────────── -->
+<?php if($pendingApplications): ?>
+<div class="card" style="margin-bottom:18px;border-left:4px solid #f59e0b">
+  <div class="card-header" style="background:rgba(245,158,11,.08)">
+    <h2 style="color:#f59e0b"><i class="fa-solid fa-clock"></i> Pending Applications (<?= count($pendingApplications) ?>)</h2>
+    <span style="font-size:12px;color:var(--fg2)">Clients who applied via the portal to become signal providers</span>
+  </div>
+  <div class="table-wrap"><table class="data-table" style="font-size:12.5px">
+  <thead><tr>
+    <th>Client</th><th>MT5 Login</th><th>Display Name</th><th>Strategy</th>
+    <th>Risk</th><th>Perf. Fee</th><th>KYC</th><th>Deposits</th><th>Applied</th><th>Actions</th>
+  </tr></thead>
+  <tbody>
+  <?php foreach($pendingApplications as $app): ?>
+  <tr>
+    <td>
+      <a href="client_view.php?id=<?= $app->client_id ?>" style="font-weight:600"><?= e($app->first_name.' '.$app->last_name) ?></a>
+      <div style="font-size:11px;color:var(--fg2)"><?= e($app->email) ?></div>
+    </td>
+    <td><code style="font-size:11px">#<?= $app->mt5_login ?></code></td>
+    <td style="font-weight:600"><?= e($app->display_name) ?></td>
+    <td style="font-size:11px;color:var(--fg2);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><?= e($app->strategy??'—') ?></td>
+    <td><span style="background:<?= $app->risk_level==='low'?'rgba(16,185,129,.12)':($app->risk_level==='high'?'rgba(239,68,68,.12)':'rgba(245,158,11,.12)') ?>;color:<?= $app->risk_level==='low'?'#10b981':($app->risk_level==='high'?'#ef4444':'#f59e0b') ?>;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700"><?= ucfirst($app->risk_level) ?></span></td>
+    <td style="font-weight:700;color:var(--acc)"><?= $app->perf_fee_pct ?>%</td>
+    <td><?= badge($app->kyc_status) ?></td>
+    <td style="font-weight:700;color:#10b981"><?= money($app->total_dep) ?></td>
+    <td style="font-size:11px;color:var(--fg2)"><?= date('d M Y', strtotime($app->created_at)) ?></td>
+    <td>
+      <div style="display:flex;gap:6px">
+        <form method="post" style="display:inline">
+          <?= csrf_field() ?><input type="hidden" name="form_action" value="approve_application"><input type="hidden" name="app_id" value="<?= $app->id ?>">
+          <button type="submit" class="btn btn-xs btn-primary" onclick="return confirm('Approve this application? This will activate their master profile.')"><i class="fa-solid fa-check"></i> Approve</button>
+        </form>
+        <button class="btn btn-xs btn-outline" style="color:#ef4444;border-color:rgba(239,68,68,.3)"
+                onclick="showRejectModal(<?= $app->id ?>, '<?= e(addslashes($app->first_name.' '.$app->last_name)) ?>')">
+          <i class="fa-solid fa-xmark"></i> Reject
+        </button>
+        <a href="client_view.php?id=<?= $app->client_id ?>&tab=accounts" class="btn btn-xs btn-outline" title="View trading history"><i class="fa-solid fa-chart-line"></i></a>
+      </div>
+    </td>
+  </tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
 </div>
+<?php endif; ?>
+
+<!-- ── Stats strip ─────────────────────────────────────────────── -->
+<div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:18px">
+  <div class="stat-card"><div class="val"><?= count($masters) ?></div><div class="lbl">Total Masters</div></div>
+  <div class="stat-card green"><div class="val"><?= count(array_filter($masters, fn($m) => $m->is_public)) ?></div><div class="lbl">Public</div></div>
+  <div class="stat-card blue"><div class="val"><?= count(array_filter($masters, fn($m) => $m->is_verified)) ?></div><div class="lbl">Verified</div></div>
+  <div class="stat-card red"><div class="val"><?= count(array_filter($masters, fn($m) => !empty($m->is_blocked))) ?></div><div class="lbl">Blocked</div></div>
+  <?php if($pendingApplications): ?>
+  <div class="stat-card orange"><div class="val"><?= count($pendingApplications) ?></div><div class="lbl">Pending Applications</div></div>
+  <?php endif; ?>
+</div>
+
+<!-- Reject modal -->
+<div id="reject-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10000;align-items:center;justify-content:center">
+<div style="background:var(--card);border-radius:12px;padding:24px;max-width:440px;width:100%;box-shadow:0 16px 60px rgba(0,0,0,.35)">
+  <div style="font-size:15px;font-weight:700;margin-bottom:14px" id="reject-modal-title">Reject Application</div>
+  <form method="post" id="reject-form">
+    <?= csrf_field() ?>
+    <input type="hidden" name="form_action" value="reject_application">
+    <input type="hidden" name="app_id" id="reject-app-id">
+    <div class="form-group">
+      <label class="form-label">Reason (sent to applicant)</label>
+      <textarea name="reject_reason" class="form-control" rows="3" placeholder="Your application did not meet our current criteria…"></textarea>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button type="submit" class="btn btn-outline" style="border-color:rgba(239,68,68,.4);color:#ef4444"><i class="fa-solid fa-xmark"></i> Reject</button>
+      <button type="button" onclick="document.getElementById('reject-modal').style.display='none'" class="btn btn-outline">Cancel</button>
+    </div>
+  </form>
+</div>
+</div>
+<script>
+function showRejectModal(id, name) {
+  document.getElementById('reject-app-id').value = id;
+  document.getElementById('reject-modal-title').textContent = 'Reject Application — ' + name;
+  document.getElementById('reject-modal').style.display = 'flex';
+}
+document.getElementById('reject-modal').addEventListener('click', function(e){ if(e.target===this) this.style.display='none'; });
+</script>
 
 <!-- ── Masters Grid ────────────────────────────────────────────── -->
 <?php if (empty($masters)): ?>

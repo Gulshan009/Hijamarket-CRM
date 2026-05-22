@@ -22,6 +22,7 @@ try {
 
 // ── Top IBs by conversion ──────────────────────────────────────────────────
 $topIbs = [];
+$_ibaDemoFilter = isDemoMode() ? ' AND i.is_demo=1' : '';
 try { $topIbs = dbRows("SELECT i.id, i.name, i.email, i.referral_code,
     COUNT(lc.id) AS clicks,
     COUNT(DISTINCT lc.ip_hash) AS unique_clicks,
@@ -33,7 +34,7 @@ try { $topIbs = dbRows("SELECT i.id, i.name, i.email, i.referral_code,
     FROM crm_ibs i
     LEFT JOIN crm_ib_link_clicks lc ON lc.ib_id=i.id AND DATE(lc.clicked_at) BETWEEN ? AND ?
     LEFT JOIN crm_clients c ON c.ib_id=i.id
-    WHERE i.status='active'
+    WHERE i.status='active'$_ibaDemoFilter
     GROUP BY i.id ORDER BY clicks DESC LIMIT 20",
     [$dateFrom, $dateTo]); } catch (\Throwable $_eib) { $topIbs = []; }
 

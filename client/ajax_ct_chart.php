@@ -1,9 +1,26 @@
 <?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
-require_client(); // ensures logged in
+$client = require_client();
 
 header('Content-Type: application/json');
+
+// ── Live P&L for multiple logins ─────────────────────────────────────────────
+$action = $_GET['action'] ?? '';
+if ($action === 'live_pnl') {
+    $rawLogins = trim($_GET['logins'] ?? '');
+    $logins = array_filter(array_map('intval', explode(',', $rawLogins)));
+    // Verify logins belong to this client
+    $allowed = array_map(fn($a)=>(int)$a->mt5_login, getClientAccounts($client->id));
+    if ($client->mt5_login) $allowed[] = (int)$client->mt5_login;
+    $logins = array_intersect($logins, $allowed);
+    $result = [];
+    foreach($logins as $login) {
+        $data = apiGet("/api/account/$login") ?: [];
+        $result[$login] = ['balance'=>(float)($data['balance']??0),'equity'=>(float)($data['equity']??0),'profit'=>(float)($data['profit']??0),'freeMargin'=>(float)($data['freeMargin']??0)];
+    }
+    echo json_encode($result); exit;
+}
 
 $mt5 = (int)($_GET['mt5']??0);
 $period = $_GET['period']??'all';

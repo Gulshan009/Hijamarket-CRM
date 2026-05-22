@@ -169,7 +169,9 @@ $dateTo  = trim($_GET['date_to']??'');
 $page    = max(1,(int)($_GET['page']??1));
 $perPage = 30;
 
+$_dbo = isDemoMode() ? ' AND c.is_demo=1' : '';
 $where='WHERE 1=1'; $params=[];
+if (isDemoMode()) { $where.=' AND (b.client_id IS NULL OR b.client_id IN (SELECT id FROM crm_clients WHERE is_demo=1))'; }
 if($search){$where.=' AND (c.first_name LIKE ? OR c.last_name LIKE ? OR c.email LIKE ? OR b.mt5_login LIKE ?)';$s="%$search%";$params=array_merge($params,[$s,$s,$s,$s]);}
 if($opType){$where.=' AND b.op_type=?';$params[]=$opType;}
 if($dateFrom){$where.=' AND DATE(b.created_at)>=?';$params[]=$dateFrom;}
@@ -189,8 +191,8 @@ ob_start(); ?>
 .bo-filter-search{flex:1;min-width:160px}
 .bo-filter-select{width:150px}
 .bo-filter-date{width:140px}
-.bo-login-row{display:flex;gap:8px}
-.bo-login-preview{font-size:12px;align-self:flex-end;color:var(--muted);white-space:nowrap}
+.bo-login-row{display:flex;gap:8px;align-items:center}
+.bo-login-preview{font-size:12px;color:var(--muted);white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
 
 /* Tablet (≤ 900px) */
 @media(max-width:900px){
@@ -244,7 +246,7 @@ ob_start(); ?>
       <div class="form-group">
         <label class="form-label">MT5 Login</label>
         <div class="bo-login-row">
-          <input type="number" name="mt5_login" id="bo_login" class="form-control" placeholder="MT5 account number" required oninput="lookupAccount(this.value)">
+          <input type="number" name="mt5_login" id="bo_login" class="form-control" placeholder="MT5 account number" required oninput="lookupAccount(this.value)" style="flex:1;width:auto;min-width:0">
           <div id="bo_preview" class="bo-login-preview"></div>
         </div>
       </div>
@@ -297,13 +299,16 @@ ob_start(); ?>
 
 <!-- Summary -->
 <div class="stats-grid bo-stats">
-  <div class="stat-card"><div class="val"><?= (int)dbVal("SELECT COUNT(*) FROM crm_balance_ops") ?></div><div class="lbl">Total Operations</div></div>
-  <div class="stat-card green"><div class="val"><?= money(dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_balance_ops WHERE op_type IN ('deposit','bonus','credit','deposit_restore')")) ?></div><div class="lbl">Total Credited</div></div>
-  <div class="stat-card red"><div class="val"><?= money(dbVal("SELECT IFNULL(SUM(ABS(amount)),0) FROM crm_balance_ops WHERE op_type IN ('withdraw','credit_remove','withdrawal_restore')")) ?></div><div class="lbl">Total Debited</div></div>
-  <div class="stat-card orange"><div class="val"><?= (int)dbVal("SELECT COUNT(*) FROM crm_balance_ops WHERE status='failed'") ?></div><div class="lbl">Failed Ops</div></div>
   <?php
-  $todayIn  = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_balance_ops WHERE op_type IN ('deposit','bonus','credit','deposit_restore') AND DATE(created_at)=CURDATE()");
-  $todayOut = (float)dbVal("SELECT IFNULL(SUM(ABS(amount)),0) FROM crm_balance_ops WHERE op_type IN ('withdraw','credit_remove','withdrawal_restore') AND DATE(created_at)=CURDATE()");
+  $_bos = isDemoMode() ? ' AND (client_id IS NULL OR client_id IN (SELECT id FROM crm_clients WHERE is_demo=1))' : '';
+  ?>
+  <div class="stat-card"><div class="val"><?= (int)dbVal("SELECT COUNT(*) FROM crm_balance_ops WHERE 1=1$_bos") ?></div><div class="lbl">Total Operations</div></div>
+  <div class="stat-card green"><div class="val"><?= money(dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_balance_ops WHERE op_type IN ('deposit','bonus','credit','deposit_restore')$_bos")) ?></div><div class="lbl">Total Credited</div></div>
+  <div class="stat-card red"><div class="val"><?= money(dbVal("SELECT IFNULL(SUM(ABS(amount)),0) FROM crm_balance_ops WHERE op_type IN ('withdraw','credit_remove','withdrawal_restore')$_bos")) ?></div><div class="lbl">Total Debited</div></div>
+  <div class="stat-card orange"><div class="val"><?= (int)dbVal("SELECT COUNT(*) FROM crm_balance_ops WHERE status='failed'$_bos") ?></div><div class="lbl">Failed Ops</div></div>
+  <?php
+  $todayIn  = (float)dbVal("SELECT IFNULL(SUM(amount),0) FROM crm_balance_ops WHERE op_type IN ('deposit','bonus','credit','deposit_restore') AND DATE(created_at)=CURDATE()$_bos");
+  $todayOut = (float)dbVal("SELECT IFNULL(SUM(ABS(amount)),0) FROM crm_balance_ops WHERE op_type IN ('withdraw','credit_remove','withdrawal_restore') AND DATE(created_at)=CURDATE()$_bos");
   $netToday = $todayIn - $todayOut;
   ?>
   <div class="stat-card <?= $netToday>=0?'green':'red' ?>"><div class="val"><?= money($netToday) ?></div><div class="lbl">Net Flow Today</div><div class="sub">In: <?= money($todayIn) ?> / Out: <?= money($todayOut) ?></div></div>

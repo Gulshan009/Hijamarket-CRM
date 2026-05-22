@@ -14,6 +14,9 @@ if (!in_array($admin->role, ['superadmin','admin'])) {
     die('<div style="padding:40px;text-align:center;color:#ef4444">Access denied. Admin role required.</div>');
 }
 
+// In demo mode only demo-flagged users may be impersonated
+$_demoMode = isDemoMode();
+
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $act      = $_POST['action']??'';
     $userId   = (int)($_POST['user_id']??0);
@@ -22,7 +25,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     if ($act==='impersonate' && $userId && in_array($userType,['client','ib'])) {
 
         if ($userType==='client') {
-            $user = dbRow("SELECT id,email,first_name,last_name,status FROM crm_clients WHERE id=?",[$userId]);
+            $demoClause = $_demoMode ? ' AND is_demo=1' : '';
+            $user = dbRow("SELECT id,email,first_name,last_name,status FROM crm_clients WHERE id=?$demoClause",[$userId]);
             if (!$user) { header('Location: ?err=notfound'); exit; }
 
             // Store admin's original session before switching
@@ -40,7 +44,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             header('Location: '.USER_URL.'/index'); exit;
 
         } elseif ($userType==='ib') {
-            $user = dbRow("SELECT id,email,name,status FROM crm_ibs WHERE id=?",[$userId]);
+            $demoClause = $_demoMode ? ' AND is_demo=1' : '';
+            $user = dbRow("SELECT id,email,name,status FROM crm_ibs WHERE id=?$demoClause",[$userId]);
             if (!$user) { header('Location: ?err=notfound'); exit; }
 
             $_SESSION['crm_impersonating_admin_id']    = $admin->id;
@@ -64,10 +69,12 @@ $search = trim($_GET['q']??'');
 
 if ($tab==='clients') {
     $where  = 'WHERE 1=1'; $params=[];
+    if ($_demoMode) { $where.=' AND is_demo=1'; }
     if ($search) { $where.=' AND (first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR CAST(mt5_login AS CHAR) LIKE ?)'; $s="%$search%"; $params=[$s,$s,$s,$s]; }
     $users = dbRows("SELECT id,first_name,last_name,email,country,mt5_login,status,kyc_status,created_at FROM crm_clients $where ORDER BY id DESC LIMIT 50",$params);
 } else {
     $where  = 'WHERE 1=1'; $params=[];
+    if ($_demoMode) { $where.=' AND is_demo=1'; }
     if ($search) { $where.=' AND (name LIKE ? OR email LIKE ? OR referral_code LIKE ?)'; $s="%$search%"; $params=[$s,$s,$s]; }
     $users = dbRows("SELECT id,name,email,country,referral_code,status,created_at FROM crm_ibs $where ORDER BY id DESC LIMIT 50",$params);
 }
