@@ -11,13 +11,8 @@ $admin = require_admin();
 $msg = $msgType = '';
 $result = null; // Created account result
 
-// Load account groups
-$groups = [];
-try { $groups = dbRows("SELECT * FROM crm_account_groups WHERE is_active=1 ORDER BY sort_order, name"); } catch(\Throwable $e){}
-
-// MT5 groups from API
-$mt5Groups = [];
-try { $r = apiGet('/api/groups'); $mt5Groups = $r['groups'] ?? $r['data'] ?? []; } catch(\Throwable $e){}
+// MT5 groups live from Manager API
+$mt5Groups = fetchMT5Groups();
 
 // Client search AJAX
 if (isset($_GET['action']) && $_GET['action'] === 'search_client' && csrf_check_ajax()) {
@@ -67,27 +62,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     $errors = [];
     if (!$firstName || !$lastName) $errors[] = 'First and last name are required.';
     if (!$email || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Valid email is required.';
-    if (!$groupPath && !$mt5Groups) $errors[] = 'MT5 group is required.';
+    if (!$groupPath) $errors[] = 'MT5 group is required.';
 
     if (!$errors) {
-        // Generate a random password
-        $mt5Pass = strtoupper(substr(md5(uniqid()), 0, 4))
-                 . strtolower(substr(md5(uniqid()), 4, 4))
-                 . rand(10,99)
-                 . '!';
+        $masterPw   = 'Tr@de' . mt_rand(1000, 9999);
+        $investorPw = 'Inv@'  . mt_rand(1000, 9999);
 
         $payload = [
-            'firstName' => $firstName,
-            'lastName'  => $lastName,
-            'email'     => $email,
-            'phone'     => $phone,
-            'group'     => $groupPath,
-            'leverage'  => $leverage,
-            'password'  => $mt5Pass,
-            'country'   => $country,
+            'login'            => 0,
+            'name'             => trim($firstName . ' ' . $lastName),
+            'email'            => $email,
+            'phone'            => $phone,
+            'group'            => $groupPath,
+            'leverage'         => $leverage,
+            'masterPassword'   => $masterPw,
+            'investorPassword' => $investorPw,
+            'country'          => $country,
         ];
 
-        $apiRes = apiPost('/api/account/create', $payload);
+        $apiRes = apiPost('/api/User/create', $payload);
+        $mt5Pass = $masterPw;
 
         if (empty($apiRes['success']) && empty($apiRes['login'])) {
             $errors[] = 'MT5 API error: '.($apiRes['message'] ?? $apiRes['error'] ?? json_encode($apiRes));
@@ -102,10 +96,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
                     dbAffect("UPDATE crm_clients SET mt5_login=? WHERE id=?", [$newLogin, $clientId]);
                 }
                 addClientAccount($clientId, $newLogin, $groupPath, $label ?: 'Account', $isPrimary || empty($existingAccounts));
-                // Store password
+                // Store password encrypted at rest
                 try {
                     dbAffect("UPDATE crm_client_accounts SET master_password=? WHERE client_id=? AND mt5_login=?",
-                        [$mt5Pass, $clientId, $newLogin]);
+                        [crmEncrypt($mt5Pass), $clientId, $newLogin]);
                 } catch(\Throwable $e){}
                 audit($admin->id, $admin->name, 'create_mt5_account', 'client', $clientId,
                     "Created MT5 #{$newLogin} for client #{$clientId} in group {$groupPath}");
@@ -240,25 +234,22 @@ ob_start(); ?>
     </div>
 
     <div class="form-group">
-      <label class="form-label">MT5 Group *
-        <?php if($groups): ?><small style="color:var(--fg2)">(from account groups)</small><?php endif; ?>
-      </label>
-      <?php if($mt5Groups): ?>
+      <label class="form-label">MT5 Group *</label>
+      <?php if ($mt5Groups): ?>
       <select name="mt5_group" class="form-control" required>
-        <option value="">— Select group —</option>
-        <?php foreach($mt5Groups as $g): $gn=is_array($g)?($g['name']??$g['group']??''):(string)$g; ?>
-        <option value="<?= e($gn) ?>"><?= e($gn) ?></option>
+        <option value="">— Select MT5 group —</option>
+        <?php foreach ($mt5Groups as $g):
+          $parts = preg_split('/[\\\\\/]/', $g);
+          $label = end($parts);
+        ?>
+        <option value="<?= e($g) ?>"><?= e($label) ?> <span style="color:var(--muted)">— <?= e($g) ?></span></option>
         <?php endforeach; ?>
       </select>
-      <?php elseif($groups): ?>
-      <select name="mt5_group" class="form-control" required>
-        <option value="">— Select account group —</option>
-        <?php foreach($groups as $g): ?>
-        <option value="<?= e($g->mt5_group ?: $g->name) ?>"><?= e($g->label ?: $g->name) ?><?= $g->mt5_group?' — '.$g->mt5_group:'' ?></option>
-        <?php endforeach; ?>
-      </select>
+      <div class="form-hint">Groups loaded live from MT5 Manager · <a href="account_types.php?refresh=1" target="_blank">Refresh groups</a></div>
       <?php else: ?>
-      <input type="text" name="mt5_group" class="form-control" required placeholder="real\standard">
+      <input type="text" name="mt5_group" class="form-control" required placeholder="e.g. real\Standard"
+             value="<?= e($_POST['mt5_group'] ?? '') ?>">
+      <div class="form-hint" style="color:#f59e0b"><i class="fa-solid fa-triangle-exclamation"></i> MT5 Manager unreachable — enter group name manually</div>
       <?php endif; ?>
     </div>
 

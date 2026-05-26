@@ -78,7 +78,7 @@ if ($action === 'reset_password') {
     $res = apiPost("/api/User/{$login}/password/master", ['password'=>$pw]);
     if ($res['success']??false) {
         // Store the new password
-        dbAffect("UPDATE crm_client_accounts SET master_password=? WHERE client_id=? AND mt5_login=?", [$pw, $clientId, $login]);
+        dbAffect("UPDATE crm_client_accounts SET master_password=? WHERE client_id=? AND mt5_login=?", [crmEncrypt($pw), $clientId, $login]);
         audit($admin->id, $admin->name, 'MT5_PASSWORD_RESET', 'client', $clientId, "MT5 login {$login} — main password reset");
         logClientEvent($clientId, 'MT5_PASSWORD_RESET', "Admin {$admin->name} reset MT5 #{$login} main password", $admin->id);
         echo json_encode(['ok'=>true,'msg'=>"Main password reset successfully for MT5 #$login"]);
@@ -97,7 +97,7 @@ if ($action === 'reset_investor_password') {
     $res = apiPost("/api/User/{$login}/password/investor", ['password'=>$pw]);
     if ($res['success']??false) {
         // Store the new password
-        dbAffect("UPDATE crm_client_accounts SET investor_password=? WHERE client_id=? AND mt5_login=?", [$pw, $clientId, $login]);
+        dbAffect("UPDATE crm_client_accounts SET investor_password=? WHERE client_id=? AND mt5_login=?", [crmEncrypt($pw), $clientId, $login]);
         audit($admin->id, $admin->name, 'MT5_INVESTOR_PASS_RESET', 'client', $clientId, "MT5 login {$login} — investor password reset");
         logClientEvent($clientId, 'MT5_INVESTOR_PASS_RESET', "Admin {$admin->name} reset MT5 #{$login} investor password", $admin->id);
         echo json_encode(['ok'=>true,'msg'=>"Investor password reset successfully for MT5 #$login"]);

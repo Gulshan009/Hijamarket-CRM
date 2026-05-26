@@ -60,9 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
 // ── Fetch links ──────────────────────────────────────────────────────────────
 $links = dbRows("SELECT * FROM crm_ib_referral_links WHERE ib_id=? ORDER BY created_at DESC", [$ib->id]);
 
-// Groups from MT5 API
-$mt5Groups = [];
-try { $gr = apiGet('/api/groups'); $mt5Groups = $gr['groups'] ?? $gr ?? []; } catch(\Throwable $e) {}
+// Groups from MT5 Manager API
+$mt5Groups = fetchMT5Groups();
 
 $pageTitle = 'Referral Links'; $pageSection = 'referral_links';
 ob_start();

@@ -14,6 +14,15 @@ try {
 
 if (!$steps) return;
 
+// Action links per trigger_key
+$stepLinks = [
+    'email_verified' => USER_BASE.'/profile',
+    'kyc_approved'   => USER_BASE.'/documents',
+    'first_deposit'  => USER_BASE.'/deposit',
+    'mt5_linked'     => USER_BASE.'/trading_accounts',
+    'first_ct_sub'   => USER_BASE.'/copy_trading',
+];
+
 // Auto-complete steps based on triggers
 $triggers = [
     'email_verified' => (int)($client->email_verified ?? 0) === 1,
@@ -93,7 +102,14 @@ if (!empty($_SESSION[$dismissKey])) return;
           <?php if ($s->reward_text): ?><div style="font-size:10px;color:var(--green);margin-top:3px"><?= e($s->reward_text) ?></div><?php endif; ?>
         </div>
       <?php else: ?>
-      <span class="badge badge-orange badge-nd" style="font-size:10px">Pending</span>
+      <div style="text-align:right;flex-shrink:0">
+        <?php $actionUrl = $stepLinks[$s->trigger_key ?? ''] ?? null; ?>
+        <?php if ($actionUrl): ?>
+        <a href="<?= e($actionUrl) ?>" class="btn btn-primary btn-sm" style="font-size:11px;padding:4px 10px;white-space:nowrap">Go &rarr;</a>
+        <?php else: ?>
+        <span class="badge badge-orange badge-nd" style="font-size:10px">Pending</span>
+        <?php endif; ?>
+      </div>
       <?php endif; ?>
     </div>
     <?php endforeach; ?>

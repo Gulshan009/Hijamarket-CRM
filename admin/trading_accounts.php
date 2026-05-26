@@ -77,9 +77,9 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                 if ($newLogin) {
                     $existingAccs = getClientAccounts($clientId);
                     addClientAccount($clientId, $newLogin, $grp, $label, empty($existingAccs));
-                    // Store MT5 passwords
+                    // Store MT5 passwords encrypted at rest
                     dbAffect("UPDATE crm_client_accounts SET master_password=?,investor_password=? WHERE client_id=? AND mt5_login=?",
-                        [$masterPw,$investorPw,$clientId,$newLogin]);
+                        [crmEncrypt($masterPw), crmEncrypt($investorPw), $clientId, $newLogin]);
                     audit($admin->id,$admin->name,'create_mt5','client',$clientId,"Created MT5 #$newLogin for client #$clientId");
                     $msg="New MT5 account #$newLogin created and linked."; $msgType='success';
                 } else {
@@ -198,11 +198,12 @@ ob_start(); ?>
             <?php if($ca->label): ?><span style="font-size:11px;color:var(--muted)"><?= e($ca->label) ?></span><?php endif; ?>
             <button class="btn btn-xs btn-outline" title="Show passwords" style="padding:1px 6px;font-size:10px;border-color:var(--green);color:var(--green)"
               onclick="event.stopPropagation();this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'"><i class="fa-solid fa-key"></i></button>
+            <?php $_dmpw = crmDecrypt($ca->master_password??''); $_dipw = crmDecrypt($ca->investor_password??''); ?>
             <div data-pw-pop style="display:none;position:absolute;z-index:10;background:var(--bg);border:1px solid var(--bor);border-radius:8px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.25);font-size:11px;white-space:nowrap;top:100%;left:0;margin-top:2px" onclick="event.stopPropagation()">
-              <div style="margin-bottom:4px"><span style="color:var(--fg2)">Master:</span> <?php if($ca->master_password): ?><code style="user-select:all"><?= e($ca->master_password) ?></code>
-              <button class="btn btn-xs btn-outline" style="padding:0 3px;font-size:9px;margin-left:4px" onclick="navigator.clipboard.writeText('<?= e($ca->master_password) ?>')"><i class="fa-solid fa-copy"></i></button><?php else: ?><span style="color:var(--muted)">Not set</span><?php endif; ?></div>
-              <div><span style="color:var(--fg2)">Investor:</span> <?php if($ca->investor_password): ?><code style="user-select:all"><?= e($ca->investor_password) ?></code>
-              <button class="btn btn-xs btn-outline" style="padding:0 3px;font-size:9px;margin-left:4px" onclick="navigator.clipboard.writeText('<?= e($ca->investor_password) ?>')"><i class="fa-solid fa-copy"></i></button><?php else: ?><span style="color:var(--muted)">Not set</span><?php endif; ?></div>
+              <div style="margin-bottom:4px"><span style="color:var(--fg2)">Master:</span> <?php if($_dmpw): ?><code style="user-select:all"><?= e($_dmpw) ?></code>
+              <button class="btn btn-xs btn-outline" style="padding:0 3px;font-size:9px;margin-left:4px" onclick="navigator.clipboard.writeText('<?= e($_dmpw) ?>')"><i class="fa-solid fa-copy"></i></button><?php else: ?><span style="color:var(--muted)">Not set</span><?php endif; ?></div>
+              <div><span style="color:var(--fg2)">Investor:</span> <?php if($_dipw): ?><code style="user-select:all"><?= e($_dipw) ?></code>
+              <button class="btn btn-xs btn-outline" style="padding:0 3px;font-size:9px;margin-left:4px" onclick="navigator.clipboard.writeText('<?= e($_dipw) ?>')"><i class="fa-solid fa-copy"></i></button><?php else: ?><span style="color:var(--muted)">Not set</span><?php endif; ?></div>
             </div>
             <button class="btn btn-xs btn-outline" title="Change MT5 Password" style="padding:1px 6px;font-size:10px"
               onclick="openMt5Pw(<?= (int)$ca->mt5_login ?>)"><i class="fa-solid fa-key"></i></button>

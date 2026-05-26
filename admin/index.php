@@ -9,6 +9,13 @@ $_dc  = isDemoMode() ? ' AND is_demo=1' : '';
 $_dcd = isDemoMode() ? ' AND client_id IN (SELECT id FROM crm_clients WHERE is_demo=1)' : '';
 $_dcj = isDemoMode() ? ' AND c.is_demo=1' : '';
 
+$mlmEnabled = (dbVal("SELECT `value` FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1") !== '0');
+$pxEnabled  = false;
+try {
+    $_pxChk = new PDO('mysql:host=localhost;dbname=primex_rank;charset=utf8mb4', 'root', '');
+    $pxEnabled = ($_pxChk->query("SELECT setting_value FROM px_settings WHERE setting_key='primex_enabled' LIMIT 1")->fetchColumn() !== '0');
+} catch (\Throwable $_e) {}
+
 $totalClients   = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE 1=1$_dc");
 $activeClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='active'$_dc");
 $pendingClients = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='pending'$_dc");
@@ -33,24 +40,28 @@ $staleWits     = (int)dbVal("SELECT COUNT(*) FROM crm_withdrawals WHERE status='
 $staleClients  = (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)$_dc");
 $staleKyc      = (int)dbVal("SELECT COUNT(*) FROM crm_documents WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)$_dcd");
 $staleDeposits = (int)dbVal("SELECT COUNT(*) FROM crm_deposits WHERE status='pending' AND created_at < DATE_SUB(NOW(), INTERVAL 3 DAY)$_dcd");
-// CT profit reminder — if no profit credited this month and there are active CT accounts
+// CT profit reminder — only relevant when MLM is enabled
 $ctProfitThisMonth = 0; $ctActiveAccounts = 0; $ctProfitDue = false;
-try {
-    $ctProfitThisMonth = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_ct_profits WHERE profit_year=YEAR(NOW()) AND profit_month=MONTH(NOW()) AND status='credited'");
-    $ctActiveAccounts  = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_mt5_accounts WHERE master_id IS NOT NULL AND status='active'");
-    $ctProfitDue = ($ctActiveAccounts > 0 && $ctProfitThisMonth === 0 && (int)date('d') > 7);
-} catch (Throwable $e) { /* MLM DB not available */ }
+if ($mlmEnabled) {
+    try {
+        $ctProfitThisMonth = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_ct_profits WHERE profit_year=YEAR(NOW()) AND profit_month=MONTH(NOW()) AND status='credited'");
+        $ctActiveAccounts  = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_mt5_accounts WHERE master_id IS NOT NULL AND status='active'");
+        $ctProfitDue = ($ctActiveAccounts > 0 && $ctProfitThisMonth === 0 && (int)date('d') > 7);
+    } catch (Throwable $e) { /* MLM DB not available */ }
+}
 
-// --- MLM / AuroMarket stats (cross-database, fail gracefully) ---
+// --- MLM / AuroMarket stats (only when MLM is enabled) ---
 $mlmStats = ['users'=>0,'invested'=>'$0','pendingTxns'=>0,'ctMasters'=>0,'ctAssigned'=>0,'pendingWd'=>0];
-try {
-    $mlmStats['users']      = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_users");
-    $mlmStats['invested']   = money((float)dbVal("SELECT COALESCE(SUM(amount),0) FROM mlm_system.mlm_transactions WHERE status IN ('completed','locked','matured')"));
-    $mlmStats['pendingTxns']= (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_transactions WHERE status='pending'");
-    $mlmStats['ctMasters']  = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_ct_masters WHERE status='active'");
-    $mlmStats['ctAssigned'] = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_mt5_accounts WHERE master_id IS NOT NULL AND status='active'");
-    $mlmStats['pendingWd']  = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_withdrawals WHERE status='pending'");
-} catch (Throwable $e) { /* MLM DB not available — silent fail */ }
+if ($mlmEnabled) {
+    try {
+        $mlmStats['users']      = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_users");
+        $mlmStats['invested']   = money((float)dbVal("SELECT COALESCE(SUM(amount),0) FROM mlm_system.mlm_transactions WHERE status IN ('completed','locked','matured')"));
+        $mlmStats['pendingTxns']= (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_transactions WHERE status='pending'");
+        $mlmStats['ctMasters']  = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_ct_masters WHERE status='active'");
+        $mlmStats['ctAssigned'] = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_mt5_accounts WHERE master_id IS NOT NULL AND status='active'");
+        $mlmStats['pendingWd']  = (int)dbVal("SELECT COUNT(*) FROM mlm_system.mlm_withdrawals WHERE status='pending'");
+    } catch (Throwable $e) { /* MLM DB not available — silent fail */ }
+}
 
 // --- MT5 API live stats (non-fatal, fail gracefully) ---
 $apiHealth=['mt5Connected'=>false,'isRunning'=>false,'isPaused'=>false,'activeSubscriptions'=>0,'totalSubscriptions'=>0,'totalCopiedTrades'=>0,'totalFailedTrades'=>0,'lastError'=>null];
@@ -116,7 +127,7 @@ if ($staleWits > 0)     $actionItems[] = ['label' => "$staleWits withdrawal".($s
 if ($staleClients > 0)  $actionItems[] = ['label' => "$staleClients client".($staleClients>1?'s':'')." awaiting activation >3 days", 'href' => 'clients.php?status=pending', 'icon' => 'fa-user-clock'];
 if ($staleDeposits > 0) $actionItems[] = ['label' => "$staleDeposits deposit".($staleDeposits>1?'s':'')." unreviewed >3 days", 'href' => 'deposits.php', 'icon' => 'fa-download'];
 if ($staleKyc > 0)      $actionItems[] = ['label' => "$staleKyc KYC document".($staleKyc>1?'s':'')." pending review >3 days", 'href' => 'kyc.php', 'icon' => 'fa-id-card'];
-if ($ctProfitDue)       $actionItems[] = ['label' => "CT profit deduction not done this month ($ctActiveAccounts accounts)", 'href' => '/mlm/admin/ct_profit_deduction.php', 'icon' => 'fa-circle-dollar-to-slot'];
+if ($mlmEnabled && $ctProfitDue) $actionItems[] = ['label' => "CT profit deduction not done this month ($ctActiveAccounts accounts)", 'href' => '/mlm/admin/ct_profit_deduction.php', 'icon' => 'fa-circle-dollar-to-slot'];
 ?>
 <?php if(!empty($actionItems)): ?>
 <div style="background:rgba(251,113,133,.08);border:1px solid rgba(251,113,133,.35);border-radius:12px;padding:14px 18px;margin-bottom:18px">
@@ -176,6 +187,7 @@ if ($ctProfitDue)       $actionItems[] = ['label' => "CT profit deduction not do
   <div class="stat-card"><div class="val"><?= $apiHealth['activeSubscriptions'] ?></div><div class="lbl">Active Copy Subs</div><div class="sub"><?= $apiHealth['totalSubscriptions']>$apiHealth['activeSubscriptions']?$apiHealth['totalSubscriptions'].' total · ':'' ?><a href="copy_trading.php" style="color:var(--acc)">Manage →</a> · <a href="copy_trading_advanced.php" style="color:var(--acc)">Advanced →</a></div></div>
 </div>
 
+<?php if ($mlmEnabled): ?>
 <!-- AuroMarket / MLM Quick Stats -->
 <div style="margin-bottom:18px">
   <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px"><i class="fa-solid fa-diagram-project"></i> AuroMarket (MLM)</div>
@@ -191,6 +203,7 @@ if ($ctProfitDue)       $actionItems[] = ['label' => "CT profit deduction not do
     <?php endif; ?>
   </div>
 </div>
+<?php endif; ?>
 
 <div class="grid-2col">
 

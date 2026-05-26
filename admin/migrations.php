@@ -8,7 +8,7 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
-// Ensure tracking table exists
+// Ensure tracking table exists with all required columns
 try {
     dbExec("CREATE TABLE IF NOT EXISTS crm_migrations (
         id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -18,6 +18,10 @@ try {
         status      ENUM('ok','error') NOT NULL DEFAULT 'ok',
         error_msg   TEXT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Patch columns that may be missing if table was created by an older version
+    $existingCols = array_column(dbRows("SHOW COLUMNS FROM crm_migrations"), 'Field');
+    if (!in_array('applied_by', $existingCols)) dbExec("ALTER TABLE crm_migrations ADD COLUMN applied_by INT UNSIGNED NULL AFTER applied_at");
+    if (!in_array('error_msg',  $existingCols)) dbExec("ALTER TABLE crm_migrations ADD COLUMN error_msg TEXT NULL AFTER status");
 } catch (\Throwable $e) {
     die('Cannot create migrations tracking table: ' . htmlspecialchars($e->getMessage()));
 }

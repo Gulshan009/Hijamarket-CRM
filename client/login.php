@@ -217,13 +217,8 @@ $brand = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: C
 <?php else: ?>
     <h2 class="auth-title">Client Portal</h2>
     <?php if(isset($_GET['err'])&&$_GET['err']==='suspended'): ?><div class="alert alert-danger">Your account is suspended.</div><?php endif; ?>
-    <?php if(isset($_GET['registered'])): ?><div class="alert alert-success"><i class="fa-solid fa-check-circle"></i>Registration successful! You can now log in.</div><?php endif; ?>
+    <?php if(isset($_GET['registered'])): ?><div class="alert alert-success"><i class="fa-solid fa-check-circle"></i>Registration successful! Your account is pending approval. You will be notified once it is activated.</div><?php endif; ?>
     <?php if($err): ?><div class="alert alert-danger"><i class="fa-solid fa-circle-exclamation"></i><?= e($err) ?></div><?php endif; ?>
-    <div class="alert alert-info" style="font-size:13px;line-height:1.5;margin-bottom:16px">
-      <i class="fa-solid fa-circle-info" style="margin-right:6px"></i>
-      <strong>First time logging in?</strong> Your temporary password is <strong>Temp@1234</strong>.<br>
-      Please change it after login via <em>Profile &rarr; Change Password</em>.
-    </div>
     <form method="post">
       <?= csrf_field() ?>
       <div class="form-group"><label class="form-label">Email Address</label><input type="email" name="email" class="form-control" required autofocus value="<?= e($_POST['email']??'') ?>"></div>

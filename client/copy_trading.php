@@ -97,7 +97,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax'])) {
     ct_log($newId, 'create', '', 'pending', $client->email, 'Submitted via client portal');
 
     // Notify admin
-    dbExec("INSERT INTO crm_notifications (user_type,user_id,title,message,link,created_at) VALUES ('admin',0,'New Copy Trading Request','Client ".htmlspecialchars($client->first_name." ".$client->last_name)." has submitted a copy trading subscription request.','/admin/ct_subscriptions?status=pending',NOW())");
+    dbExec("INSERT INTO crm_notifications (user_type,user_id,title,message,link,created_at) VALUES ('admin',0,'New Copy Trading Request',?,'/admin/ct_subscriptions?status=pending',NOW())",
+        ["Client {$client->first_name} {$client->last_name} has submitted a copy trading subscription request."]);
 
     $msg = '✅ Your copy trading subscription request has been submitted! Our team will review and activate it shortly.';
     $msgType = 'success';
@@ -156,7 +157,7 @@ ob_start();
     $stIcons  = ['active'=>'fa-circle-check','pending'=>'fa-clock','paused'=>'fa-pause','cancelled'=>'fa-circle-xmark','rejected'=>'fa-ban'];
     $stColor  = $stColors[$sub->status] ?? '#6b7280';
     ?>
-    <div class="mysub-card" id="sc-<?= $sub->id ?>">
+    <div class="mysub-card<?= in_array($sub->status,['cancelled','rejected'])?' mysub-card--dead':'' ?>" id="sc-<?= $sub->id ?>">
       <div class="mysub-header">
         <div class="mysub-master">
           <div class="mysub-avatar" style="background:<?= $stColor ?>22;color:<?= $stColor ?>">
@@ -167,18 +168,23 @@ ob_start();
             <div class="mysub-login">MT5 #<?= $sub->master_mt5 ?></div>
           </div>
         </div>
-        <div class="mysub-status" style="color:<?= $stColor ?>">
-          <i class="fa-solid <?= $stIcons[$sub->status] ?>"></i>
-          <?= ucfirst($sub->status) ?>
+        <div style="text-align:right">
+          <div class="mysub-status" style="color:<?= $stColor ?>">
+            <i class="fa-solid <?= $stIcons[$sub->status] ?>"></i>
+            <?= ucfirst($sub->status) ?>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:3px"><?= date('d M Y', strtotime($sub->requested_at)) ?></div>
         </div>
       </div>
 
       <div class="mysub-details">
         <div class="mysub-detail"><i class="fa-solid fa-user"></i> Follower: <strong>MT5 #<?= $sub->follower_mt5_login ?></strong></div>
         <div class="mysub-detail"><i class="fa-solid fa-layer-group"></i> Plan: <strong><?= $sub->plan_name ? e($sub->plan_name) : 'Custom' ?></strong></div>
-        <div class="mysub-detail"><i class="fa-solid fa-times"></i> Mode: <strong><?= ucfirst($sub->copy_mode) ?> <?= $sub->lot_multiplier ?>×</strong></div>
+        <div class="mysub-detail"><i class="fa-solid fa-sliders"></i> Mode: <strong><?= ucfirst($sub->copy_mode) ?> <?= (float)$sub->lot_multiplier ?>×</strong></div>
         <?php if ($sub->perf_fee_pct > 0): ?>
-        <div class="mysub-detail"><i class="fa-solid fa-percent"></i> Performance fee: <strong><?= $sub->perf_fee_pct ?>%</strong></div>
+        <div class="mysub-detail"><i class="fa-solid fa-percent"></i> Perf fee: <strong><?= (float)$sub->perf_fee_pct ?>%</strong></div>
+        <?php else: ?>
+        <div class="mysub-detail" style="color:var(--muted)"><i class="fa-solid fa-percent"></i> No perf fee</div>
         <?php endif; ?>
       </div>
 
@@ -327,7 +333,7 @@ ob_start();
               <i class="inp-icon fa-solid fa-lock"></i>
               <input type="password" name="follower_pwd" id="sub_follower_pwd" class="form-control" required placeholder="Your MT5 investor password">
             </div>
-            <small class="form-hint"><i class="fa-solid fa-shield-halved" style="color:var(--gre)"></i> Your investor password gives read-only access. Your funds are safe.</small>
+            <small class="form-hint"><i class="fa-solid fa-shield-halved" style="color:var(--green)"></i> Your investor password gives read-only access. Your funds are safe.</small>
           </div>
 
           <div id="min-balance-warning" class="alert alert-warning" style="display:none">
@@ -379,7 +385,7 @@ ob_start();
               <?php if ($feats): ?>
               <ul class="po-features">
                 <?php foreach (array_slice($feats, 0, 3) as $f): ?>
-                <li><i class="fa-solid fa-check" style="color:var(--gre)"></i> <?= e($f) ?></li>
+                <li><i class="fa-solid fa-check" style="color:var(--green)"></i> <?= e($f) ?></li>
                 <?php endforeach; ?>
               </ul>
               <?php endif; ?>
@@ -412,7 +418,7 @@ ob_start();
             </div>
             <div class="form-group">
               <label class="form-label">Lot Multiplier</label>
-              <div class="input-icon-wrap"><i class="inp-icon fa-solid fa-times"></i>
+              <div class="input-icon-wrap"><i class="inp-icon fa-solid fa-xmark"></i>
               <input type="number" name="lot_multiplier" id="sub_lot_mult" class="form-control" value="1.0" min="0.01" step="0.01" max="100"></div>
             </div>
           </div>
@@ -441,7 +447,7 @@ ob_start();
             <input type="email" name="alert_email" id="sub_alert_email" class="form-control" value="<?= e($client->email ?? '') ?>" placeholder="your@email.com"></div>
           </div>
 
-          <div style="background:var(--bg-input,#1e2338);border:1px solid var(--bor);border-radius:8px;padding:4px 14px;margin-bottom:16px">
+          <div style="background:var(--inp);border:1px solid var(--bor);border-radius:8px;padding:4px 14px;margin-bottom:16px">
             <label class="toggle-label py-2 border-bottom" style="border-color:var(--bor)!important">
               <input type="checkbox" name="copy_sltp" id="sub_copy_sltp" value="1" checked>
               <span class="toggle-switch"></span>
@@ -461,7 +467,7 @@ ob_start();
 
           <!-- Summary -->
           <div class="sub-summary" id="sub-summary">
-            <div class="ss-title"><i class="fa-solid fa-check-circle" style="color:var(--gre)"></i> Subscription Summary</div>
+            <div class="ss-title"><i class="fa-solid fa-check-circle" style="color:var(--green)"></i> Subscription Summary</div>
             <div class="ss-row"><span>Master:</span><strong id="ss-master">—</strong></div>
             <div class="ss-row"><span>Follower account:</span><strong id="ss-follower">—</strong></div>
             <div class="ss-row"><span>Plan:</span><strong id="ss-plan">Custom</strong></div>
@@ -535,16 +541,17 @@ ob_start();
 .mysub-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
 .mysub-master{display:flex;align-items:center;gap:10px}
 .mysub-avatar{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
-.mysub-name{font-size:14px;font-weight:700;color:var(--fg1)}
+.mysub-name{font-size:14px;font-weight:700;color:var(--fg)}
 .mysub-login{font-size:11px;color:var(--muted)}
 .mysub-status{font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px}
 .mysub-details{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
 .mysub-detail{font-size:12px;color:var(--fg2);display:flex;align-items:center;gap:5px}
-.mysub-detail strong{color:var(--fg1)}
+.mysub-detail strong{color:var(--fg)}
 .mysub-pending-note{font-size:12px;color:var(--ora);background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2);border-radius:8px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;gap:7px}
 .mysub-actions{display:flex;gap:6px;flex-wrap:wrap}
 .mysub-reason{font-size:12px;color:var(--muted);margin-top:8px;display:flex;align-items:center;gap:5px}
 .btn-danger-hover:hover{background:var(--red);color:#fff;border-color:var(--red)}
+.mysub-card--dead{opacity:.55;filter:grayscale(.4)}
 
 /* Masters grid */
 .masters-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
@@ -552,13 +559,13 @@ ob_start();
 .master-item:hover{border-color:var(--acc);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .mi-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
 .mi-avatar{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;overflow:hidden}
-.mi-name{font-size:15px;font-weight:700;color:var(--fg1);display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.mi-name{font-size:15px;font-weight:700;color:var(--fg);display:flex;align-items:center;gap:6px;margin-bottom:3px}
 .mi-strategy{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
 .mi-bio{font-size:13px;color:var(--fg2);margin-bottom:12px;line-height:1.5}
 .mi-stats{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--fg2);padding:10px 0;border-top:1px solid var(--bor);border-bottom:1px solid var(--bor);margin-bottom:14px;align-items:center}
 .mi-stat{display:flex;align-items:center;gap:4px}
 .mi-subscribe-btn{width:100%}
-.mi-subscribed{font-size:12px;color:var(--gre);font-weight:600;display:flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);border-radius:8px}
+.mi-subscribed{font-size:12px;color:var(--green);font-weight:600;display:flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);border-radius:8px}
 
 /* Subscribe modal steps */
 .sub-steps{display:flex;align-items:center;gap:0}
@@ -566,7 +573,7 @@ ob_start();
 .sub-step span{width:26px;height:26px;border-radius:50%;border:2px solid var(--bor);display:flex;align-items:center;justify-content:center;font-size:11px;transition:.2s}
 .sub-step.active{color:var(--acc)}
 .sub-step.active span{background:var(--acc);border-color:var(--acc);color:#fff}
-.sub-step.done span{background:var(--gre);border-color:var(--gre);color:#fff}
+.sub-step.done span{background:var(--green);border-color:var(--green);color:#fff}
 .sub-step-line{flex:1;height:2px;background:var(--bor);margin:0 10px}
 .step-heading{font-size:15px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:8px}
 .step-desc{font-size:13px;color:var(--muted);margin-bottom:18px}
@@ -574,11 +581,11 @@ ob_start();
 
 /* Plan picker */
 .plans-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:16px}
-.plan-option{background:var(--bg-input,#1e2338);border:2px solid var(--bor);border-radius:12px;padding:16px;cursor:pointer;transition:.2s;position:relative}
+.plan-option{background:var(--inp);border:2px solid var(--bor);border-radius:12px;padding:16px;cursor:pointer;transition:.2s;position:relative}
 .plan-option:hover{border-color:var(--acc)}
 .plan-option.selected{border-color:var(--acc);background:rgba(79,140,255,.08)}
 .po-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
-.po-name{font-size:15px;font-weight:700;color:var(--fg1)}
+.po-name{font-size:15px;font-weight:700;color:var(--fg)}
 .po-price{font-size:13px;color:var(--acc);font-weight:600}
 .po-desc{font-size:12px;color:var(--fg2);margin-bottom:8px}
 .po-perf-fee{font-size:11px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:4px}
@@ -592,7 +599,7 @@ ob_start();
 .ss-title{font-size:13px;font-weight:700;color:var(--acc);margin-bottom:10px;display:flex;align-items:center;gap:7px}
 .ss-row{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}
 .ss-row span{color:var(--muted)}
-.ss-row strong{color:var(--fg1)}
+.ss-row strong{color:var(--fg)}
 
 /* Toggle labels */
 .toggle-label{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;padding:8px 0}
@@ -613,6 +620,16 @@ ob_start();
   .sub-steps .sub-step span{font-size:11px}
   .masters-grid,.my-subs-grid{grid-template-columns:1fr}
 }
+/* Input with leading icon */
+.input-icon-wrap{position:relative}
+.input-icon-wrap .form-control{padding-left:38px}
+.inp-icon{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--fg2);font-size:13px;pointer-events:none;z-index:1}
+/* Modal h2 in header (theme only defines h3) */
+.modal-header h2{font-size:16px;font-weight:700;display:flex;align-items:center;gap:9px;letter-spacing:-.1px;color:var(--fg);margin:0;flex:1;min-width:0}
+/* Utility */
+.mb-3{margin-bottom:12px!important}.mb-4{margin-bottom:18px!important}.mb-5{margin-bottom:28px!important}
+.py-2{padding-top:8px!important;padding-bottom:8px!important}
+.border-bottom{border-bottom:1px solid var(--bor)!important}
 </style>
 
 <!-- ═════════════════ SCRIPTS ═════════════════════════════════════ -->
@@ -638,10 +655,10 @@ function loadStats(masterId, mt5Login) {
     fetch('<?= USER_BASE ?>/ct_ajax?action=master_stats&login=' + mt5Login + '&_csrf=' + CSRF)
     .then(r => r.json()).then(d => {
         if (!d.ok) return;
-        const pnlColor = d.pnl >= 0 ? 'var(--gre)' : 'var(--red)';
+        const pnlColor = d.pnl >= 0 ? 'var(--green)' : 'var(--red)';
         el.innerHTML = `
             <div class="mi-stat" title="Total trades"><i class="fa-solid fa-receipt" style="color:var(--acc)"></i> <strong>${d.trades}</strong> trades</div>
-            <div class="mi-stat" title="Win rate"><i class="fa-solid fa-bullseye" style="color:var(--gre)"></i> <strong>${d.win_rate}%</strong> win</div>
+            <div class="mi-stat" title="Win rate"><i class="fa-solid fa-bullseye" style="color:var(--green)"></i> <strong>${d.win_rate}%</strong> win</div>
             <div class="mi-stat" style="color:${pnlColor}" title="P&L"><i class="fa-solid fa-dollar-sign"></i> <strong>$${parseFloat(d.pnl).toFixed(2)}</strong></div>
             <div class="mi-stat" title="Open positions"><i class="fa-solid fa-chart-candlestick" style="color:var(--ora)"></i> <strong>${d.open}</strong> open</div>`;
     });
@@ -707,15 +724,15 @@ function updateSummary() {
 function pauseSub(id, btn) {
     const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
     ajax({action:'pause', sub_id:id}).then(d => {
-        if (d.ok) { showToast('Subscription paused', 'success'); setTimeout(()=>location.reload(), 800); }
-        else { showToast(d.msg||'Failed','error'); btn.disabled=false; btn.innerHTML=orig; }
+        if (d.ok) { toast('Subscription paused', 'success'); setTimeout(()=>location.reload(), 800); }
+        else { toast(d.msg||'Failed','error'); btn.disabled=false; btn.innerHTML=orig; }
     });
 }
 function resumeSub(id, btn) {
     const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
     ajax({action:'resume', sub_id:id}).then(d => {
-        if (d.ok) { showToast('Subscription resumed', 'success'); setTimeout(()=>location.reload(), 800); }
-        else { showToast(d.msg||'Failed','error'); btn.disabled=false; btn.innerHTML=orig; }
+        if (d.ok) { toast('Subscription resumed', 'success'); setTimeout(()=>location.reload(), 800); }
+        else { toast(d.msg||'Failed','error'); btn.disabled=false; btn.innerHTML=orig; }
     });
 }
 function openCancelModal(id) {
@@ -729,9 +746,9 @@ function confirmClientCancel() {
     ajax({action:'cancel', sub_id:id, reason}).then(d => {
         if (d.ok) {
             document.getElementById('clientCancelModal').classList.remove('open');
-            showToast('Subscription cancelled', 'success');
+            toast('Subscription cancelled', 'success');
             setTimeout(() => location.reload(), 800);
-        } else { showToast(d.msg||'Failed','error'); }
+        } else { toast(d.msg||'Failed','error'); }
     });
 }
 

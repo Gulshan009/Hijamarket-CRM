@@ -9,6 +9,13 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
+$_cvMlmEnabled = (dbVal("SELECT `value` FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1") !== '0');
+$_cvPxEnabled  = false;
+try {
+    $_cvPx = new PDO('mysql:host=localhost;dbname=primex_rank;charset=utf8mb4', 'root', '');
+    $_cvPxEnabled = ($_cvPx->query("SELECT setting_value FROM px_settings WHERE setting_key='primex_enabled' LIMIT 1")->fetchColumn() !== '0');
+} catch (\Throwable $_e) {}
+
 $id = (int)($_GET['id']??0);
 // New client form
 $isNew   = isset($_GET['new']);
@@ -134,6 +141,16 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             }
             $msg="Document {$docStat}."; $msgType=$docStat==='approved'?'success':'warning';
         }
+    } elseif ($act==='reassign_ib') {
+        $newIbId = (int)($_POST['new_ib_id']??0);
+        $oldIbId = (int)($client->ib_id ?? 0);
+        $oldIbName = $oldIbId ? (dbVal("SELECT name FROM crm_ibs WHERE id=?",[$oldIbId]) ?: "IB #$oldIbId") : 'None';
+        $newIbName = $newIbId ? (dbVal("SELECT name FROM crm_ibs WHERE id=?",[$newIbId]) ?: "IB #$newIbId") : 'None (Direct)';
+        dbAffect("UPDATE crm_clients SET ib_id=? WHERE id=?", [$newIbId ?: null, $id]);
+        audit($admin->id,$admin->name,'reassign_ib','client',$id,"Re-assigned IB: $oldIbName → $newIbName");
+        logClientEvent($id,'IB_REASSIGNED',"Admin {$admin->name} changed IB from $oldIbName to $newIbName",$admin->id);
+        $msg="IB re-assigned to $newIbName."; $msgType='success';
+        $client = dbRow("SELECT c.*,ib.name AS ib_name FROM crm_clients c LEFT JOIN crm_ibs ib ON ib.id=c.ib_id WHERE c.id=?",[$id]);
     }
 }
 
@@ -598,7 +615,9 @@ ob_start(); ?>
     <button onclick="document.getElementById('leverage-modal').classList.add('open')" class="btn btn-sm btn-outline"><i class="fa-solid fa-sliders"></i> Change Leverage</button>
     <button onclick="document.getElementById('group-modal').classList.add('open')" class="btn btn-sm btn-outline"><i class="fa-solid fa-layer-group"></i> Change Group</button>
     <button onclick="document.getElementById('bal-modal').classList.add('open')" class="btn btn-primary"><i class="fa-solid fa-coins"></i> Balance Op</button>
+    <?php if ($_cvMlmEnabled): ?>
     <a href="<?= ADMIN_URL ?>/mlm/admin/user_view.php?crm_client=<?= (int)$client->id ?>" class="btn btn-sm btn-outline" style="border-color:#a78bfa;color:#a78bfa" title="View MLM profile for this client"><i class="fa-solid fa-diagram-project"></i> MLM Profile</a>
+    <?php endif; ?>
     <form method="post" action="login_as.php" style="display:inline">
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="impersonate">
@@ -653,7 +672,7 @@ ob_start(); ?>
 <?php
 // ── PrimeX Rank Info widget ──────────────────────────────────────────────────
 $_pxRankProfile = null;
-if ($id > 0) {
+if ($_cvPxEnabled && $id > 0) {
     try {
         require_once dirname(__DIR__).'/primex/config.php';
         $_pxRankProfile = pxRow(
@@ -898,20 +917,24 @@ if ($_pxRankProfile): ?>
         <span style="color:var(--fg2)">Group:</span><span><?= e($_d['group']??$_acc->mt5_group??'—') ?></span>
         <span style="color:var(--fg2)">Balance:</span><span><?= money((float)($_d['balance']??0)) ?></span>
         <span style="color:var(--fg2)">Leverage:</span><span><?= isset($_d['leverage'])&&$_d['leverage']?'1:'.(int)$_d['leverage']:'—' ?></span>
+        <?php
+          $_mpw = crmDecrypt($_acc->master_password ?? '');
+          $_ipw = crmDecrypt($_acc->investor_password ?? '');
+        ?>
         <span style="color:var(--fg2)">Master PW:</span>
-        <?php if($_acc->master_password??''): ?>
+        <?php if($_mpw): ?>
         <span style="display:flex;align-items:center;gap:4px">
-          <code style="user-select:all;font-size:12px;color:var(--fg)"><?= e($_acc->master_password) ?></code>
-          <button type="button" class="btn btn-xs btn-outline" style="padding:0 4px;font-size:10px" onclick="navigator.clipboard.writeText('<?= e($_acc->master_password) ?>');this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
+          <code style="user-select:all;font-size:12px;color:var(--fg)"><?= e($_mpw) ?></code>
+          <button type="button" class="btn btn-xs btn-outline" style="padding:0 4px;font-size:10px" onclick="navigator.clipboard.writeText('<?= e($_mpw) ?>');this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
         </span>
         <?php else: ?>
         <span style="color:var(--muted);font-size:11px">Not set</span>
         <?php endif; ?>
         <span style="color:var(--fg2)">Investor PW:</span>
-        <?php if($_acc->investor_password??''): ?>
+        <?php if($_ipw): ?>
         <span style="display:flex;align-items:center;gap:4px">
-          <code style="user-select:all;font-size:12px;color:var(--fg)"><?= e($_acc->investor_password) ?></code>
-          <button type="button" class="btn btn-xs btn-outline" style="padding:0 4px;font-size:10px" onclick="navigator.clipboard.writeText('<?= e($_acc->investor_password) ?>');this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
+          <code style="user-select:all;font-size:12px;color:var(--fg)"><?= e($_ipw) ?></code>
+          <button type="button" class="btn btn-xs btn-outline" style="padding:0 4px;font-size:10px" onclick="navigator.clipboard.writeText('<?= e($_ipw) ?>');this.innerHTML='<i class=\'fa-solid fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fa-solid fa-copy\'></i>',1500)" title="Copy"><i class="fa-solid fa-copy"></i></button>
         </span>
         <?php else: ?>
         <span style="color:var(--muted);font-size:11px">Not set</span>
@@ -1063,7 +1086,7 @@ if ($_pxRankProfile): ?>
   <table><thead><tr><th>Type</th><th>File</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>
   <?php foreach($docs as $d): ?><tr>
     <td><?= e(ucwords(str_replace('_',' ',$d->doc_type??''))) ?></td>
-    <td><a href="/uploads/kyc/<?= rawurlencode($d->stored_name??'') ?>" target="_blank" style="color:var(--acc)">View →</a></td>
+    <td><a href="ajax_kyc_doc.php?f=<?= rawurlencode($d->stored_name??'') ?>" target="_blank" style="color:var(--acc)">View →</a></td>
     <td><?= badge($d->status) ?></td>
     <td style="font-size:12px;color:var(--fg2)"><?= date('d M Y',strtotime($d->created_at)) ?></td>
     <td>
@@ -1511,6 +1534,11 @@ if ($_pxRankProfile): ?>
   } catch(\Throwable $_e) {}
   ?>
   <div style="padding:16px">
+  <div style="display:flex;justify-content:flex-end;margin-bottom:14px">
+    <button onclick="document.getElementById('reassign-ib-modal').classList.add('open')" class="btn btn-sm btn-outline" style="border-color:#a78bfa;color:#a78bfa">
+      <i class="fa-solid fa-arrows-rotate"></i> Re-assign IB
+    </button>
+  </div>
   <?php if(!$ibRecord): ?>
   <div style="text-align:center;padding:30px;color:var(--fg2)">
     <i class="fa-solid fa-user-check" style="font-size:36px;margin-bottom:10px;color:var(--acc)"></i>
@@ -2210,6 +2238,88 @@ function cvRestoreHistory(clientId, mt5Login) {
       el.innerHTML = '<span style="color:var(--red)">✗ Network error: '+e.message+'</span>';
     });
 }
+</script>
+
+<?php
+// ── Re-assign IB Modal ────────────────────────────────────────────────────
+$_ribIbListJson = json_encode(array_map(fn($i)=>['id'=>$i->id,'name'=>$i->name,'email'=>$i->email], $ibs), JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT);
+$_ribCurrentId  = (int)($client->ib_id ?? 0);
+$_ribCurrentName= $_ribCurrentId ? e($client->ib_name ?? "IB #$_ribCurrentId") : 'None (Direct Client)';
+?>
+<div class="modal-overlay" id="reassign-ib-modal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <h2><i class="fa-solid fa-arrows-rotate" style="color:#a78bfa"></i> Re-assign IB</h2>
+      <button class="modal-close" onclick="document.getElementById('reassign-ib-modal').classList.remove('open')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div style="padding:20px">
+      <div style="background:var(--bg2);border:1px solid var(--bor);border-radius:8px;padding:12px 14px;margin-bottom:18px;font-size:13px">
+        <div style="color:var(--fg2);font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Current IB</div>
+        <div style="font-weight:600"><?= $_ribCurrentName ?></div>
+      </div>
+      <form method="post" id="reassign-ib-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="reassign_ib">
+        <input type="hidden" name="new_ib_id" id="rib-new-ib-id" value="<?= $_ribCurrentId ?>">
+        <div class="form-group">
+          <label class="form-label">New IB / Referrer</label>
+          <div style="position:relative">
+            <input type="text" id="rib-search" class="form-control" autocomplete="off"
+              placeholder="Search by name or email… (leave blank to remove IB)"
+              value="<?= $_ribCurrentId ? $_ribCurrentName : '' ?>">
+            <div id="rib-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:999;background:var(--bg);border:1px solid var(--bor);border-radius:8px;max-height:220px;overflow-y:auto;margin-top:2px;box-shadow:0 8px 24px rgba(0,0,0,.25)"></div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:5px"><i class="fa-solid fa-info-circle"></i> Clear the field and save to remove the IB (make client direct).</div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px">
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('reassign-ib-modal').classList.remove('open')">Cancel</button>
+          <button type="submit" class="btn btn-primary" onclick="return confirm('Re-assign this client\'s IB?')">
+            <i class="fa-solid fa-arrows-rotate"></i> Confirm Re-assign
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const ibList = <?= $_ribIbListJson ?>;
+  const inp    = document.getElementById('rib-search');
+  const hid    = document.getElementById('rib-new-ib-id');
+  const drop   = document.getElementById('rib-dropdown');
+  if (!inp) return;
+
+  function renderDrop(items) {
+    if (!items.length) { drop.style.display='none'; return; }
+    drop.innerHTML = items.slice(0,10).map(i=>
+      `<div data-id="${i.id}" data-label="${i.name} (${i.email})"
+            style="padding:9px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--bor)"
+            onmouseover="this.style.background='var(--bg2)'" onmouseout="this.style.background=''">
+        <div style="font-weight:600">${i.name}</div>
+        <div style="font-size:11px;color:var(--fg2)">${i.email}</div>
+      </div>`
+    ).join('');
+    drop.style.display='block';
+    drop.querySelectorAll('[data-id]').forEach(el=>{
+      el.addEventListener('mousedown', e=>{
+        e.preventDefault();
+        hid.value = el.dataset.id;
+        inp.value = el.dataset.label;
+        drop.style.display='none';
+      });
+    });
+  }
+
+  inp.addEventListener('input', ()=>{
+    const q = inp.value.toLowerCase().trim();
+    if (!q) { hid.value=0; drop.style.display='none'; return; }
+    renderDrop(ibList.filter(i=>i.name.toLowerCase().includes(q)||i.email.toLowerCase().includes(q)));
+  });
+  inp.addEventListener('blur', ()=>setTimeout(()=>drop.style.display='none', 150));
+  inp.addEventListener('focus', ()=>{
+    if (inp.value.trim()) inp.dispatchEvent(new Event('input'));
+  });
+})();
 </script>
 
 <?php $content = ob_get_clean(); include __DIR__.'/_layout.php';

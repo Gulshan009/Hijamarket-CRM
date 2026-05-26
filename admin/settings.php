@@ -108,6 +108,9 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
             $msg = 'Failed to update PrimeX setting: ' . $ex->getMessage();
             $msgType = 'danger';
         }
+    } elseif ($act==='save_mt5_behaviour') {
+        saveSetting('mt5_send_phone', isset($_POST['mt5_send_phone']) ? '1' : '0');
+        $msg='MT5 settings saved.'; $msgType='success';
     } elseif ($act==='change_password') {
         $cur  = $_POST['current_password']??'';
         $new1 = $_POST['new_password']??'';
@@ -147,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $settings = []; foreach ($settingsRaw as $s) $settings[$s->key] = $s->value;
 }
 
-$activeTab = $_GET['tab'] ?? (($_POST['action']??'')==='run_query' ? 'database' : (($_POST['action']??'')==='save_mlm' ? 'mlm' : (($_POST['action']??'')==='save_primex' ? 'primex' : 'general')));
+$activeTab = $_GET['tab'] ?? (($_POST['action']??'')==='run_query' ? 'database' : (($_POST['action']??'')==='save_mlm' ? 'mlm' : (($_POST['action']??'')==='save_primex' ? 'primex' : (($_POST['action']??'')==='save_mt5_behaviour' ? 'mt5' : 'general'))));
 if (!in_array($activeTab, ['general','smtp','autoapprove','security','mt5','mlm','primex','system','cron'])) $activeTab = 'general';
 $pageTitle='Settings'; $pageSection='settings';
 ob_start(); ?>
@@ -456,6 +459,41 @@ ob_start(); ?>
 </div>
 
 </div><!-- /grid-2 -->
+
+<!-- MT5 account behaviour settings -->
+<form method="post" style="margin-top:16px">
+  <?= csrf_field() ?><input type="hidden" name="action" value="save_mt5_behaviour">
+  <div class="card">
+    <div class="card-header"><h2><i class="fa-solid fa-gear"></i>MT5 Account Behaviour</h2></div>
+    <div style="padding:4px 0 8px">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--bor)">
+        <div>
+          <div style="font-weight:600;font-size:14px">Record phone number in MT5 Manager</div>
+          <div style="font-size:12px;color:var(--fg2);margin-top:3px">When enabled, the client's phone number is sent to MT5 when a new trading account is opened.</div>
+        </div>
+        <label style="flex-shrink:0;margin-left:20px;display:inline-flex;align-items:center;cursor:pointer">
+          <input type="checkbox" name="mt5_send_phone" value="1" <?= ($get('mt5_send_phone','1')==='1')?'checked':'' ?> style="display:none" class="__ts-cb">
+          <span class="__ts-track" style="width:44px;height:24px;background:var(--bor);border-radius:12px;position:relative;transition:background .2s;display:block;flex-shrink:0">
+            <span class="__ts-thumb" style="position:absolute;width:18px;height:18px;background:#fff;border-radius:50%;top:3px;left:3px;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)"></span>
+          </span>
+        </label>
+        <script>
+        (function(){
+          var lbl = document.currentScript.parentElement;
+          var cb = lbl.querySelector('.__ts-cb');
+          var track = lbl.querySelector('.__ts-track');
+          var thumb = lbl.querySelector('.__ts-thumb');
+          function sync(){ track.style.background=cb.checked?'var(--acc)':'var(--bor)'; thumb.style.transform=cb.checked?'translateX(20px)':''; }
+          sync(); cb.addEventListener('change', sync);
+        })();
+        </script>
+      </div>
+    </div>
+    <div style="padding:14px 18px">
+      <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Save MT5 Settings</button>
+    </div>
+  </div>
+</form>
 
 <script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 (function(){

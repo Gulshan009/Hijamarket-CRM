@@ -10,9 +10,11 @@ function ct_ensureTables(): void {
     $ddl = [
     "CREATE TABLE IF NOT EXISTS ct_master_profiles (
         id              INT UNSIGNED    PRIMARY KEY AUTO_INCREMENT,
-        mt5_login       BIGINT UNSIGNED NOT NULL,
+        client_id       INT UNSIGNED    NULL COMMENT 'Set when client self-applies via become_master',
+        mt5_login       BIGINT UNSIGNED NOT NULL DEFAULT 0,
         display_name    VARCHAR(100)    NOT NULL,
         bio             TEXT,
+        strategy        VARCHAR(200)    NOT NULL DEFAULT '',
         strategy_type   VARCHAR(50)     DEFAULT 'mixed',
         risk_level      ENUM('low','medium','high') DEFAULT 'medium',
         currency        VARCHAR(10)     DEFAULT 'USD',
@@ -20,11 +22,16 @@ function ct_ensureTables(): void {
         is_public       TINYINT(1)      NOT NULL DEFAULT 0,
         is_verified     TINYINT(1)      NOT NULL DEFAULT 0,
         min_balance     DECIMAL(12,2)   DEFAULT 0.00,
+        min_copy_amount DECIMAL(18,2)   NOT NULL DEFAULT 100.00,
         perf_fee_pct    DECIMAL(5,2)    DEFAULT 20.00,
+        followers       INT UNSIGNED    NOT NULL DEFAULT 0,
         avatar_url      VARCHAR(255),
+        status          ENUM('pending','active','suspended','rejected') NOT NULL DEFAULT 'active',
+        sort_order      INT             NOT NULL DEFAULT 0,
         created_at      DATETIME        DEFAULT CURRENT_TIMESTAMP,
         updated_at      DATETIME        DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uk_mt5 (mt5_login)
+        UNIQUE KEY uk_mt5 (mt5_login),
+        INDEX idx_client (client_id)
     )",
     "CREATE TABLE IF NOT EXISTS ct_service_plans (
         id              INT UNSIGNED    PRIMARY KEY AUTO_INCREMENT,
@@ -87,6 +94,18 @@ function ct_ensureTables(): void {
     )",
     ];
     foreach ($ddl as $sql) { try { dbExec($sql); } catch (\Throwable $e) { /* already exists */ } }
+
+    // Migrate: add columns missing on existing deployments
+    // MySQL does not support ADD COLUMN IF NOT EXISTS — catch error 1060 (duplicate column) instead
+    static $migrated = false;
+    if (!$migrated) {
+        $migs = [
+            "ALTER TABLE ct_master_profiles ADD COLUMN client_id INT UNSIGNED NULL AFTER id",
+            "ALTER TABLE ct_master_profiles ADD COLUMN status ENUM('pending','active','suspended','rejected') NOT NULL DEFAULT 'active'",
+        ];
+        foreach ($migs as $sql) { try { dbExec($sql); } catch (\Throwable $e) { /* 1060 = already exists, safe to ignore */ } }
+        $migrated = true;
+    }
 }
 
 // ══ Master Profiles ══════════════════════════════════════════════════════════
@@ -238,7 +257,7 @@ function ct_createSubscription(int $clientId, array $d): int {
              copy_pending,symbol_filter,equity_stop_pct,alert_email,status,requested_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',NOW())",
         [$clientId,$d['master_profile_id'],$d['plan_id']??null,$d['follower_mt5_login'],
-         $d['follower_mt5_pwd'],$d['copy_mode']??'ratio',$d['lot_multiplier']??1,
+         crmEncrypt($d['follower_mt5_pwd']??''),$d['copy_mode']??'ratio',$d['lot_multiplier']??1,
          $d['min_lots']??0.01,$d['max_lots']??0,$d['copy_sltp']??1,
          $d['reverse_trading']??0,$d['copy_pending']??0,$d['symbol_filter']??null,
          $d['equity_stop_pct']??0,$d['alert_email']??null]
@@ -261,7 +280,7 @@ function ct_activateSubscription(int $subId, int $adminId = 0, string $adminName
         'masterPassword'   => $sub->master_password ?: 'manager_auth',
         'followerBrokerId' => 'MT5',
         'followerLogin'    => (string)$sub->follower_mt5_login,
-        'followerPassword' => $sub->follower_mt5_pwd,
+        'followerPassword' => crmDecrypt($sub->follower_mt5_pwd ?? ''),
         'subscriptionName' => "Client #{$sub->client_id} — {$sub->master_name}",
         'parameters'       => [
             'copyMode'          => $sub->copy_mode,
@@ -291,10 +310,10 @@ function ct_activateSubscription(int $subId, int $adminId = 0, string $adminName
     dbAffect(
         "UPDATE ct_user_subscriptions SET
             status='active', api_subscription_id=?, activated_at=NOW(),
-            approved_by=?, admin_notes=CONCAT(IFNULL(admin_notes,''),' | Activated by ".addslashes($adminName)."'),
+            approved_by=?, admin_notes=CONCAT(IFNULL(admin_notes,''),?),
             updated_at=NOW()
          WHERE id=?",
-        [$apiId, $adminId ?: null, $subId]
+        [$apiId, $adminId ?: null, ' | Activated by ' . $adminName, $subId]
     );
     ct_log($subId, 'activate', (string)$sub->status, 'active', $adminName);
     notify('client', (int)$sub->client_id, 'Copy Trading Activated',

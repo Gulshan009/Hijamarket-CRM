@@ -5,43 +5,27 @@
  */
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
+require_once __DIR__.'/../services/ct_service.php';
 $client = require_client();
-
-// Ensure master profiles table exists
-try {
-    dbExec("CREATE TABLE IF NOT EXISTS ct_master_profiles (
-        id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-        client_id       INT UNSIGNED NOT NULL,
-        mt5_login       INT UNSIGNED NOT NULL,
-        display_name    VARCHAR(100) NOT NULL,
-        description     TEXT,
-        strategy        VARCHAR(200) NOT NULL DEFAULT '',
-        risk_level      ENUM('low','medium','high') NOT NULL DEFAULT 'medium',
-        perf_fee_pct    DECIMAL(5,2) NOT NULL DEFAULT 0.00,
-        min_copy_amount DECIMAL(18,2) NOT NULL DEFAULT 100.00,
-        is_public       TINYINT(1) NOT NULL DEFAULT 0,
-        is_verified     TINYINT(1) NOT NULL DEFAULT 0,
-        status          ENUM('pending','active','suspended','rejected') NOT NULL DEFAULT 'pending',
-        followers       INT UNSIGNED NOT NULL DEFAULT 0,
-        created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_client(client_id),
-        INDEX idx_status(status)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-} catch(\Throwable $e) {}
+ct_ensureTables();
 
 // Check if already applied
 $existing = dbRow("SELECT * FROM ct_master_profiles WHERE client_id=?", [$client->id]);
 
+// Client's MT5 accounts
+$clientAccounts = getClientAccounts($client->id);
+$hasMt5 = !empty($clientAccounts) || !empty($client->mt5_login);
+
 $msg = $msgType = '';
 
-if (!$existing && $_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
+if (!$existing && $hasMt5 && $_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     $mt5Login  = (int)($_POST['mt5_login'] ?? 0);
     $dispName  = trim($_POST['display_name'] ?? '');
     $desc      = trim($_POST['description'] ?? '');
     $strategy  = trim($_POST['strategy'] ?? '');
     $risk      = in_array($_POST['risk_level']??'', ['low','medium','high']) ? $_POST['risk_level'] : 'medium';
     $perfFee   = max(0, min(50, (float)($_POST['perf_fee_pct'] ?? 0)));
-    $minCopy   = max(10, (float)($_POST['min_copy_amount'] ?? 100));
+    $minCopy   = max(0, (float)($_POST['min_copy_amount'] ?? 0));
 
     if (!$mt5Login || !$dispName) { $msg = 'MT5 login and display name are required.'; $msgType = 'danger'; }
     else {
@@ -51,7 +35,7 @@ if (!$existing && $_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             $msg = 'This MT5 account is not linked to your profile.'; $msgType = 'danger';
         } else {
             try {
-                dbExec("INSERT INTO ct_master_profiles (client_id,mt5_login,display_name,description,strategy,risk_level,perf_fee_pct,min_copy_amount,status) VALUES (?,?,?,?,?,?,?,?,'pending')",
+                dbExec("INSERT INTO ct_master_profiles (client_id,mt5_login,display_name,bio,strategy_type,risk_level,perf_fee_pct,min_balance,status) VALUES (?,?,?,?,?,?,?,?,'pending')",
                     [$client->id,$mt5Login,$dispName,$desc,$strategy,$risk,$perfFee,$minCopy]);
                 notify('admin', 0, 'New Master Trader Application',
                     "{$client->first_name} {$client->last_name} applied to become a signal provider. MT5: #{$mt5Login}");
@@ -64,9 +48,6 @@ if (!$existing && $_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
         }
     }
 }
-
-// Client's MT5 accounts for the form
-$clientAccounts = getClientAccounts($client->id);
 
 $pageTitle = 'Become a Signal Provider'; $pageSection = 'become_master';
 ob_start();
@@ -112,8 +93,8 @@ ob_start();
         <div><div style="color:var(--fg2);font-size:11px;font-weight:600">MT5 Login</div><div style="font-weight:700">#<?= $existing->mt5_login ?></div></div>
         <div><div style="color:var(--fg2);font-size:11px;font-weight:600">Risk Level</div><div style="font-weight:700;text-transform:capitalize"><?= $existing->risk_level ?></div></div>
         <div><div style="color:var(--fg2);font-size:11px;font-weight:600">Performance Fee</div><div style="font-weight:700"><?= $existing->perf_fee_pct ?>%</div></div>
-        <div><div style="color:var(--fg2);font-size:11px;font-weight:600">Min Copy Amount</div><div style="font-weight:700"><?= money($existing->min_copy_amount) ?></div></div>
-        <div><div style="color:var(--fg2);font-size:11px;font-weight:600">Followers</div><div style="font-weight:700"><?= $existing->followers ?></div></div>
+        <div><div style="color:var(--fg2);font-size:11px;font-weight:600">Min Balance</div><div style="font-weight:700"><?= money($existing->min_balance ?? 0) ?></div></div>
+        <div><div style="color:var(--fg2);font-size:11px;font-weight:600">Followers</div><div style="font-weight:700"><?= $existing->followers_count ?? $existing->followers ?? 0 ?></div></div>
       </div>
       <?php if($existing->status === 'active'): ?>
       <div style="margin-top:14px;display:flex;gap:10px">
@@ -121,6 +102,16 @@ ob_start();
       </div>
       <?php endif; ?>
     </div>
+  </div>
+</div>
+
+<?php elseif (!$hasMt5): ?>
+<div class="card">
+  <div style="text-align:center;padding:40px 20px">
+    <i class="fa-solid fa-server" style="font-size:48px;color:var(--fg2);opacity:.3;display:block;margin-bottom:16px"></i>
+    <div style="font-size:17px;font-weight:700;margin-bottom:8px">MT5 Trading Account Required</div>
+    <div style="font-size:13px;color:var(--fg2);margin-bottom:20px">You need an active MT5 trading account before you can apply to become a signal provider. Your performance history will be tracked on that account.</div>
+    <a href="<?= USER_BASE ?>/trading_accounts" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Open a Trading Account</a>
   </div>
 </div>
 
@@ -207,8 +198,8 @@ ob_start();
       </div>
     </div>
     <div class="form-group">
-      <label class="form-label">Minimum Copy Amount <small style="color:var(--fg2)">(USD)</small></label>
-      <input type="number" name="min_copy_amount" class="form-control" min="10" step="10" value="100">
+      <label class="form-label">Minimum Follower Balance <small style="color:var(--fg2)">(USD, 0 = no minimum)</small></label>
+      <input type="number" name="min_copy_amount" class="form-control" min="0" step="50" value="0">
     </div>
     <div style="background:rgba(37,99,235,.07);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--fg2);margin-bottom:16px">
       <i class="fa-solid fa-info-circle" style="color:var(--acc)"></i>

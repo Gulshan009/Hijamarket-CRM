@@ -7,15 +7,19 @@ $pageTitle   = 'Portal Access';
 $pageSection = 'portal_access';
 $msg = $msgType = '';
 
+$_paMlmEnabled = (dbVal("SELECT `value` FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1") !== '0');
+
 // Connect to MLM DB (mlm_system is on the same MySQL server, different database)
 $mlm_db = null;
-try {
-    $mlm_db = new PDO('mysql:host=localhost;dbname=mlm_system;charset=utf8mb4', 'root', '', [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ,
-    ]);
-} catch (PDOException $e) {
-    // MLM DB unavailable — portal still works for Client+IB, MLM column shows N/A
+if ($_paMlmEnabled) {
+    try {
+        $mlm_db = new PDO('mysql:host=localhost;dbname=mlm_system;charset=utf8mb4', 'root', '', [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ,
+        ]);
+    } catch (PDOException $e) {
+        // MLM DB unavailable — portal still works for Client+IB, MLM column shows N/A
+    }
 }
 
 // ── POST Actions ──────────────────────────────────────────────────────────────
@@ -213,9 +217,11 @@ ob_start();
         <i class="fa fa-unlock"></i> Activate All Pending IBs (<?=$statIbPend?>)
       </button>
     </form>
+    <?php if ($_paMlmEnabled): ?>
     <a href="<?=ADMIN_URL?>/mlm/admin/users.php" class="btn btn-info btn-sm">
       <i class="fa fa-diagram-project"></i> MLM Admin
     </a>
+    <?php endif; ?>
   </div>
 </div>
 
@@ -304,7 +310,7 @@ ob_start();
           <th>User</th>
           <th>Client Portal</th>
           <th>IB Portal</th>
-          <th>MLM Portal</th>
+          <?php if ($_paMlmEnabled): ?><th>MLM Portal</th><?php endif; ?>
           <th>Actions</th>
         </tr>
       </thead>
@@ -394,6 +400,7 @@ ob_start();
         </td>
 
         <!-- MLM Portal -->
+        <?php if ($_paMlmEnabled): ?>
         <td>
           <?php if($mlmUser):?>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -428,6 +435,7 @@ ob_start();
           <span class="portal-badge none"><i class="fa fa-minus"></i> Not in MLM</span>
           <?php endif;?>
         </td>
+        <?php endif; ?>
 
         <!-- Actions -->
         <td>
@@ -454,7 +462,7 @@ ob_start();
       </tr>
       <?php endforeach; ?>
       <?php if (!$clients):?>
-      <tr><td colspan="6" style="text-align:center;padding:40px;color:var(--fg2)">No users found matching filters.</td></tr>
+      <tr><td colspan="<?= $_paMlmEnabled ? 6 : 5 ?>" style="text-align:center;padding:40px;color:var(--fg2)">No users found matching filters.</td></tr>
       <?php endif;?>
       </tbody>
     </table>

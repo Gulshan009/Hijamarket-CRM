@@ -101,6 +101,9 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $depId = dbExec("INSERT INTO crm_deposits (client_id,mt5_login,amount,method,reference,receipt_file,notes,status) VALUES (?,?,?,?,?,?,?,'pending')",
             [$client->id,$selectedLogin,$amount,$method,$reference,$receiptFile,$notes]);
         notify('client',(int)$client->id,'Deposit Submitted','Your deposit request of $'.number_format($amount,2).' has been submitted and is pending review.');
+        notify('admin', 0, 'New Deposit Request',
+            $client->first_name.' '.$client->last_name.' submitted a deposit of $'.number_format($amount,2).' via '.$method.'.',
+            'deposits.php');
         $msg='Deposit request submitted! Our team will process it shortly.'; $msgType='success';
 
         // ── Auto-approval: try rules immediately after submission ──────────────

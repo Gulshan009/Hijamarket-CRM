@@ -36,18 +36,30 @@ $dryRun  = isset($opts['dry-run']);
 $verbose = isset($opts['verbose']);
 $onlyClientId = isset($opts['client']) ? (int)$opts['client'] : 0;
 
-// Determine date range
+// Fetch server's local date — MT5 range API filters by SERVER local time,
+// not PHP/cron server time. Using PHP date() with a different timezone causes
+// silent misses. Query the manager API for the authoritative local date.
+$_serverDate = 'today';
+try {
+    $_timeRes = apiGet('/api/Health/time');
+    $_localIso = $_timeRes['local'] ?? '';
+    if ($_localIso && preg_match('/^(\d{4}-\d{2}-\d{2})/', $_localIso, $_m)) {
+        $_serverDate = $_m[1]; // e.g. "2026-05-22"
+    }
+} catch (\Throwable $_e) {}
+
+// Determine date range — `to` is exclusive (start-of-day), so +1 day
 if (isset($opts['hours'])) {
-    $hours   = max(1, (int)$opts['hours']);
-    $dateTo  = date('Y-m-d');
-    $dateFrom= date('Y-m-d', strtotime("-{$hours} hours"));
+    $hours    = max(1, (int)$opts['hours']);
+    $dateFrom = date('Y-m-d', strtotime($_serverDate . " -{$hours} hours"));
+    $dateTo   = date('Y-m-d', strtotime($_serverDate . ' +1 day'));
 } elseif (isset($opts['from']) && isset($opts['to'])) {
     $dateFrom = $opts['from'];
-    $dateTo   = $opts['to'];
+    $dateTo   = date('Y-m-d', strtotime($opts['to'] . ' +1 day'));
 } else {
-    // Default: yesterday to today (catches all deals in the last ~24-48h window)
-    $dateFrom = date('Y-m-d', strtotime('-1 day'));
-    $dateTo   = date('Y-m-d');
+    // Default: 2 days ago → tomorrow in server local time (safe catch-all window)
+    $dateFrom = date('Y-m-d', strtotime($_serverDate . ' -2 days'));
+    $dateTo   = date('Y-m-d', strtotime($_serverDate . ' +1 day'));
 }
 
 // ── Logging ───────────────────────────────────────────────────────────────

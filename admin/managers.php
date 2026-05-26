@@ -4,6 +4,13 @@ require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 if ($admin->role!=='superadmin') { die('<div style="padding:40px;color:#ef4444">Access denied. Superadmin only.</div>'); }
 
+$_mgrMlmEnabled = (dbVal("SELECT `value` FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1") !== '0');
+$_mgrPxEnabled  = false;
+try {
+    $_mgrPx = new PDO('mysql:host=localhost;dbname=primex_rank;charset=utf8mb4', 'root', '');
+    $_mgrPxEnabled = ($_mgrPx->query("SELECT setting_value FROM px_settings WHERE setting_key='primex_enabled' LIMIT 1")->fetchColumn() !== '0');
+} catch (\Throwable $_e) {}
+
 $msg = $msgType = '';
 
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
@@ -109,6 +116,8 @@ $allNavKeys = [
     'PrimeX'        => ['px_dashboard'=>'PrimeX Dashboard','px_users'=>'PrimeX Users','px_dist'=>'Distributions','px_withdrawals'=>'PX Withdrawals','px_deposits'=>'PX Deposits','px_pay_methods'=>'PX Pay Methods','px_links'=>'Referral Links','px_masters'=>'PX Masters','px_ct_profit'=>'PX Profit Deduction','px_reports'=>'PrimeX Reports','px_settings'=>'PrimeX Settings','px_audit'=>'PX Audit Log'],
     'ADMIN'         => ['login_as'=>'Login As User','managers'=>'Managers','notifications'=>'Notifications','audit_log'=>'Audit Log','settings'=>'Settings'],
 ];
+if (!$_mgrMlmEnabled) unset($allNavKeys['AuroMarket']);
+if (!$_mgrPxEnabled)  unset($allNavKeys['PrimeX']);
 
 $pageTitle='Staff Managers'; $pageSection='managers';
 ob_start(); ?>

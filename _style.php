@@ -919,53 +919,55 @@ document.addEventListener('DOMContentLoaded',function(){
 
   function buildTzMenu() {
     var zones = [
-      {label:'UTC-12:00 (Baker Is.)',-12},
-      {label:'UTC-11:00 (Samoa)',-11},
-      {label:'UTC-10:00 (Hawaii)',-10},
-      {label:'UTC-8:00 (PST)',-8},
-      {label:'UTC-7:00 (MST)',-7},
-      {label:'UTC-6:00 (CST)',-6},
-      {label:'UTC-5:00 (EST)',-5},
-      {label:'UTC-4:00 (AST)',-4},
-      {label:'UTC-3:00 (BRT)',-3},
-      {label:'UTC+0:00 (GMT)',0},
-      {label:'UTC+1:00 (CET)',1},
-      {label:'UTC+2:00 (EET)',2},
-      {label:'UTC+3:00 (Moscow / Commission)',3},
-      {label:'UTC+4:00 (GST)',4},
-      {label:'UTC+5:00 (PKT)',5},
-      {label:'UTC+5:30 (IST)',5.5},
-      {label:'UTC+6:00 (BST)',6},
-      {label:'UTC+7:00 (ICT)',7},
-      {label:'UTC+8:00 (CST/HKT)',8},
-      {label:'UTC+9:00 (JST/KST)',9},
-      {label:'UTC+10:00 (AEST)',10},
-      {label:'UTC+12:00 (NZST)',12}
+      {label:'UTC-12:00 (Baker Is.)',   offset:-12},
+      {label:'UTC-11:00 (Samoa)',       offset:-11},
+      {label:'UTC-10:00 (Hawaii)',      offset:-10},
+      {label:'UTC-8:00 (PST)',          offset:-8},
+      {label:'UTC-7:00 (MST)',          offset:-7},
+      {label:'UTC-6:00 (CST)',          offset:-6},
+      {label:'UTC-5:00 (EST)',          offset:-5},
+      {label:'UTC-4:00 (AST)',          offset:-4},
+      {label:'UTC-3:00 (BRT)',          offset:-3},
+      {label:'UTC+0:00 (GMT)',          offset:0},
+      {label:'UTC+1:00 (CET)',          offset:1},
+      {label:'UTC+2:00 (EET)',          offset:2},
+      {label:'UTC+3:00 (Moscow / Commission)', offset:3},
+      {label:'UTC+4:00 (GST)',          offset:4},
+      {label:'UTC+5:00 (PKT)',          offset:5},
+      {label:'UTC+5:30 (IST)',          offset:5.5},
+      {label:'UTC+6:00 (BST)',          offset:6},
+      {label:'UTC+7:00 (ICT)',          offset:7},
+      {label:'UTC+8:00 (CST/HKT)',      offset:8},
+      {label:'UTC+9:00 (JST/KST)',      offset:9},
+      {label:'UTC+10:00 (AEST)',        offset:10},
+      {label:'UTC+12:00 (NZST)',        offset:12}
     ];
     var current = getStoredOffset() !== null ? getStoredOffset() : detectOffset();
     var m = document.createElement('div');
     m.id = 'tz-selector-menu';
     m.style.cssText = 'position:fixed;top:52px;right:16px;z-index:10001;background:var(--card);border:1px solid var(--bor);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.18);min-width:240px;max-height:340px;overflow-y:auto;display:none';
     var hdr = '<div style="padding:10px 14px;border-bottom:1px solid var(--bor);font-size:12px;font-weight:700;color:var(--fg2);text-transform:uppercase;letter-spacing:.5px">Select Your Timezone</div>';
-    var opts = zones.map(function(z){
-      var off = z[Object.keys(z)[1]] !== undefined ? z[1] : 0;
-      // actually zones are {label, offset}... let me redo
-      return '';
-    }).join('');
-    // rebuild with correct structure
     var items = '';
+    function escHtml(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML;}
     zones.forEach(function(z){
-      var off = parseFloat(z[Object.keys(z).find(k=>k!=='label')]);
+      var off = z.offset;
       var isAct = off === current;
-      items += '<div class="tz-opt'+(isAct?' active':'')+'" data-offset="'+off+'" onclick="crmTzSet('+off+')" style="padding:9px 14px;cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;transition:.1s;'+(isAct?'background:var(--acc-g);color:var(--acc);font-weight:600':'color:var(--fg)')+'" onmouseover="this.style.background=\'var(--inp)\'" onmouseout="this.style.background=\''+(isAct?'var(--acc-g)':'transparent')+'\'">'+e(z.label)+'<span>'+(isAct?'<i class=\"fa-solid fa-check\" style=\"color:var(--acc)\"></i>':'')+'</span></div>';
+      var bg = isAct ? 'background:var(--acc-g);color:var(--acc);font-weight:600' : 'color:var(--fg)';
+      var bgOut = isAct ? 'var(--acc-g)' : 'transparent';
+      items += '<div class="tz-opt'+(isAct?' active':'')+'" data-offset="'+off+'" onclick="crmTzSet('+off+')"'
+             + ' style="padding:9px 14px;cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;transition:.1s;'+bg+'"'
+             + ' onmouseover="this.style.background=\'var(--inp)\'"'
+             + ' onmouseout="this.style.background=\''+bgOut+'\'">'
+             + escHtml(z.label)
+             + '<span>'+(isAct?'<i class="fa-solid fa-check" style="color:var(--acc)"></i>':'')+'</span>'
+             + '</div>';
     });
     m.innerHTML = hdr + items;
     document.body.appendChild(m);
-    document.addEventListener('click', function(e){
-      if (m.style.display==='block' && !m.contains(e.target) && !e.target.closest('[onclick*="crmTzToggle"]')) m.style.display='none';
+    document.addEventListener('click', function(ev){
+      if (m.style.display==='block' && !m.contains(ev.target) && !ev.target.closest('[onclick*="crmTzToggle"]'))
+        m.style.display='none';
     });
-
-    function e(s){ var d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
   }
 
   // Tick immediately and then every second

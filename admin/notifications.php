@@ -3,14 +3,13 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $admin = require_admin();
 
-// Mark all as read when page is visited
-dbAffect("UPDATE crm_notifications SET is_read=1 WHERE user_type='admin' AND is_read=0");
-
 $page    = max(1,(int)($_GET['p']??1));
 $perPage = 30;
 $total   = (int)dbVal("SELECT COUNT(*) FROM crm_notifications WHERE user_type='admin'");
 $pages   = max(1,(int)ceil($total/$perPage));
 $notifs  = dbRows("SELECT * FROM crm_notifications WHERE user_type='admin' ORDER BY created_at DESC LIMIT $perPage OFFSET ".(($page-1)*$perPage));
+// Mark as read after fetching so the unread highlights show correctly
+dbAffect("UPDATE crm_notifications SET is_read=1 WHERE user_type='admin' AND is_read=0");
 
 $pageTitle='Notifications'; $pageSection='notifications';
 ob_start(); ?>

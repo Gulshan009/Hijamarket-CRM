@@ -87,12 +87,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
 
 $groups = dbRows("SELECT * FROM crm_account_groups ORDER BY sort_order, name");
 
-// Fetch MT5 group list from API (non-fatal)
-$mt5Groups = [];
-try {
-    $res = apiGet('/api/groups');
-    $mt5Groups = $res['groups'] ?? $res['data'] ?? [];
-} catch(\Throwable $e){}
+// Fetch MT5 group list from Manager API
+$mt5Groups = fetchMT5Groups();
 
 // Editing state
 $editing = null;

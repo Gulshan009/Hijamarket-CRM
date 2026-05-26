@@ -96,20 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
 }
 
 // ── Data ──────────────────────────────────────────────────────────────────
-$accountGroups = [];
-try {
-    $agRows = dbRows("SELECT DISTINCT mt5_group FROM crm_account_types WHERE enabled=1 AND mt5_group != '' ORDER BY mt5_group");
-    $accountGroups = array_column((array)$agRows, 'mt5_group');
-    // Also pull from API
-    $apiGroups = apiGet('/api/groups');
-    $apiGroupNames = [];
-    foreach(($apiGroups['groups']??$apiGroups??[]) as $g) {
-        $name = is_array($g) ? ($g['name']??$g['Group']??'') : $g;
-        if ($name) $apiGroupNames[] = $name;
-    }
-    $accountGroups = array_unique(array_merge($accountGroups, $apiGroupNames));
-    sort($accountGroups);
-} catch(\Throwable $e) {}
+$accountGroups = fetchMT5Groups();
 
 if (!$activeGroup && $accountGroups) $activeGroup = $accountGroups[0];
 
@@ -153,7 +140,7 @@ ob_start();
     </a>
     <?php endforeach; ?>
     <?php if(!$accountGroups): ?>
-    <div style="font-size:13px;color:var(--fg2);padding:8px">No account groups found. <a href="account_types.php">Configure account types</a> first.</div>
+    <div style="font-size:13px;color:var(--fg2);padding:8px">No groups returned from MT5 Manager. <a href="account_types.php">Check MT5 Groups</a> page.</div>
     <?php endif; ?>
   </div>
 </div>

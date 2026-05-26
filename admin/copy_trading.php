@@ -730,7 +730,12 @@ foreach ($crmClients as $c) {
 $totalActive  = count(array_filter($subscriptions, fn($s) => $s['isActive'] ?? false));
 $totalPaused  = count($subscriptions) - $totalActive;
 
-$mt5GroupList = dbRows("SELECT DISTINCT mt5_group AS groupname FROM crm_clients WHERE mt5_group!='' UNION SELECT mt5_group AS groupname FROM crm_account_types WHERE enabled=1 AND mt5_group!='' ORDER BY groupname");
+$_mt5ApiGroups = fetchMT5Groups();
+$_crmGroups = dbRows("SELECT DISTINCT mt5_group AS groupname FROM crm_clients WHERE mt5_group!='' ORDER BY groupname");
+$_crmGroupNames = array_column((array)$_crmGroups, 'groupname');
+$_allGroupNames = array_unique(array_merge($_mt5ApiGroups, $_crmGroupNames));
+sort($_allGroupNames);
+$mt5GroupList = array_map(fn($g) => (object)['groupname' => $g], $_allGroupNames);
 $deductions = [];
 try {
     $deductions = dbRows("SELECT d.*, c.first_name, c.last_name FROM crm_slave_deductions d LEFT JOIN crm_clients c ON c.mt5_login=d.follower_mt5_login ORDER BY d.created_at DESC LIMIT 100");

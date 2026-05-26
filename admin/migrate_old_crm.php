@@ -100,27 +100,10 @@ $summary = ['sections' => []];
 if ($runNow && !$oldConnErr && $old_db) {
 
     /* ═══════════════════════════════════════════════════════════
-       § 1 — ACCOUNT TYPES  (account_types → crm_account_types)
+       § 1 — ACCOUNT TYPES  (skipped — groups now fetched live from MT5 Manager)
        ═══════════════════════════════════════════════════════════ */
     $sec = 'Account Types'; $ins = $skip = $err = 0;
-    foreach ($old_db->query("SELECT * FROM account_types") as $r) {
-        try {
-            if (newExists("SELECT COUNT(*) FROM crm_account_types WHERE mt5_group=?",[$r->account_group])) {
-                logRow($sec,'skip',"#{$r->id} {$r->account_name} — group already exists");
-                $skip++;
-            } elseif (!$isDryRun) {
-                newRow("INSERT INTO crm_account_types (name,mt5_group,min_deposit,spread_type,commission_per_lot,enabled)
-                        VALUES (?,?,?,?,?,1)",
-                    [$r->account_name, $r->account_group, (float)($r->account_min??0),
-                     'floating', 0]);
-                logRow($sec,'ok',"#{$r->id} {$r->account_name} → inserted");
-                $ins++;
-            } else {
-                logRow($sec,'dry',"#{$r->id} {$r->account_name} → would insert");
-                $ins++;
-            }
-        } catch (Throwable $e) { logRow($sec,'err',$e->getMessage()); $err++; }
-    }
+    logRow($sec,'skip','Account types table removed — groups are now fetched live from MT5 Manager');
     $summary['sections'][$sec] = compact('ins','skip','err');
 
     /* ═══════════════════════════════════════════════════════
@@ -598,7 +581,7 @@ table.mig-log tr:hover td{background:#1a2035}
       <div style="font-weight:600;color:#c8cadc;margin-bottom:10px">🗺️ What Gets Migrated</div>
       <table style="font-size:12.5px;width:100%;border-collapse:collapse;color:#c8cadc">
         <tr style="color:#7a8299"><th style="padding:5px 8px;text-align:left">Old Table</th><th style="padding:5px 8px;text-align:left">→ New Table</th><th style="padding:5px 8px;text-align:left">Notes</th></tr>
-        <tr><td style="padding:5px 8px"><code>account_types</code></td><td style="padding:5px 8px"><code>crm_account_types</code></td><td style="padding:5px 8px">MT5 groups + spread types</td></tr>
+        <tr><td style="padding:5px 8px"><code>account_types</code></td><td style="padding:5px 8px"><em style="color:var(--muted)">skipped</em></td><td style="padding:5px 8px">Groups now fetched live from MT5 Manager</td></tr>
         <tr><td style="padding:5px 8px"><code>tbl_admin</code></td><td style="padding:5px 8px"><code>crm_admins</code></td><td style="padding:5px 8px">category 1=admin, 2=support</td></tr>
         <tr><td style="padding:5px 8px"><code>partner_reg</code></td><td style="padding:5px 8px"><code>crm_ibs</code></td><td style="padding:5px 8px">IB/partner accounts</td></tr>
         <tr><td style="padding:5px 8px"><code>tbl_user</code></td><td style="padding:5px 8px"><code>crm_clients</code> (+<code>crm_ibs</code> if ib_status=2)</td><td style="padding:5px 8px">ib1 email → ib_id FK; plaintext pw → bcrypt</td></tr>

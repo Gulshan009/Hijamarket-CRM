@@ -115,9 +115,9 @@ ob_start(); ?>
     ?>
     <div class="doc-card">
       <?php if($isImg): ?>
-      <a href="<?= KYC_URL.e($d->stored_name) ?>" target="_blank" class="doc-card-file"><img src="<?= KYC_URL.e($d->stored_name) ?>" class="doc-card-preview"></a>
+      <a href="<?= USER_BASE.'/kyc_doc?f='.rawurlencode($d->stored_name??'') ?>" target="_blank" class="doc-card-file"><img src="<?= USER_BASE.'/kyc_doc?f='.rawurlencode($d->stored_name??'') ?>" class="doc-card-preview"></a>
       <?php else: ?>
-      <a href="<?= KYC_URL.e($d->stored_name) ?>" target="_blank" class="doc-card-file" style="display:flex;align-items:center;justify-content:center;height:130px;background:var(--bg2)"><i class="fa-solid fa-file-pdf" style="font-size:40px;color:var(--red)"></i></a>
+      <a href="<?= USER_BASE.'/kyc_doc?f='.rawurlencode($d->stored_name??'') ?>" target="_blank" class="doc-card-file" style="display:flex;align-items:center;justify-content:center;height:130px;background:var(--bg2)"><i class="fa-solid fa-file-pdf" style="font-size:40px;color:var(--red)"></i></a>
       <?php endif; ?>
       <div class="doc-card-body">
         <div class="doc-card-type"><?= e($docTypes[$d->doc_type]??$d->doc_type) ?></div>

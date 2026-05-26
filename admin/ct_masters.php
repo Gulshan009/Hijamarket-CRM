@@ -69,44 +69,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax'])) {
     if (!csrf_check()) { $msg = 'CSRF error'; $msgType = 'danger'; goto RENDER; }
     $act = $_POST['form_action'] ?? '';
 
-    $d = [
-        'mt5_login'            => (int)($_POST['mt5_login'] ?? 0),
-        'display_name'         => trim($_POST['display_name'] ?? ''),
-        'bio'                  => trim($_POST['bio'] ?? ''),
-        'strategy_type'        => $_POST['strategy_type'] ?? 'mixed',
-        'risk_level'           => in_array($_POST['risk_level']??'',['low','medium','high']) ? $_POST['risk_level'] : 'medium',
-        'currency'             => trim($_POST['currency'] ?? 'USD'),
-        'master_password'      => trim($_POST['master_password'] ?? 'manager_auth') ?: 'manager_auth',
-        'is_public'            => !empty($_POST['is_public']) ? 1 : 0,
-        'is_verified'          => !empty($_POST['is_verified']) ? 1 : 0,
-        'min_balance'          => max(0, (float)($_POST['min_balance'] ?? 0)),
-        'perf_fee_pct'         => max(0, min(100, (float)($_POST['perf_fee_pct'] ?? 20))),
-        'avatar_url'           => trim($_POST['avatar_url'] ?? '') ?: null,
-        'account_type'         => in_array($_POST['account_type']??'',['copy_trading','mam','pamm']) ? $_POST['account_type'] : 'copy_trading',
-        'is_on_leaderboard'    => !empty($_POST['is_on_leaderboard']) ? 1 : 0,
-        'subscription_code'    => trim($_POST['subscription_code'] ?? '') ?: null,
-        'daily_risk_pct'       => strlen(trim($_POST['daily_risk_pct'] ?? '')) ? max(0, (float)$_POST['daily_risk_pct']) : null,
-        'loss_limit'           => strlen(trim($_POST['loss_limit'] ?? '')) ? max(0, (float)$_POST['loss_limit']) : null,
-        'max_dd_limit_pct'     => strlen(trim($_POST['max_dd_limit_pct'] ?? '')) ? max(0, (float)$_POST['max_dd_limit_pct']) : null,
-        'copy_open_positions'  => !empty($_POST['copy_open_positions']) ? 1 : 0,
-        'copy_losing_only'     => !empty($_POST['copy_losing_only']) ? 1 : 0,
-    ];
-
-    if (!$d['mt5_login'] || !$d['display_name']) {
-        $msg = 'MT5 login and display name are required.'; $msgType = 'danger'; goto RENDER;
-    }
-
-    if ($act === 'create') {
-        $exists = dbVal("SELECT id FROM ct_master_profiles WHERE mt5_login=?", [$d['mt5_login']]);
-        if ($exists) { $msg = 'A master profile for MT5 login '.$d['mt5_login'].' already exists.'; $msgType = 'danger'; goto RENDER; }
-        $id = ct_createMaster($d);
-        audit($admin->id,$admin->name,'ct_master_create','ct_master',$id,"Created profile for MT5 #{$d['mt5_login']}");
-        $msg = 'Master profile created successfully.'; $msgType = 'success';
-    } elseif ($act === 'edit') {
-        $id = (int)($_POST['edit_id'] ?? 0);
-        ct_updateMaster($id, $d);
-        audit($admin->id,$admin->name,'ct_master_edit','ct_master',$id,"Updated profile for MT5 #{$d['mt5_login']}");
-        $msg = 'Master profile updated.'; $msgType = 'success';
+    if ($act === 'create' || $act === 'edit') {
+        $d = [
+            'mt5_login'            => (int)($_POST['mt5_login'] ?? 0),
+            'display_name'         => trim($_POST['display_name'] ?? ''),
+            'bio'                  => trim($_POST['bio'] ?? ''),
+            'strategy_type'        => $_POST['strategy_type'] ?? 'mixed',
+            'risk_level'           => in_array($_POST['risk_level']??'',['low','medium','high']) ? $_POST['risk_level'] : 'medium',
+            'currency'             => trim($_POST['currency'] ?? 'USD'),
+            'master_password'      => trim($_POST['master_password'] ?? 'manager_auth') ?: 'manager_auth',
+            'is_public'            => !empty($_POST['is_public']) ? 1 : 0,
+            'is_verified'          => !empty($_POST['is_verified']) ? 1 : 0,
+            'min_balance'          => max(0, (float)($_POST['min_balance'] ?? 0)),
+            'perf_fee_pct'         => max(0, min(100, (float)($_POST['perf_fee_pct'] ?? 20))),
+            'avatar_url'           => trim($_POST['avatar_url'] ?? '') ?: null,
+            'account_type'         => in_array($_POST['account_type']??'',['copy_trading','mam','pamm']) ? $_POST['account_type'] : 'copy_trading',
+            'is_on_leaderboard'    => !empty($_POST['is_on_leaderboard']) ? 1 : 0,
+            'subscription_code'    => trim($_POST['subscription_code'] ?? '') ?: null,
+            'daily_risk_pct'       => strlen(trim($_POST['daily_risk_pct'] ?? '')) ? max(0, (float)$_POST['daily_risk_pct']) : null,
+            'loss_limit'           => strlen(trim($_POST['loss_limit'] ?? '')) ? max(0, (float)$_POST['loss_limit']) : null,
+            'max_dd_limit_pct'     => strlen(trim($_POST['max_dd_limit_pct'] ?? '')) ? max(0, (float)$_POST['max_dd_limit_pct']) : null,
+            'copy_open_positions'  => !empty($_POST['copy_open_positions']) ? 1 : 0,
+            'copy_losing_only'     => !empty($_POST['copy_losing_only']) ? 1 : 0,
+        ];
+        if (!$d['mt5_login'] || !$d['display_name']) {
+            $msg = 'MT5 login and display name are required.'; $msgType = 'danger'; goto RENDER;
+        }
+        if ($act === 'create') {
+            $exists = dbVal("SELECT id FROM ct_master_profiles WHERE mt5_login=?", [$d['mt5_login']]);
+            if ($exists) { $msg = 'A master profile for MT5 login '.$d['mt5_login'].' already exists.'; $msgType = 'danger'; goto RENDER; }
+            $id = ct_createMaster($d);
+            audit($admin->id,$admin->name,'ct_master_create','ct_master',$id,"Created profile for MT5 #{$d['mt5_login']}");
+            $msg = 'Master profile created successfully.'; $msgType = 'success';
+        } else {
+            $id = (int)($_POST['edit_id'] ?? 0);
+            ct_updateMaster($id, $d);
+            audit($admin->id,$admin->name,'ct_master_edit','ct_master',$id,"Updated profile for MT5 #{$d['mt5_login']}");
+            $msg = 'Master profile updated.'; $msgType = 'success';
+        }
     } elseif ($act === 'approve_application') {
         $appId = (int)($_POST['app_id'] ?? 0);
         $app   = dbRow("SELECT * FROM ct_master_profiles WHERE id=? AND status='pending'", [$appId]);
@@ -616,6 +616,18 @@ function toggleVerified(id, btn) {
         body: new URLSearchParams({_ajax:1,action:'toggle_verified',id,_csrf:CSRF}) })
     .then(r=>r.json()).then(d => {
         if (d.ok) { showToast(d.is_verified ? 'Master verified' : 'Verification removed', 'success'); setTimeout(()=>location.reload(),800); }
+        else { showToast(d.msg||'Failed','error'); btn.disabled=false; btn.innerHTML=orig; }
+    });
+}
+
+function toggleBlocked(id, btn) {
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    fetch('', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        body: new URLSearchParams({_ajax:1,action:'toggle_blocked',id,_csrf:CSRF}) })
+    .then(r=>r.json()).then(d => {
+        if (d.ok) { showToast(d.is_blocked ? 'Master blocked' : 'Master unblocked', 'success'); setTimeout(()=>location.reload(),800); }
         else { showToast(d.msg||'Failed','error'); btn.disabled=false; btn.innerHTML=orig; }
     });
 }

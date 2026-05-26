@@ -71,10 +71,14 @@ $netData = [
 ];
 
 // Commission earned from copy trading profits (if any)
-$ctProfitData = buildClientDailySeries($dateFrom, $dateTo,
-    "SELECT DATE(credited_at) AS d, COALESCE(SUM(profit_amount),0) AS v FROM mlm_system.mlm_ct_profits WHERE mt5_login IN (".implode(',',array_fill(0,count($allLogins)?:1,'?')).") AND credited_at BETWEEN ? AND ? GROUP BY d",
-    array_merge($allLogins ?: [0], [$dfDt, $dtDt])
-);
+try {
+    $ctProfitData = buildClientDailySeries($dateFrom, $dateTo,
+        "SELECT DATE(credited_at) AS d, COALESCE(SUM(profit_amount),0) AS v FROM mlm_system.mlm_ct_profits WHERE mt5_account_id IN (".implode(',',array_fill(0,count($allLogins)?:1,'?')).") AND credited_at BETWEEN ? AND ? GROUP BY d",
+        array_merge($allLogins ?: [0], [$dfDt, $dtDt])
+    );
+} catch (\Throwable $e) {
+    $ctProfitData = ['labels'=>[],'daily'=>[],'accum'=>[]];
+}
 
 // Summary KPIs
 $totDep   = array_sum($depData['daily']);
@@ -148,6 +152,7 @@ ob_start();
 </div>
 
 <!-- Charts -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;margin-bottom:16px">
 
 <?php
@@ -185,7 +190,6 @@ window._clCharts = window._clCharts || {};
 <?php endforeach; ?>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
 function switchClientChart(id, mode) {
   var dc = window._clCharts[id]; if(!dc) return;

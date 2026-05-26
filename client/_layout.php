@@ -22,57 +22,63 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
     <button class="toggle-btn" id="sidebar-toggle" onclick="sidebar()" title="Collapse sidebar"><i class="fa-solid fa-chevron-left"></i></button>
   </div>
   <nav class="sidebar-nav">
-    <a href="<?= USER_BASE ?>/index"           class="nav-item <?= ($pageSection??'')==='home'?'active':'' ?>" title="Dashboard"><i class="fa-solid fa-gauge"></i><span class="nav-label">Dashboard</span></a>
-    <a href="<?= USER_BASE ?>/deposit"         class="nav-item <?= ($pageSection??'')==='deposit'?'active':'' ?>" title="Deposit"><i class="fa-solid fa-download"></i><span class="nav-label">Deposit</span></a>
-    <a href="<?= USER_BASE ?>/withdrawal"      class="nav-item <?= ($pageSection??'')==='withdrawal'?'active':'' ?>" title="Withdraw"><i class="fa-solid fa-upload"></i><span class="nav-label">Withdraw</span></a>
+    <a href="<?= USER_BASE ?>/index" class="nav-item <?= ($pageSection??'')==='home'?'active':'' ?>" title="Dashboard"><i class="fa-solid fa-gauge"></i><span class="nav-label">Dashboard</span></a>
+
+    <div class="section-title">Funds</div>
+    <a href="<?= USER_BASE ?>/deposit"           class="nav-item <?= ($pageSection??'')==='deposit'?'active':'' ?>" title="Deposit"><i class="fa-solid fa-download"></i><span class="nav-label">Deposit</span></a>
+    <a href="<?= USER_BASE ?>/withdrawal"        class="nav-item <?= ($pageSection??'')==='withdrawal'?'active':'' ?>" title="Withdraw"><i class="fa-solid fa-upload"></i><span class="nav-label">Withdraw</span></a>
     <a href="<?= USER_BASE ?>/internal_transfer" class="nav-item <?= ($pageSection??'')==='internal_transfer'?'active':'' ?>" title="Internal Transfer"><i class="fa-solid fa-arrows-left-right"></i><span class="nav-label">Internal Transfer</span></a>
-    <a href="<?= USER_BASE ?>/transactions"    class="nav-item <?= ($pageSection??'')==='transactions'?'active':'' ?>" title="Transactions"><i class="fa-solid fa-clock-rotate-left"></i><span class="nav-label">Transactions</span></a>
-    <a href="<?= USER_BASE ?>/statement"       class="nav-item <?= ($pageSection??'')==='statement'?'active':'' ?>" title="Statement"><i class="fa-solid fa-file-invoice-dollar"></i><span class="nav-label">Statement</span></a>
-    <a href="<?= USER_BASE ?>/performance"     class="nav-item <?= ($pageSection??'')==='performance'?'active':'' ?>" title="Account Performance"><i class="fa-solid fa-chart-area"></i><span class="nav-label">Performance</span></a>
-    <a href="<?= USER_BASE ?>/trading_history" class="nav-item <?= ($pageSection??'')==='trading_history'?'active':'' ?>" title="Trading History"><i class="fa-solid fa-chart-line"></i><span class="nav-label">Trading History</span></a>
-    <a href="<?= USER_BASE ?>/analytics"       class="nav-item <?= ($pageSection??'')==='analytics'?'active':'' ?>" title="My Analytics"><i class="fa-solid fa-chart-column"></i><span class="nav-label">My Analytics</span></a>
-    <a href="<?= USER_BASE ?>/ct_leaderboard"  class="nav-item <?= ($pageSection??'')==='ct_leaderboard'?'active':'' ?>" title="Leaderboard"><i class="fa-solid fa-trophy"></i><span class="nav-label">Leaderboard</span></a>
-    <a href="<?= USER_BASE ?>/copy_trading"    class="nav-item <?= in_array($pageSection??'',['copy_trading','copy_status'])?'active':'' ?>" title="My Subscriptions"><i class="fa-solid fa-code-fork" style="transform:rotate(90deg)"></i><span class="nav-label">My Copy Trading</span></a>
-    <a href="<?= USER_BASE ?>/become_master"   class="nav-item <?= ($pageSection??'')==='become_master'?'active':'' ?>" title="Become a Signal Provider"><i class="fa-solid fa-medal"></i><span class="nav-label">Become a Provider</span></a>
-    <a href="<?= USER_BASE ?>/referral"        class="nav-item <?= ($pageSection??'')==='referral'?'active':'' ?>" title="Refer a Friend"><i class="fa-solid fa-user-plus"></i><span class="nav-label">Refer a Friend</span></a>
-    <a href="<?= USER_BASE ?>/trading_accounts" class="nav-item <?= ($pageSection??'')==='trading_accounts'?'active':'' ?>" title="Trading Accounts"><i class="fa-solid fa-chart-column"></i><span class="nav-label">Trading Accounts</span></a>
-    <div class="sidebar-sep"></div>
-    <a href="<?= USER_BASE ?>/mt5_password"    class="nav-item <?= ($pageSection??'')==='mt5_password'?'active':'' ?>" title="MT5 Password"><i class="fa-solid fa-key"></i><span class="nav-label">MT5 Password</span></a>
-    <a href="<?= USER_BASE ?>/leverage_request" class="nav-item <?= ($pageSection??'')==='leverage_request'?'active':'' ?>" title="Change Leverage"><?php $pendLev=(int)dbVal("SELECT COUNT(*) FROM crm_leverage_requests WHERE client_id=? AND status='pending'",[$client->id??0]); ?><i class="fa-solid fa-sliders"></i><span class="nav-label">Change Leverage<?php if($pendLev): ?> <span class="nav-badge"><?= $pendLev ?></span><?php endif; ?></span></a>
-    <a href="<?= USER_BASE ?>/islamic_account"  class="nav-item <?= ($pageSection??'')==='islamic_account'?'active':'' ?>" title="Islamic Account"><i class="fa-solid fa-moon"></i><span class="nav-label">Islamic Account</span></a>
+    <a href="<?= USER_BASE ?>/transactions"      class="nav-item <?= ($pageSection??'')==='transactions'?'active':'' ?>" title="Transactions"><i class="fa-solid fa-clock-rotate-left"></i><span class="nav-label">Transactions</span></a>
+    <a href="<?= USER_BASE ?>/statement"         class="nav-item <?= ($pageSection??'')==='statement'?'active':'' ?>" title="Statement"><i class="fa-solid fa-file-invoice-dollar"></i><span class="nav-label">Statement</span></a>
+
+    <div class="section-title">Trading</div>
+    <a href="<?= USER_BASE ?>/trading_accounts"  class="nav-item <?= ($pageSection??'')==='trading_accounts'?'active':'' ?>" title="Trading Accounts"><i class="fa-solid fa-server"></i><span class="nav-label">Trading Accounts</span></a>
+    <a href="<?= USER_BASE ?>/trading_history"   class="nav-item <?= ($pageSection??'')==='trading_history'?'active':'' ?>" title="Trading History"><i class="fa-solid fa-chart-line"></i><span class="nav-label">Trading History</span></a>
+    <a href="<?= USER_BASE ?>/performance"       class="nav-item <?= ($pageSection??'')==='performance'?'active':'' ?>" title="Account Performance"><i class="fa-solid fa-chart-area"></i><span class="nav-label">Performance</span></a>
+    <a href="<?= USER_BASE ?>/analytics"         class="nav-item <?= ($pageSection??'')==='analytics'?'active':'' ?>" title="My Analytics"><i class="fa-solid fa-chart-column"></i><span class="nav-label">My Analytics</span></a>
+    <a href="<?= USER_BASE ?>/copy_trading"      class="nav-item <?= in_array($pageSection??'',['copy_trading','copy_status'])?'active':'' ?>" title="My Subscriptions"><i class="fa-solid fa-code-fork" style="transform:rotate(90deg)"></i><span class="nav-label">My Copy Trading</span></a>
+    <a href="<?= USER_BASE ?>/become_master"     class="nav-item <?= ($pageSection??'')==='become_master'?'active':'' ?>" title="Become a Signal Provider"><i class="fa-solid fa-medal"></i><span class="nav-label">Become a Provider</span></a>
+    <a href="<?= USER_BASE ?>/ct_leaderboard"    class="nav-item <?= ($pageSection??'')==='ct_leaderboard'?'active':'' ?>" title="Leaderboard"><i class="fa-solid fa-trophy"></i><span class="nav-label">Leaderboard</span></a>
+
+    <div class="section-title">Account</div>
+    <a href="<?= USER_BASE ?>/mt5_password"      class="nav-item <?= ($pageSection??'')==='mt5_password'?'active':'' ?>" title="MT5 Password"><i class="fa-solid fa-key"></i><span class="nav-label">MT5 Password</span></a>
+    <a href="<?= USER_BASE ?>/leverage_request"  class="nav-item <?= ($pageSection??'')==='leverage_request'?'active':'' ?>" title="Change Leverage"><?php $pendLev=(int)dbVal("SELECT COUNT(*) FROM crm_leverage_requests WHERE client_id=? AND status='pending'",[$client->id??0]); ?><i class="fa-solid fa-sliders"></i><span class="nav-label">Change Leverage<?php if($pendLev): ?> <span class="nav-badge"><?= $pendLev ?></span><?php endif; ?></span></a>
+    <a href="<?= USER_BASE ?>/islamic_account"   class="nav-item <?= ($pageSection??'')==='islamic_account'?'active':'' ?>" title="Islamic Account"><i class="fa-solid fa-moon"></i><span class="nav-label">Islamic Account</span></a>
     <?php $_pendTest=(int)dbVal("SELECT COUNT(*) FROM crm_accreditation_tests t WHERE t.is_active=1 AND NOT EXISTS(SELECT 1 FROM crm_client_test_results r WHERE r.client_id=? AND r.test_id=t.id AND r.passed=1)",[$client->id??0]) ?? 0; ?>
     <?php if(function_exists('dbVal')): ?><a href="<?= USER_BASE ?>/accreditation" class="nav-item <?= ($pageSection??'')==='accreditation'?'active':'' ?>" title="Accreditation Tests"><i class="fa-solid fa-clipboard-question"></i><span class="nav-label">Tests<?php if($_pendTest): ?> <span class="nav-badge"><?= $_pendTest ?></span><?php endif; ?></span></a><?php endif; ?>
-    <div class="sidebar-sep"></div>
-    <a href="<?= USER_BASE ?>/notifications"   class="nav-item <?= ($pageSection??'')==='notifications'?'active':'' ?>" title="Notifications"><i class="fa-solid fa-bell"></i><span class="nav-label">Notifications<?php if($unread): ?> <span class="nav-badge"><?= $unread ?></span><?php endif; ?></span></a>
-    <a href="<?= USER_BASE ?>/profile"         class="nav-item <?= ($pageSection??'')==='profile'?'active':'' ?>" title="Profile"><i class="fa-solid fa-user-gear"></i><span class="nav-label">Profile</span></a>
-    <a href="<?= USER_BASE ?>/security"        class="nav-item <?= ($pageSection??'')==='security'?'active':'' ?>" title="Security Settings"><i class="fa-solid fa-shield-halved"></i><span class="nav-label">Security</span></a>
-    <a href="<?= USER_BASE ?>/documents"       class="nav-item <?= ($pageSection??'')==='documents'?'active':'' ?>" title="KYC Documents"><i class="fa-solid fa-id-card"></i><span class="nav-label">KYC Documents</span></a>
-    <a href="<?= USER_BASE ?>/help"             class="nav-item <?= ($pageSection??'')==='help'?'active':'' ?>" title="Help Center"><i class="fa-solid fa-circle-question"></i><span class="nav-label">Help Center</span></a>
-    <a href="<?= USER_BASE ?>/support"         class="nav-item <?= ($pageSection??'')==='support'?'active':'' ?>" title="Support"><i class="fa-solid fa-headset"></i><span class="nav-label">Support</span></a>
-    <a href="<?= USER_BASE ?>/contests"          class="nav-item <?= ($pageSection??'')==='contests'?'active':'' ?>" title="Contests"><i class="fa-solid fa-trophy"></i><span class="nav-label">Contests</span></a>
+
+    <div class="section-title">My Profile</div>
+    <a href="<?= USER_BASE ?>/profile"           class="nav-item <?= ($pageSection??'')==='profile'?'active':'' ?>" title="Profile"><i class="fa-solid fa-user-gear"></i><span class="nav-label">Profile</span></a>
+    <a href="<?= USER_BASE ?>/security"          class="nav-item <?= ($pageSection??'')==='security'?'active':'' ?>" title="Security Settings"><i class="fa-solid fa-shield-halved"></i><span class="nav-label">Security</span></a>
+    <a href="<?= USER_BASE ?>/documents"         class="nav-item <?= ($pageSection??'')==='documents'?'active':'' ?>" title="KYC Documents"><i class="fa-solid fa-id-card"></i><span class="nav-label">KYC Documents</span></a>
+    <a href="<?= USER_BASE ?>/notifications"     class="nav-item <?= ($pageSection??'')==='notifications'?'active':'' ?>" title="Notifications"><i class="fa-solid fa-bell"></i><span class="nav-label">Notifications<?php if($unread): ?> <span class="nav-badge"><?= $unread ?></span><?php endif; ?></span></a>
+    <a href="<?= USER_BASE ?>/referral"          class="nav-item <?= ($pageSection??'')==='referral'?'active':'' ?>" title="Refer a Friend"><i class="fa-solid fa-user-plus"></i><span class="nav-label">Refer a Friend</span></a>
+
+    <div class="section-title">Resources</div>
     <a href="<?= USER_BASE ?>/economic_calendar" class="nav-item <?= ($pageSection??'')==='economic_calendar'?'active':'' ?>" title="Economic Calendar"><i class="fa-solid fa-calendar-days"></i><span class="nav-label">Econ. Calendar</span></a>
     <a href="<?= USER_BASE ?>/news"              class="nav-item <?= ($pageSection??'')==='news'?'active':'' ?>" title="Forex News"><i class="fa-solid fa-newspaper"></i><span class="nav-label">Forex News</span></a>
-    <a href="<?= USER_BASE ?>/statement_pdf"   class="nav-item <?= ($pageSection??'')==='statement'?'active':'' ?>" title="Statement"><i class="fa-solid fa-file-invoice"></i><span class="nav-label">Statement</span></a>
-    <div class="sidebar-sep"></div>
-    <?php if(dbVal("SELECT value FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1", []) !== '0'): ?>
-    <a href="/mlm/user/" class="nav-item" title="Auro Network" style="color:#a78bfa"><i class="fa-solid fa-diagram-project" style="color:#a78bfa"></i><span class="nav-label" style="color:#a78bfa;font-weight:600">Auro Network</span></a>
-    <?php endif; ?>
-    <?php
-    // Show PrimeX link only when portal is enabled (check primex_rank.px_settings directly)
-    $_pxOn = '1';
-    try { $_pxOn = (string)(dbVal("SELECT setting_value FROM primex_rank.px_settings WHERE setting_key='primex_enabled' LIMIT 1") ?? '1'); } catch(Throwable $e) {}
-    if($_pxOn !== '0'):
-    ?>
-    <a href="/primex/user/" class="nav-item <?= ($pageSection??'')==='px_home'?'active':'' ?>" title="PrimeX Ranks" style="color:#f59e0b"><i class="fa-solid fa-crown" style="color:#f59e0b"></i><span class="nav-label" style="color:#f59e0b;font-weight:600">PrimeX Ranks</span></a>
-    <?php endif; ?>
-    <div class="sidebar-sep"></div>
+    <a href="<?= USER_BASE ?>/contests"          class="nav-item <?= ($pageSection??'')==='contests'?'active':'' ?>" title="Contests"><i class="fa-solid fa-ranking-star"></i><span class="nav-label">Contests</span></a>
+    <a href="<?= USER_BASE ?>/help"              class="nav-item <?= ($pageSection??'')==='help'?'active':'' ?>" title="Help Center"><i class="fa-solid fa-circle-question"></i><span class="nav-label">Help Center</span></a>
+    <a href="<?= USER_BASE ?>/support"           class="nav-item <?= ($pageSection??'')==='support'?'active':'' ?>" title="Support"><i class="fa-solid fa-headset"></i><span class="nav-label">Support</span></a>
     <?php
     $_navIb = isset($client) ? dbRow("SELECT id,status FROM crm_ibs WHERE (client_id=? AND client_id>0) OR (client_id=0 AND email=?) ORDER BY FIELD(status,'active','pending','suspended') LIMIT 1", [$client->id ?? 0, $client->email ?? '']) : null;
+    $_mlmOn = dbVal("SELECT value FROM crm_settings WHERE `key`='mlm_enabled' LIMIT 1", []);
+    $_pxOn  = '0';
+    try { $_pxOn = (string)(dbVal("SELECT setting_value FROM primex_rank.px_settings WHERE setting_key='primex_enabled' LIMIT 1") ?? '0'); } catch(Throwable $e) {}
+    if ($_navIb || $_mlmOn === '1' || $_pxOn === '1'):
     ?>
+    <div class="section-title">Partners</div>
+    <?php if($_mlmOn === '1'): ?>
+    <a href="/mlm/user/" class="nav-item" title="Auro Network" style="color:#a78bfa"><i class="fa-solid fa-diagram-project" style="color:#a78bfa"></i><span class="nav-label" style="color:#a78bfa;font-weight:600">Auro Network</span></a>
+    <?php endif; ?>
+    <?php if($_pxOn === '1'): ?>
+    <a href="/primex/user/" class="nav-item <?= ($pageSection??'')==='px_home'?'active':'' ?>" title="PrimeX Ranks" style="color:#f59e0b"><i class="fa-solid fa-crown" style="color:#f59e0b"></i><span class="nav-label" style="color:#f59e0b;font-weight:600">PrimeX Ranks</span></a>
+    <?php endif; ?>
     <?php if($_navIb && $_navIb->status==='active'): ?>
     <a href="<?= USER_BASE ?>/ib_portal_access" class="nav-item" title="Switch to IB Portal" style="color:#e09028"><i class="fa-solid fa-right-left" style="color:#e09028"></i><span class="nav-label" style="color:#e09028;font-weight:600">Switch to IB Portal</span></a>
-    <?php else: ?>
+    <?php elseif (!$_navIb): ?>
     <a href="<?= USER_BASE ?>/ib_apply" class="nav-item <?= ($pageSection??'')==='ib_apply'?'active':'' ?>" title="Become an IB"><i class="fa-solid fa-handshake"></i><span class="nav-label">Become an IB</span></a>
+    <?php endif; ?>
     <?php endif; ?>
   </nav>
   <div class="sidebar-footer">
@@ -244,7 +250,27 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
     <?php endif; endif; ?>
     <div class="container"><?= $content ?></div>
   </main>
+<?php
+// ── Legal Footer ─────────────────────────────────────────────────────────────
+$_termsUrl   = setting('terms_url',   '#');
+$_privacyUrl = setting('privacy_url', '#');
+$_riskUrl    = setting('risk_disclosure_url', '#');
+$_legalName  = setting('legal_company_name', $brand ?? CRM_BRAND);
+?>
+<div id="legal-footer" style="background:var(--sb-bg,#1c2444);color:rgba(255,255,255,.55);font-size:11px;line-height:1.65;padding:14px 24px;text-align:center;border-top:1px solid rgba(255,255,255,.08)">
+  <div style="max-width:960px;margin:0 auto">
+    <div style="margin-bottom:6px">
+      <a href="<?= e($_termsUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Terms &amp; Conditions</a>
+      <span style="opacity:.4">|</span>
+      <a href="<?= e($_privacyUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Privacy Policy</a>
+      <span style="opacity:.4">|</span>
+      <a href="<?= e($_riskUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Risk Disclosure</a>
+    </div>
+    <div style="margin-bottom:4px"><strong style="color:rgba(255,255,255,.8)">Risk Warning:</strong> Trading CFDs and Forex involves significant risk of loss and is not suitable for all investors. You may lose more than your initial investment. Please ensure you fully understand the risks involved before trading.</div>
+    <div>&copy; <?= date('Y') ?> <?= e($_legalName) ?>. All rights reserved. Trading in leveraged products carries significant risk.</div>
+  </div>
 </div>
+</div><!-- /main-wrapper -->
 <?php
 // ── Live Chat Widget ─────────────────────────────────────────────────────────
 if (setting('live_chat_enabled','1') === '1' && isset($client)):
@@ -388,24 +414,4 @@ if ($_waNum && $_waShow==='1'):
 </a>
 <?php endif; ?>
 
-<?php
-// ── Legal Footer ─────────────────────────────────────────────────────────────
-$_termsUrl   = setting('terms_url',   '#');
-$_privacyUrl = setting('privacy_url', '#');
-$_riskUrl    = setting('risk_disclosure_url', '#');
-$_legalName  = setting('legal_company_name', $brand ?? CRM_BRAND);
-?>
-<div id="legal-footer" style="background:var(--sb-bg,#1c2444);color:rgba(255,255,255,.55);font-size:11px;line-height:1.65;padding:14px 24px;text-align:center;border-top:1px solid rgba(255,255,255,.08)">
-  <div style="max-width:960px;margin:0 auto">
-    <div style="margin-bottom:6px">
-      <a href="<?= e($_termsUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Terms &amp; Conditions</a>
-      <span style="opacity:.4">|</span>
-      <a href="<?= e($_privacyUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Privacy Policy</a>
-      <span style="opacity:.4">|</span>
-      <a href="<?= e($_riskUrl) ?>" target="_blank" rel="noopener" style="color:rgba(255,255,255,.7);text-decoration:none;margin:0 10px" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.7)'">Risk Disclosure</a>
-    </div>
-    <div style="margin-bottom:4px"><strong style="color:rgba(255,255,255,.8)">Risk Warning:</strong> Trading CFDs and Forex involves significant risk of loss and is not suitable for all investors. You may lose more than your initial investment. Please ensure you fully understand the risks involved before trading.</div>
-    <div>&copy; <?= date('Y') ?> <?= e($_legalName) ?>. All rights reserved. Trading in leveraged products carries significant risk.</div>
-  </div>
-</div>
 </body></html>

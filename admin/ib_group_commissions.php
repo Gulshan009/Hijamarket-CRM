@@ -25,10 +25,9 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
 
     // ── Save global lot commission rates (new main table) ─────────────────────
     if ($act === 'save_global_lot_rates') {
-        $groups  = dbRows("SELECT mt5_group, MIN(sort_order) AS so, MIN(id) AS mid FROM crm_account_types WHERE enabled=1 GROUP BY mt5_group ORDER BY so, mid");
+        $groups  = fetchMT5Groups();
         $updated = 0;
-        foreach ($groups as $gRow) {
-            $grp = $gRow->mt5_group;
+        foreach ($groups as $grp) {
             for ($lvl = 1; $lvl <= IB_MAX_LEVELS; $lvl++) {
                 $key = 'glr_' . md5($grp) . '_' . $lvl;
                 $val = $_POST[$key] ?? '';
@@ -52,9 +51,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
 
     // ── Save per-IB group rate override (Advanced section) ────────────────────
     if ($act === 'save_ib_override' && $ibId) {
-        $groups = dbRows("SELECT mt5_group, MIN(sort_order) AS so, MIN(id) AS mid FROM crm_account_types WHERE enabled=1 GROUP BY mt5_group ORDER BY so, mid");
-        foreach ($groups as $gRow) {
-            $grp = $gRow->mt5_group;
+        $groups = fetchMT5Groups();
+        foreach ($groups as $grp) {
             for ($lvl = 1; $lvl <= IB_MAX_LEVELS; $lvl++) {
                 $key = 'ovr_' . md5($grp) . '_' . $lvl;
                 $val = $_POST[$key] ?? '';
@@ -94,12 +92,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
 // ── Data ──────────────────────────────────────────────────────────────────────
 $selectedIbId = (int)($_GET['ib_id'] ?? ($_POST['ib_id'] ?? 0));
 
-// Account types
-$accountTypes = dbRows(
-    "SELECT at.*,
-        (SELECT COUNT(*) FROM crm_clients c WHERE c.mt5_group=at.mt5_group) AS client_count
-     FROM crm_account_types at WHERE at.enabled=1 ORDER BY at.sort_order, at.id"
-);
+// Groups from MT5 Manager
+$mt5Groups = fetchMT5Groups();
+// Client counts per group
+$groupClientCounts = [];
+$_gcRows = dbRows("SELECT mt5_group, COUNT(*) AS cnt FROM crm_clients WHERE mt5_group != '' GROUP BY mt5_group");
+foreach ($_gcRows as $_r) $groupClientCounts[$_r->mt5_group] = (int)$_r->cnt;
 
 // Global lot commission rates keyed by [mt5_group][level]
 $globalLotRates = [];
@@ -135,9 +133,9 @@ ob_start(); ?>
   <div><h1><i class="fa-solid fa-table-cells"></i>Lot Commission Rates</h1>
     <div class="breadcrumb">Set $/lot commission per MT5 group per IB level — applies globally to all IBs</div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button id="syncGroupsBtn" class="btn btn-outline" onclick="syncMT5Groups()">
-      <i class="fa-solid fa-rotate"></i> Sync Groups from MT5
-    </button>
+    <a href="account_types.php?refresh=1" class="btn btn-outline">
+      <i class="fa-solid fa-rotate"></i> Refresh MT5 Groups
+    </a>
     <a href="ib_commission_regen.php" class="btn btn-outline" style="border-color:var(--ora);color:var(--ora)"><i class="fa-solid fa-arrows-rotate"></i> Regen Commissions</a>
     <a href="ib_trade_commissions.php" class="btn btn-primary"><i class="fa-solid fa-calculator"></i> Trade Calculator</a>
   </div>
@@ -147,7 +145,6 @@ ob_start(); ?>
 <div class="alert alert-<?= $msgType ?>"><i class="fa-solid fa-circle-info"></i> <?= $msg ?></div>
 <?php endif; ?>
 
-<div id="syncMessage" style="display:none" class="alert alert-info"></div>
 
 <!-- ── How It Works ─────────────────────────────────────────────────────────── -->
 <div style="background:rgba(108,140,255,0.06);border:1px solid rgba(108,140,255,0.2);border-radius:8px;padding:14px;margin-bottom:20px;font-size:13px">
@@ -184,9 +181,9 @@ ob_start(); ?>
     <span style="font-size:12px;color:var(--muted)">Applied automatically to all IBs — configure once</span>
   </div>
 
-  <?php if (!$accountTypes): ?>
-  <div class="empty"><i class="fa-solid fa-layer-group"></i>
-    <p>No account types configured. <a href="account_types.php">Add account types first</a>.</p>
+  <?php if (!$mt5Groups): ?>
+  <div class="empty"><i class="fa-solid fa-server"></i>
+    <p>No MT5 groups returned. <a href="account_types.php">Check MT5 Groups</a> page.</p>
   </div>
   <?php else: ?>
   <form method="post">
@@ -207,18 +204,17 @@ ob_start(); ?>
         </tr>
       </thead>
       <tbody>
-      <?php foreach($accountTypes as $at):
-        $grp = $at->mt5_group;
+      <?php foreach($mt5Groups as $grp):
+        $parts = preg_split('/[\\\\\/]/', $grp);
+        $grpLabel = end($parts);
+        $grpClients = $groupClientCounts[$grp] ?? 0;
       ?>
       <tr style="border-bottom:1px solid var(--bor)">
         <td style="padding:10px 16px">
-          <div style="display:flex;align-items:center;gap:10px">
-            <div style="width:12px;height:12px;border-radius:50%;background:<?= e($at->color) ?>;flex-shrink:0"></div>
-            <div>
-              <strong><?= e($at->name) ?></strong>
-              <div><code style="font-size:11px;color:var(--muted)"><?= e($grp) ?></code></div>
-              <div style="font-size:11px;color:var(--muted)"><?= $at->client_count ?> clients</div>
-            </div>
+          <div>
+            <strong><?= e($grpLabel) ?></strong>
+            <div><code style="font-size:11px;color:var(--muted)"><?= e($grp) ?></code></div>
+            <div style="font-size:11px;color:var(--muted)"><?= $grpClients ?> clients</div>
           </div>
         </td>
         <?php for($lvl=1; $lvl<=IB_MAX_LEVELS; $lvl++):
@@ -302,9 +298,9 @@ ob_start(); ?>
           <i class="fa-solid fa-hand-pointer"></i>
           <p>Select an IB from the left to set their specific override rates.</p>
         </div></div>
-      <?php elseif(!$accountTypes): ?>
+      <?php elseif(!$mt5Groups): ?>
         <div class="card" style="margin-bottom:0"><div class="empty">
-          <p>No account types configured.</p>
+          <p>No MT5 groups returned from Manager.</p>
         </div></div>
       <?php else: ?>
         <div class="card" style="margin-bottom:0">
@@ -336,17 +332,15 @@ ob_start(); ?>
                 </tr>
               </thead>
               <tbody>
-              <?php foreach($accountTypes as $at):
-                $grp = $at->mt5_group;
+              <?php foreach($mt5Groups as $grp):
+                $parts = preg_split('/[\\\\\/]/', $grp);
+                $grpLabel = end($parts);
               ?>
               <tr style="border-bottom:1px solid var(--bor)">
                 <td style="padding:8px 14px">
-                  <div style="display:flex;align-items:center;gap:8px">
-                    <div style="width:10px;height:10px;border-radius:50%;background:<?= e($at->color) ?>;flex-shrink:0"></div>
-                    <div>
-                      <strong style="font-size:12px"><?= e($at->name) ?></strong>
-                      <div><code style="font-size:10px;color:var(--muted)"><?= e($grp) ?></code></div>
-                    </div>
+                  <div>
+                    <strong style="font-size:12px"><?= e($grpLabel) ?></strong>
+                    <div><code style="font-size:10px;color:var(--muted)"><?= e($grp) ?></code></div>
                   </div>
                 </td>
                 <?php for($lvl=1; $lvl<=IB_MAX_LEVELS; $lvl++):
@@ -399,35 +393,6 @@ if (det && arw) {
     det.addEventListener('toggle', updateArrow);
 }
 
-function syncMT5Groups() {
-    const btn = document.getElementById('syncGroupsBtn');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Syncing…';
-    fetch('ajax_fetch_groups?action=sync&force=1', { credentials: 'same-origin' })
-    .then(r => r.json())
-    .then(d => {
-        const msg = document.getElementById('syncMessage');
-        if (d.success) {
-            msg.className = 'alert alert-success';
-            msg.textContent = '✓ ' + (d.message || 'Groups synced.') + ' (' + d.count + ' total)';
-        } else {
-            msg.className = 'alert alert-warning';
-            msg.textContent = '⚠ ' + (d.warning || d.error || 'Check Manager API connection.');
-        }
-        msg.style.display = '';
-        if (d.added > 0) setTimeout(() => location.reload(), 1500);
-    })
-    .catch(err => {
-        const msg = document.getElementById('syncMessage');
-        msg.className = 'alert alert-danger';
-        msg.textContent = 'Error: ' + err.message;
-        msg.style.display = '';
-    })
-    .finally(() => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Sync Groups from MT5';
-    });
-}
 </script>
 
 <?php $content = ob_get_clean(); include __DIR__.'/_layout.php';

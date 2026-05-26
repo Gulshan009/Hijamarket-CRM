@@ -28,17 +28,16 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $msg='Password must be at least 8 characters.'; $msgType='danger';
     } elseif ($newPw !== $confirm) {
         $msg='Passwords do not match.'; $msgType='danger';
-    } elseif (!preg_match('/[A-Z]/', $newPw) || !preg_match('/[0-9]/', $newPw)) {
-        $msg='Password must contain at least one uppercase letter and one number.'; $msgType='danger';
+    } elseif (!preg_match('/[A-Z]/', $newPw) || !preg_match('/[a-z]/', $newPw) || !preg_match('/[0-9]/', $newPw)) {
+        $msg='Password must contain at least one uppercase letter, one lowercase letter, and one number.'; $msgType='danger';
     } else {
         $pwEndpoint = ($pwType === 'investor') ? 'investor' : 'master';
         $res = apiPost("/api/User/{$selectedLogin}/password/{$pwEndpoint}", [
             'password' => $newPw,
         ]);
         if (!empty($res['success']) || (isset($res['retCode']) && $res['retCode']==0)) {
-            // Store the new password
             $pwCol = ($pwType === 'investor') ? 'investor_password' : 'master_password';
-            dbAffect("UPDATE crm_client_accounts SET $pwCol=? WHERE client_id=? AND mt5_login=?", [$newPw, $client->id, $selectedLogin]);
+            dbAffect("UPDATE crm_client_accounts SET $pwCol=? WHERE client_id=? AND mt5_login=?", [crmEncrypt($newPw), $client->id, $selectedLogin]);
             logClientEvent($client->id, 'MT5_PASSWORD_CHANGED', "Client changed MT5 #$selectedLogin $pwType password");
             notify('admin', 0, 'MT5 Password Changed',
                 "Client #{$client->id} ({$client->first_name} {$client->last_name}) changed MT5 #$selectedLogin $pwType password.");
@@ -151,6 +150,7 @@ ob_start(); ?>
       <ul style="font-size:12px;color:var(--fg2);line-height:2;padding-left:18px;margin:0">
         <li>At least 8 characters long</li>
         <li>At least one uppercase letter (A–Z)</li>
+        <li>At least one lowercase letter (a–z)</li>
         <li>At least one number (0–9)</li>
         <li>Optionally include symbols like !@#$%^</li>
         <li>Do not reuse an old password</li>
