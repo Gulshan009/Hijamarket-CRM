@@ -54,6 +54,8 @@ function require_admin(?string $requiredSection = null): object {
             'portal_access','ibs','ib_tree','ib_group_commissions','ib_trade_commissions',
             'ib_commission_regen','ib_assign_unlinked','ib_referral_import','data_import',
             'trading_accounts','mt5_accounts_info','account_types','payment_methods',
+            'create_mt5_account','positions','account_orders','account_groups',
+            'account_rights','account_cleanup','group_management','instruments','bulk_operations',
             'tickets','broadcast','banners','reports',
             'client_types','jurisdictions','event_notifications','email_templates','sms_providers',
             'login_as','managers','notifications','audit_log','two_factor','demo_toggle','settings',

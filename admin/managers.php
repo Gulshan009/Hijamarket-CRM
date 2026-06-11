@@ -97,7 +97,7 @@ $managers = dbRows("SELECT * FROM crm_admins ORDER BY created_at DESC");
 
 $allNavKeys = [
     'OPERATIONS'    => ['dashboard'=>'Dashboard','clients'=>'Clients','leads'=>'Leads','sales_pipeline'=>'Sales Pipeline'],
-    'FINANCE'       => ['deposits'=>'Deposits','withdrawals'=>'Withdrawals','exchanges'=>'Exchanges','transfers'=>'Transfers','bonuses'=>'Bonuses','balance_ops'=>'Balance Ops','scheduled_reports'=>'Scheduled Reports'],
+    'FINANCE'       => ['deposits'=>'Deposits','withdrawals'=>'Withdrawals','exchanges'=>'Exchanges','transfers'=>'Transfers','bonuses'=>'Bonuses','balance_ops'=>'Balance Ops','scheduled_reports'=>'Scheduled Reports','bulk_operations'=>'Bulk Operations'],
     'GROWTH'        => ['savings'=>'Savings Programs','cashback'=>'Cashback','announcements'=>'Announcements'],
     'COMPLIANCE'    => ['kyc'=>'KYC Review','kyc_levels'=>'KYC Levels','accreditation_tests'=>'Accred. Tests','client_requests'=>'Client Requests'],
     'RISK'          => ['risk_dashboard'=>'Risk Dashboard','risk_analysis'=>'Robot & Scalp Scan','leverage_requests'=>'Leverage Requests'],
@@ -108,7 +108,7 @@ $allNavKeys = [
         'ct_settings_admin'=>'CT Settings','copy_trading'=>'Legacy CT','copy_trading_advanced'=>'Advanced CT','trade_monitor'=>'Trade Monitor',
     ],
     'PARTNERS'      => ['portal_access'=>'Portal Access','ibs'=>'IB Partners','ib_tree'=>'IB Network Tree','ib_group_commissions'=>'IB Group Rates','ib_trade_commissions'=>'Trade Commission','ib_commission_regen'=>'Regen Commissions','ib_assign_unlinked'=>'Unlinked Clients','ib_referral_import'=>'Import Referrals','data_import'=>'Legacy Data Import'],
-    'ACCOUNTS'      => ['trading_accounts'=>'Trading Accounts','mt5_accounts_info'=>'MT5 Accounts Info','account_types'=>'Account Types','payment_methods'=>'Payment Methods'],
+    'ACCOUNTS'      => ['trading_accounts'=>'Trading Accounts','create_mt5_account'=>'Create MT5 Account','positions'=>'All Positions','account_orders'=>'Orders & Positions','mt5_accounts_info'=>'MT5 Accounts Info','account_types'=>'Account Types','account_groups'=>'Account Groups','account_rights'=>'Account Rights','account_cleanup'=>'Account Cleanup','group_management'=>'Group Management','instruments'=>'Instruments','payment_methods'=>'Payment Methods'],
     'SUPPORT'       => ['tickets'=>'Support Tickets','broadcast'=>'Broadcast','banners'=>'Banners'],
     'ANALYTICS'     => ['reports'=>'Reports'],
     'CLIENT CONFIG' => ['client_types'=>'Client Types','jurisdictions'=>'Jurisdictions','event_notifications'=>'Event Notifications','email_templates'=>'Email Templates','sms_providers'=>'SMS Providers'],
