@@ -1,0 +1,107 @@
+openapi: 3.0.3
+info:
+  title: HijaMarket Mobile API
+  version: "1.0"
+  description: >
+    JWT REST API for the HijaMarket client app. Stateless bearer auth (access 2h,
+    refresh 30d one-time-use with rotation). Money writes accept an
+    Idempotency-Key header. Uploads are base64 JSON (IIS rejects binary multipart).
+servers:
+  - url: https://admin.hijamarket.com/mobile-api/v1
+    description: Production
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      schema: { type: string, maxLength: 80 }
+      description: Unique per submit; replays the first result on retry.
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: {}
+        message: { type: string }
+        meta: { type: object }
+    Tokens:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, example: Bearer }
+        expires_in: { type: integer, example: 7200 }
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: DB + MT5 bridge status
+      security: []
+      responses: { "200": { description: OK } }
+  /meta/branding:
+    get: { summary: Brand name + currency, security: [], responses: { "200": { description: OK } } }
+  /events:
+    post:
+      summary: Product analytics (soft auth)
+      security: []
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { events: { type: array, items: { type: object } }, platform: { type: string }, app_version: { type: string } } } } }
+      responses: { "200": { description: accepted count } }
+  /auth/login:
+    post:
+      summary: Email + password → tokens (or 2FA challenge)
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [role, password], properties: { role: { type: string, enum: [client] }, email: { type: string }, password: { type: string } } } } }
+      responses: { "200": { description: Tokens or {twofa,challenge} }, "401": { description: Invalid credentials } }
+  /auth/2fa:        { post: { summary: Submit TOTP code, security: [], responses: { "200": { description: Tokens } } } }
+  /auth/refresh:    { post: { summary: Rotate refresh token (reuse → revoke family), security: [], responses: { "200": { description: New tokens }, "401": { description: Reuse/expired } } } }
+  /auth/forgot-password: { post: { summary: Email a reset code (no enumeration), security: [], responses: { "200": { description: Generic OK } } } }
+  /auth/reset-password:  { post: { summary: Reset with code + new password, security: [], responses: { "200": { description: OK }, "401": { description: Bad/expired code } } } }
+  /auth/me:           { get:  { summary: Current profile, responses: { "200": { description: OK } } } }
+  /auth/logout:       { post: { summary: Revoke all tokens/sessions, responses: { "200": { description: OK } } } }
+  /auth/change-password: { post: { summary: Change password (re-issues tokens), responses: { "200": { description: OK } } } }
+  /client/dashboard:  { get:  { summary: Totals + badges (live MT5), responses: { "200": { description: OK } } } }
+  /client/accounts:   { get:  { summary: Accounts with live balances, responses: { "200": { description: OK } } } }
+  /client/transactions:
+    get:
+      summary: Merged dep/wd/transfer feed, keyset paginated
+      parameters:
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: before, in: query, schema: { type: string }, description: created_at cursor }
+      responses: { "200": { description: items + meta.next } }
+  /client/deposits:
+    get:  { summary: List deposits, responses: { "200": { description: OK } } }
+    post:
+      summary: Create deposit request
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      responses: { "201": { description: Created }, "429": { description: Rate limited } }
+  /client/deposits/{id}/receipt:
+    post: { summary: Attach receipt (base64 JSON), parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { "200": { description: OK } } }
+  /client/withdrawals:
+    get:  { summary: List withdrawals, responses: { "200": { description: OK } } }
+    post:
+      summary: Create withdrawal (requires confirm_password step-up)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [mt5_login, amount, confirm_password], properties: { mt5_login: { type: integer }, amount: { type: number }, confirm_password: { type: string } } } } }
+      responses: { "201": { description: Created }, "401": { description: Bad password }, "429": { description: Rate limited } }
+  /client/transfers:
+    get:  { summary: Transfer history, responses: { "200": { description: OK } } }
+    post: { summary: Internal transfer (idempotent), parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { "200": { description: OK } } }
+  /client/kyc:        { post: { summary: Upload KYC doc (base64 JSON), responses: { "201": { description: Pending review } } } }
+  /client/notifications: { get: { summary: List, responses: { "200": { description: OK } } } }
+  /client/tickets:    { get: { summary: List }, post: { summary: Create } }
+  /client/profile:    { get: { summary: View }, put: { summary: Update } }
+  /client/ib:         { get: { summary: IB status + totals (if the client is an IB), responses: { "200": { description: OK } } } }
+  /client/copytrading:
+    get:  { summary: Subscriptions + master leaderboard, responses: { "200": { description: OK } } }
+  /client/copytrading/subscribe: { post: { summary: Subscribe to a strategy (pending), responses: { "201": { description: Created } } } }
+  /client/copytrading/{id}/cancel: { post: { summary: Cancel a subscription, parameters: [ { name: id, in: path, required: true, schema: { type: integer } } ], responses: { "200": { description: OK } } } }
+  /client/pamm:         { get: { summary: PAMM requests + funds, responses: { "200": { description: OK } } } }
+  /client/pamm/request: { post: { summary: PAMM deposit/withdrawal request (pending), responses: { "201": { description: Created } } } }
+  /push/register:   { post: { summary: Register Expo push token, responses: { "200": { description: OK } } } }

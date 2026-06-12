@@ -9,7 +9,7 @@ namespace MT5WebAPI.Services;
 /// MT5 Manager API wrapper — direct interface to MetaTrader 5 server.
 /// Handles connection, account management, trading, positions, deals, users, and symbols.
 /// </summary>
-public class MT5ManagerService : IDisposable
+public partial class MT5ManagerService : IDisposable
 {
     private CIMTManagerAPI? _manager;
     private readonly ILogger<MT5ManagerService> _logger;
@@ -53,14 +53,33 @@ public class MT5ManagerService : IDisposable
     {
         lock (_lock)
         {
+            // Dispose any previous manager instance before creating a new one,
+            // so its background pump thread doesn't linger.
+            try { _manager?.Disconnect(); } catch { /* best-effort */ }
+
             _manager = SMTManagerAPIFactory.CreateManager(
                 SMTManagerAPIFactory.ManagerAPIVersion, out var createRes);
 
             if (createRes != MTRetCode.MT_RET_OK || _manager == null)
                 throw new MT5Exception($"Failed to create MT5 Manager: {createRes}", createRes);
 
-            var connectRes = _manager.Connect(server, login, password, null,
-                CIMTManagerAPI.EnPumpModes.PUMP_MODE_FULL, 500000);
+            // The connection can drop ~1s after an initial successful authorization
+            // and immediately re-establish itself (observed on flaky network paths).
+            // Retry a few times with a short delay before giving up.
+            const int maxAttempts = 4;
+            MTRetCode connectRes = MTRetCode.MT_RET_OK;
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
+            {
+                connectRes = _manager.Connect(server, login, password, null,
+                    CIMTManagerAPI.EnPumpModes.PUMP_MODE_FULL, 500000);
+
+                if (connectRes == MTRetCode.MT_RET_OK)
+                    break;
+
+                _logger.LogWarning("MT5 Connect attempt {Attempt}/{Max} failed: {RetCode}", attempt, maxAttempts, connectRes);
+                if (attempt < maxAttempts)
+                    Thread.Sleep(2000);
+            }
 
             if (connectRes != MTRetCode.MT_RET_OK)
                 throw new MT5Exception($"MT5 Connect failed: {connectRes}", connectRes);

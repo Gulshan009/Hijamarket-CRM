@@ -11,7 +11,6 @@ public class MT5BrokerProvider : IBrokerProvider
 {
     private readonly MT5ManagerService _mt5Service;
     private readonly ILogger<MT5BrokerProvider> _logger;
-    private MTWebAPI? _api;
     private bool _isConnected;
 
     public string BrokerId => "MT5";
@@ -61,33 +60,33 @@ public class MT5BrokerProvider : IBrokerProvider
         _logger.LogInformation("MT5 broker provider disconnected");
     }
 
-    public async Task<AccountInfo?> GetAccountAsync(ulong login)
+    public Task<AccountInfo?> GetAccountAsync(ulong login)
     {
         try
         {
-            var account = await _mt5Service.GetAccountAsync(login);
-            return account;
+            var account = _mt5Service.GetAccountInfo(login);
+            return Task.FromResult<AccountInfo?>(account);
         }
         catch (Exception ex)
         {
             LastError = ex.Message;
             _logger.LogError(ex, "Error getting MT5 account {login}", login);
-            return null;
+            return Task.FromResult<AccountInfo?>(null);
         }
     }
 
-    public async Task<List<PositionInfo>> GetPositionsAsync(ulong login)
+    public Task<List<PositionInfo>> GetPositionsAsync(ulong login)
     {
         try
         {
-            var positions = await _mt5Service.GetPositionsAsync(login);
-            return positions ?? new List<PositionInfo>();
+            var positions = _mt5Service.GetPositions(login);
+            return Task.FromResult(positions ?? new List<PositionInfo>());
         }
         catch (Exception ex)
         {
             LastError = ex.Message;
             _logger.LogError(ex, "Error getting MT5 positions for {login}", login);
-            return new List<PositionInfo>();
+            return Task.FromResult(new List<PositionInfo>());
         }
     }
 
@@ -95,8 +94,8 @@ public class MT5BrokerProvider : IBrokerProvider
     {
         try
         {
-            var positions = await _mt5Service.GetPositionsAsync(login);
-            return positions?.FirstOrDefault(p => p.Ticket == ticket);
+            var positions = await GetPositionsAsync(login);
+            return positions.FirstOrDefault(p => p.Ticket == ticket);
         }
         catch (Exception ex)
         {
@@ -262,13 +261,13 @@ public class MT4BrokerProvider : IBrokerProvider
     public Task<List<PositionInfo>> GetPositionsAsync(ulong login) => Task.FromResult(new List<PositionInfo>());
     public Task<PositionInfo?> GetPositionAsync(ulong login, ulong ticket) => Task.FromResult<PositionInfo?>(null);
     public Task<(bool success, ulong? ticket, string? error)> PlaceMarketOrderAsync(ulong login, string symbol, string action, double volume, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "MT4 not implemented"));
-    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "MT4 not implemented"));
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "MT4 not implemented"));
+    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null)
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "MT4 not implemented"));
     public Task<(bool success, string? error)> ClosePositionAsync(ulong login, ulong ticket, double? volume = null) 
-        => Task.FromResult((false, "MT4 not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "MT4 not implemented"));
     public Task<(bool success, string? error)> ModifyPositionAsync(ulong login, ulong ticket, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, "MT4 not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "MT4 not implemented"));
     public Task<SymbolInfo?> GetSymbolAsync(string symbol) => Task.FromResult<SymbolInfo?>(null);
     public Task<(double bid, double ask)?> GetPriceAsync(string symbol) => Task.FromResult<(double bid, double ask)?>(null);
     public Task<List<DealInfo>> GetDealsAsync(ulong login, DateTime from, DateTime to) => Task.FromResult(new List<DealInfo>());
@@ -293,13 +292,13 @@ public class InteractiveBrokerProvider : IBrokerProvider
     public Task<List<PositionInfo>> GetPositionsAsync(ulong login) => Task.FromResult(new List<PositionInfo>());
     public Task<PositionInfo?> GetPositionAsync(ulong login, ulong ticket) => Task.FromResult<PositionInfo?>(null);
     public Task<(bool success, ulong? ticket, string? error)> PlaceMarketOrderAsync(ulong login, string symbol, string action, double volume, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "Interactive Brokers not implemented"));
-    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "Interactive Brokers not implemented"));
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "Interactive Brokers not implemented"));
+    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null)
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "Interactive Brokers not implemented"));
     public Task<(bool success, string? error)> ClosePositionAsync(ulong login, ulong ticket, double? volume = null) 
-        => Task.FromResult((false, "Interactive Brokers not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "Interactive Brokers not implemented"));
     public Task<(bool success, string? error)> ModifyPositionAsync(ulong login, ulong ticket, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, "Interactive Brokers not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "Interactive Brokers not implemented"));
     public Task<SymbolInfo?> GetSymbolAsync(string symbol) => Task.FromResult<SymbolInfo?>(null);
     public Task<(double bid, double ask)?> GetPriceAsync(string symbol) => Task.FromResult<(double bid, double ask)?>(null);
     public Task<List<DealInfo>> GetDealsAsync(ulong login, DateTime from, DateTime to) => Task.FromResult(new List<DealInfo>());
@@ -324,13 +323,13 @@ public class OandaBrokerProvider : IBrokerProvider
     public Task<List<PositionInfo>> GetPositionsAsync(ulong login) => Task.FromResult(new List<PositionInfo>());
     public Task<PositionInfo?> GetPositionAsync(ulong login, ulong ticket) => Task.FromResult<PositionInfo?>(null);
     public Task<(bool success, ulong? ticket, string? error)> PlaceMarketOrderAsync(ulong login, string symbol, string action, double volume, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "OANDA not implemented"));
-    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "OANDA not implemented"));
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "OANDA not implemented"));
+    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null)
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "OANDA not implemented"));
     public Task<(bool success, string? error)> ClosePositionAsync(ulong login, ulong ticket, double? volume = null) 
-        => Task.FromResult((false, "OANDA not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "OANDA not implemented"));
     public Task<(bool success, string? error)> ModifyPositionAsync(ulong login, ulong ticket, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, "OANDA not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "OANDA not implemented"));
     public Task<SymbolInfo?> GetSymbolAsync(string symbol) => Task.FromResult<SymbolInfo?>(null);
     public Task<(double bid, double ask)?> GetPriceAsync(string symbol) => Task.FromResult<(double bid, double ask)?>(null);
     public Task<List<DealInfo>> GetDealsAsync(ulong login, DateTime from, DateTime to) => Task.FromResult(new List<DealInfo>());
@@ -355,13 +354,13 @@ public class AlpacaBrokerProvider : IBrokerProvider
     public Task<List<PositionInfo>> GetPositionsAsync(ulong login) => Task.FromResult(new List<PositionInfo>());
     public Task<PositionInfo?> GetPositionAsync(ulong login, ulong ticket) => Task.FromResult<PositionInfo?>(null);
     public Task<(bool success, ulong? ticket, string? error)> PlaceMarketOrderAsync(ulong login, string symbol, string action, double volume, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "Alpaca not implemented"));
-    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, null, "Alpaca not implemented"));
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "Alpaca not implemented"));
+    public Task<(bool success, ulong? ticket, string? error)> PlacePendingOrderAsync(ulong login, string symbol, string orderType, double volume, double triggerPrice, double? slPrice = null, double? tpPrice = null)
+        => Task.FromResult<(bool success, ulong? ticket, string? error)>((false, null, "Alpaca not implemented"));
     public Task<(bool success, string? error)> ClosePositionAsync(ulong login, ulong ticket, double? volume = null) 
-        => Task.FromResult((false, "Alpaca not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "Alpaca not implemented"));
     public Task<(bool success, string? error)> ModifyPositionAsync(ulong login, ulong ticket, double? slPrice = null, double? tpPrice = null) 
-        => Task.FromResult((false, "Alpaca not implemented"));
+        => Task.FromResult<(bool success, string? error)>((false, "Alpaca not implemented"));
     public Task<SymbolInfo?> GetSymbolAsync(string symbol) => Task.FromResult<SymbolInfo?>(null);
     public Task<(double bid, double ask)?> GetPriceAsync(string symbol) => Task.FromResult<(double bid, double ask)?>(null);
     public Task<List<DealInfo>> GetDealsAsync(ulong login, DateTime from, DateTime to) => Task.FromResult(new List<DealInfo>());

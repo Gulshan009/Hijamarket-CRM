@@ -13,18 +13,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
     $opType  = $_POST['op_type'] ?? '';
     $amount  = (float)($_POST['amount'] ?? 0);
     $comment = substr(trim($_POST['comment'] ?? ''), 0, 200);
-    $allowed = ['deposit','withdraw','credit','credit_remove','bonus','correction'];
+    $allowed = ['deposit','withdraw','credit','credit_remove','bonus','correction',
+        'charge','commission','commission_daily','commission_monthly','interest',
+        'dividend','dividend_franked','tax','agent_commission','agent_commission_daily',
+        'agent_commission_monthly','stop_out_compensation'];
     if (!$login || !in_array($opType, $allowed, true) || $amount <= 0) {
         echo json_encode(['ok' => false, 'msg' => 'Invalid parameters']);
         exit;
     }
     $ep = match($opType) {
-        'deposit'       => '/api/balance/deposit',
-        'withdraw'      => '/api/balance/withdraw',
-        'credit'        => '/api/balance/credit',
-        'credit_remove' => '/api/balance/credit/remove',
-        'bonus'         => '/api/balance/bonus',
-        'correction'    => '/api/balance/correction',
+        'deposit'                  => '/api/balance/deposit',
+        'withdraw'                 => '/api/balance/withdraw',
+        'credit'                   => '/api/balance/credit',
+        'credit_remove'            => '/api/balance/credit/remove',
+        'bonus'                    => '/api/balance/bonus',
+        'correction'               => '/api/balance/correction',
+        'charge'                   => '/api/balance/charge',
+        'commission'               => '/api/balance/commission',
+        'commission_daily'         => '/api/balance/commission/daily',
+        'commission_monthly'       => '/api/balance/commission/monthly',
+        'interest'                 => '/api/balance/interest',
+        'dividend'                 => '/api/balance/dividend',
+        'dividend_franked'         => '/api/balance/dividend/franked',
+        'tax'                      => '/api/balance/tax',
+        'agent_commission'         => '/api/balance/agent-commission',
+        'agent_commission_daily'   => '/api/balance/agent-commission/daily',
+        'agent_commission_monthly' => '/api/balance/agent-commission/monthly',
+        'stop_out_compensation'    => '/api/balance/stop-out-compensation',
     };
     $res = apiPost($ep, ['login' => $login, 'amount' => $amount, 'comment' => $comment]);
     $ok = ($res['success'] ?? false) || isset($res['dealId']);
@@ -260,6 +275,20 @@ ob_start(); ?>
             <option value="credit_remove">Credit Remove</option>
             <option value="bonus">Bonus</option>
             <option value="correction">Correction</option>
+            <optgroup label="Finance Operations">
+              <option value="charge">Charge / Fee</option>
+              <option value="commission">Commission</option>
+              <option value="commission_daily">Daily Commission</option>
+              <option value="commission_monthly">Monthly Commission</option>
+              <option value="interest">Interest</option>
+              <option value="dividend">Dividend</option>
+              <option value="dividend_franked">Franked Dividend</option>
+              <option value="tax">Tax</option>
+              <option value="agent_commission">Agent Commission</option>
+              <option value="agent_commission_daily">Agent Daily Commission</option>
+              <option value="agent_commission_monthly">Agent Monthly Commission</option>
+              <option value="stop_out_compensation">Stop-Out Compensation</option>
+            </optgroup>
           </select>
         </div>
         <div class="form-group">

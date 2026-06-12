@@ -111,6 +111,100 @@ public class PasswordRequest
     [Required] public string Password { get; set; } = "";
 }
 
+public class CheckPasswordRequest
+{
+    [Required] public string Password { get; set; } = "";
+    /// <summary>main, investor, or api</summary>
+    public string Type { get; set; } = "main";
+}
+
+public class NotifyRequest
+{
+    [Required] public string Message { get; set; } = "";
+    public string? Subject { get; set; }
+}
+
+// ═══════════════════════════════════════════════════════════
+// COMMUNICATION
+// ═══════════════════════════════════════════════════════════
+
+public class SendMailRequest
+{
+    [Required] public ulong ToLogin { get; set; }
+    [Required] public string Subject { get; set; } = "";
+    [Required] public string Message { get; set; } = "";
+}
+
+public class BroadcastNewsRequest
+{
+    [Required] public string Subject { get; set; } = "";
+    [Required] public string Body { get; set; } = "";
+    public string Category { get; set; } = "general";
+    public string Language { get; set; } = "EN";
+}
+
+// ═══════════════════════════════════════════════════════════
+// ORDER / DEAL ADMIN
+// ═══════════════════════════════════════════════════════════
+
+public class UpdateOrderRequest
+{
+    [Required] public ulong Login { get; set; }
+    [Required] public string Symbol { get; set; } = "";
+    public double? Price { get; set; }
+    public double? Sl { get; set; }
+    public double? Tp { get; set; }
+}
+
+public class CancelOrderRequest
+{
+    [Required] public ulong Login { get; set; }
+    [Required] public string Symbol { get; set; } = "";
+}
+
+public class UpdateDealRequest
+{
+    [Required] public ulong Login { get; set; }
+    [Required] public long FromUnix { get; set; }
+    [Required] public long ToUnix { get; set; }
+    public double? Profit { get; set; }
+    public double? Commission { get; set; }
+    public string? Comment { get; set; }
+}
+
+// ═══════════════════════════════════════════════════════════
+// SYMBOL / GROUP ADMIN
+// ═══════════════════════════════════════════════════════════
+
+public class AddSymbolRequest
+{
+    [Required] public string Name { get; set; } = "";
+    [Required] public string SourceSymbol { get; set; } = "";
+}
+
+public class AddGroupRequest
+{
+    [Required] public string Name { get; set; } = "";
+    [Required] public string SourceGroup { get; set; } = "";
+}
+
+// ═══════════════════════════════════════════════════════════
+// CLEANUP / ARCHIVE
+// ═══════════════════════════════════════════════════════════
+
+public class ArchiveAccountRequest
+{
+    public string? Reason { get; set; }
+    public string? ArchivedBy { get; set; }
+}
+
+public class ArchiveBatchRequest
+{
+    [Required] public List<ulong> Logins { get; set; } = new();
+    public string? Reason { get; set; }
+    public string? ArchivedBy { get; set; }
+}
+
 // ═══════════════════════════════════════════════════════════
 // COPY TRADING
 // ═══════════════════════════════════════════════════════════
@@ -183,4 +277,77 @@ public class CopyTradeUpdateRequest
     /// <summary>Instant per-trade fee % (0 = disabled, null = no change).</summary>
     [Range(0, 100, ErrorMessage = "InstantFeePercent must be between 0 and 100")]
     public double? InstantFeePercent { get; set; }
+}
+
+// ═══════════════════════════════════════════════════════════
+// WEBHOOKS
+// ═══════════════════════════════════════════════════════════
+
+public class CreateWebhookRequest
+{
+    [Required]
+    [Url]
+    public required string Url { get; set; }
+
+    [Required]
+    [MinLength(1)]
+    public required string[] Events { get; set; }
+
+    public string? Secret { get; set; }
+
+    [Range(0, 10)]
+    public int MaxRetries { get; set; } = 3;
+}
+
+public class UpdateWebhookRequest
+{
+    [Url]
+    public string? Url { get; set; }
+    public string[]? Events { get; set; }
+    public string? Secret { get; set; }
+    public bool? IsActive { get; set; }
+    [Range(0, 10)]
+    public int? MaxRetries { get; set; }
+}
+
+// ═══════════════════════════════════════════════════════════
+// INTRODUCING BROKER (IB) REBATES
+// ═══════════════════════════════════════════════════════════
+
+public class CreateIbConfigRequest
+{
+    [Required]
+    public ulong IbLogin { get; set; }
+    public string? IbName { get; set; }
+
+    [Range(0, 1_000_000)]
+    public double RebatePerLot { get; set; }
+    public string? RestrictToGroup { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class LinkIbClientRequest
+{
+    [Required]
+    public ulong IbLogin { get; set; }
+
+    [Required]
+    public ulong ClientLogin { get; set; }
+}
+
+public class PayIbRebateRequest
+{
+    [Required]
+    public ulong IbLogin { get; set; }
+
+    [Required]
+    public ulong ClientLogin { get; set; }
+
+    [Required]
+    public required string Symbol { get; set; }
+
+    [Range(0.01, 1_000_000)]
+    public double Volume { get; set; }
+
+    public string? Comment { get; set; }
 }

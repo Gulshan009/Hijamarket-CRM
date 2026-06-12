@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using MT5WebAPI.Models;
 using MT5WebAPI.Services;
 
 namespace MT5WebAPI.Controllers;
@@ -60,6 +61,70 @@ public class SymbolController : ControllerBase
         {
             var tick = _mt5.GetTick(name);
             return Ok(tick);
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Total number of symbols configured on the server</summary>
+    [HttpGet("total")]
+    public IActionResult GetTotal()
+    {
+        try
+        {
+            return Ok(new { total = _mt5.GetSymbolTotal() });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Add a new symbol (or update an existing one) by cloning settings from a source symbol</summary>
+    [HttpPost("add")]
+    public IActionResult Add([FromBody] AddSymbolRequest req)
+    {
+        try
+        {
+            _mt5.AddOrUpdateSymbol(req.Name, req.SourceSymbol);
+            return Ok(new { success = true, name = req.Name, sourceSymbol = req.SourceSymbol });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Delete a symbol from the server</summary>
+    [HttpDelete("{name}")]
+    public IActionResult Delete(string name)
+    {
+        try
+        {
+            _mt5.DeleteSymbol(name);
+            return Ok(new { success = true, name });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
         }
         catch (MT5Exception ex)
         {

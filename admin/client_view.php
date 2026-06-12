@@ -266,20 +266,21 @@ $tradeHistory = [];
 if ($id && $client) {
     foreach ($clientAccounts as $_acc) {
         $_login = (int)$_acc->mt5_login;
-        $_hist = apiGet("/api/history/$_login?limit=50") ?: [];
-        foreach (($_hist['deals'] ?? $_hist['history'] ?? []) as $_deal) {
+        $_hist = apiGet("/api/deal/$_login?days=90") ?: [];
+        foreach (($_hist['deals'] ?? []) as $_deal) {
             $_deal['_mt5_login'] = $_login;
             $tradeHistory[] = $_deal;
         }
     }
     // Also check legacy login
     if (!$tradeHistory && $client->mt5_login) {
-        $_hist = apiGet("/api/history/{$client->mt5_login}?limit=50") ?: [];
-        foreach (($_hist['deals'] ?? $_hist['history'] ?? []) as $_deal) {
+        $_hist = apiGet("/api/deal/{$client->mt5_login}?days=90") ?: [];
+        foreach (($_hist['deals'] ?? []) as $_deal) {
             $_deal['_mt5_login'] = $client->mt5_login;
             $tradeHistory[] = $_deal;
         }
     }
+    if (count($tradeHistory) > 50) $tradeHistory = array_slice($tradeHistory, 0, 50);
 }
 
 $pageTitle = $isNew ? 'Add Client' : 'Client: '.($client->first_name??'').' '.($client->last_name??'');
@@ -1326,16 +1327,18 @@ if ($_pxRankProfile): ?>
     $symbol = $tr['symbol'] ?? $tr['Symbol'] ?? '—';
     $price  = $tr['price'] ?? $tr['Price'] ?? 0;
     $comm   = (float)($tr['commission'] ?? $tr['Commission'] ?? 0);
-    $type   = $tr['type'] ?? $tr['Action'] ?? 0;
+    $type   = $tr['action'] ?? $tr['type'] ?? $tr['Action'] ?? '';
     $date   = $tr['time'] ?? $tr['Time'] ?? $tr['created_at'] ?? '';
   ?>
   <tr>
     <?= count($clientAccounts)>1?'<td style="font-family:monospace;font-size:11px">#'.($tr['_mt5_login']??'').'</td>':'' ?>
-    <td style="font-family:monospace;font-size:12px"><?= $tr['deal'] ?? $tr['Deal'] ?? $tr['id'] ?? '—' ?></td>
+    <td style="font-family:monospace;font-size:12px"><?= $tr['dealId'] ?? $tr['deal'] ?? $tr['Deal'] ?? $tr['id'] ?? '—' ?></td>
     <td><strong><?= e($symbol) ?></strong></td>
     <td>
-      <?php if(is_numeric($type)): ?>
-        <?= (int)$type===0?'<span class="badge badge-green">Buy</span>':(((int)$type===1)?'<span class="badge badge-red">Sell</span>':'<span class="badge">'.e($type).'</span>') ?>
+      <?php
+        $typeUp = strtoupper((string)$type);
+        if (str_contains($typeUp,'BUY')): ?><span class="badge badge-green"><?= e($type) ?></span>
+      <?php elseif (str_contains($typeUp,'SELL')): ?><span class="badge badge-red"><?= e($type) ?></span>
       <?php else: ?><span class="badge"><?= e($type) ?></span><?php endif; ?>
     </td>
     <td><?= is_numeric($vol)?number_format((float)$vol,2):e($vol) ?></td>

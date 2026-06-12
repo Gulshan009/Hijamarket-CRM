@@ -84,6 +84,32 @@ public class PositionController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Admin-only: delete a raw position record from the server (does not place a closing trade).
+    /// Use with caution — this is for correcting erroneous records, not for closing live positions.
+    /// </summary>
+    [HttpDelete("{ticket}")]
+    public IActionResult DeletePositionRecord(ulong ticket)
+    {
+        try
+        {
+            _mt5.DeletePositionRecord(ticket);
+            return Ok(new { success = true, ticket });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
     /// <summary>Get positions filtered by symbol</summary>
     [HttpGet("{login}/symbol/{symbol}")]
     public IActionResult GetPositionsBySymbol(ulong login, string symbol)

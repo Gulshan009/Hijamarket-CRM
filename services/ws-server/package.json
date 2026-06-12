@@ -1,0 +1,14 @@
+{
+  "name": "crm-ws-server",
+  "version": "1.0.0",
+  "description": "WebSocket server: live quotes, account stats, order events",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev":   "node --watch index.js"
+  },
+  "dependencies": {
+    "ws":   "^8.18.0",
+    "axios": "^1.7.7"
+  }
+}

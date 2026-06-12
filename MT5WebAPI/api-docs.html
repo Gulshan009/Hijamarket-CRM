@@ -1,0 +1,2945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MT5 Manager API — Documentation</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #222535;
+    --border: #2e3147;
+    --accent: #5b7fff;
+    --accent-dim: rgba(91,127,255,0.12);
+    --get: #22c55e;
+    --post: #3b82f6;
+    --put: #f59e0b;
+    --delete: #ef4444;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --code-bg: #12151e;
+    --tag-bg: rgba(91,127,255,0.15);
+    --radius: 8px;
+    --sidebar-w: 280px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; display: flex; min-height: 100vh; }
+
+  /* Sidebar */
+  #sidebar {
+    width: var(--sidebar-w); min-width: var(--sidebar-w);
+    background: var(--surface); border-right: 1px solid var(--border);
+    position: fixed; top: 0; left: 0; height: 100vh;
+    overflow-y: auto; padding: 24px 0; z-index: 100;
+  }
+  #sidebar::-webkit-scrollbar { width: 4px; }
+  #sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .sidebar-logo { padding: 0 20px 20px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .sidebar-logo h1 { font-size: 15px; font-weight: 700; color: var(--text); letter-spacing: -0.3px; }
+  .sidebar-logo p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .sidebar-section { padding: 6px 20px 2px; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 8px; }
+  .sidebar-link {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 20px; font-size: 13px; color: var(--muted);
+    text-decoration: none; transition: all 0.15s; cursor: pointer; border: none; background: none; width: 100%; text-align: left;
+  }
+  .sidebar-link:hover, .sidebar-link.active { color: var(--text); background: var(--accent-dim); }
+  .sidebar-link .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Main content */
+  #main { margin-left: var(--sidebar-w); flex: 1; padding: 48px 60px; max-width: 1100px; }
+
+  /* Sections */
+  .section { margin-bottom: 60px; scroll-margin-top: 24px; }
+  .section-header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .section-header h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; }
+  .section-tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; background: var(--tag-bg); color: var(--accent); }
+
+  /* Endpoint cards */
+  .endpoint { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+  .endpoint-header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; user-select: none; transition: background 0.15s; }
+  .endpoint-header:hover { background: var(--surface2); }
+  .method { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 4px; min-width: 60px; text-align: center; letter-spacing: 0.5px; }
+  .method.GET    { background: rgba(34,197,94,0.15);  color: var(--get); }
+  .method.POST   { background: rgba(59,130,246,0.15); color: var(--post); }
+  .method.PUT    { background: rgba(245,158,11,0.15); color: var(--put); }
+  .method.DELETE { background: rgba(239,68,68,0.15);  color: var(--delete); }
+  .endpoint-path { font-family: 'Fira Code', 'Cascadia Code', monospace; font-size: 13px; color: var(--text); flex: 1; }
+  .endpoint-path .param { color: var(--accent); }
+  .endpoint-desc { font-size: 12px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+  .endpoint-body { padding: 0 18px 18px; border-top: 1px solid var(--border); display: none; }
+  .endpoint-body.open { display: block; }
+
+  /* Tables */
+  .params-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 16px 0 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 12px; background: var(--code-bg); color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  td { padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+  td:first-child { font-family: 'Fira Code', 'Cascadia Code', monospace; font-size: 12px; color: var(--accent); white-space: nowrap; }
+  .type-badge { font-size: 11px; color: #a78bfa; font-family: monospace; }
+  .required-badge { font-size: 10px; color: #f97316; background: rgba(249,115,22,0.1); padding: 1px 5px; border-radius: 3px; }
+  .optional-badge { font-size: 10px; color: var(--muted); }
+
+  /* Code blocks */
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; font-size: 12px; overflow-x: auto; margin-top: 8px; font-family: 'Fira Code', 'Cascadia Code', monospace; line-height: 1.7; }
+  pre .key { color: #7dd3fc; }
+  pre .str { color: #86efac; }
+  pre .num { color: #fca5a5; }
+  pre .bool { color: #c4b5fd; }
+  pre .null { color: #94a3b8; }
+
+  /* Auth & info boxes */
+  .info-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+  .info-box h3 { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .info-box p { font-size: 13px; color: var(--muted); }
+  .info-box code { font-family: monospace; font-size: 12px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+  .alert { border-left: 3px solid var(--accent); background: var(--accent-dim); border-radius: 0 6px 6px 0; }
+  .alert-warn { border-left-color: var(--put); background: rgba(245,158,11,0.08); }
+  .alert-danger { border-left-color: var(--delete); background: rgba(239,68,68,0.08); }
+
+  /* Hero */
+  .hero { margin-bottom: 48px; }
+  .hero h1 { font-size: 32px; font-weight: 800; letter-spacing: -1px; margin-bottom: 8px; }
+  .hero p { font-size: 15px; color: var(--muted); max-width: 600px; }
+  .hero-meta { display: flex; gap: 20px; margin-top: 20px; flex-wrap: wrap; }
+  .hero-meta-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .hero-meta-item strong { color: var(--text); }
+  .badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .badge-green { background: rgba(34,197,94,0.15); color: var(--get); }
+  .badge-blue  { background: rgba(59,130,246,0.15); color: var(--post); }
+
+  /* Chevron toggle */
+  .chevron { margin-left: auto; color: var(--muted); font-size: 12px; transition: transform 0.2s; }
+  .endpoint-header.open .chevron { transform: rotate(90deg); }
+
+  @media (max-width: 900px) {
+    #sidebar { display: none; }
+    #main { margin-left: 0; padding: 24px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ───────────────── SIDEBAR ───────────────── -->
+<nav id="sidebar">
+  <div class="sidebar-logo">
+    <h1>MT5 Manager API</h1>
+    <p>Internal REST Reference</p>
+  </div>
+
+  <div class="sidebar-section">Getting Started</div>
+  <a class="sidebar-link" onclick="scrollTo('overview')"><span class="dot" style="background:#5b7fff"></span> Overview</a>
+  <a class="sidebar-link" onclick="scrollTo('auth')"><span class="dot" style="background:#a78bfa"></span> Authentication</a>
+
+  <div class="sidebar-section">Accounts</div>
+  <a class="sidebar-link" onclick="scrollTo('account')"><span class="dot" style="background:#22c55e"></span> Account</a>
+  <a class="sidebar-link" onclick="scrollTo('user')"><span class="dot" style="background:#22c55e"></span> User</a>
+  <a class="sidebar-link" onclick="scrollTo('rights')"><span class="dot" style="background:#22c55e"></span> Rights</a>
+  <a class="sidebar-link" onclick="scrollTo('group')"><span class="dot" style="background:#22c55e"></span> Group</a>
+  <a class="sidebar-link" onclick="scrollTo('cleanup')"><span class="dot" style="background:#22c55e"></span> Cleanup</a>
+
+  <div class="sidebar-section">Financials</div>
+  <a class="sidebar-link" onclick="scrollTo('balance')"><span class="dot" style="background:#3b82f6"></span> Balance</a>
+  <a class="sidebar-link" onclick="scrollTo('bulk-balance')"><span class="dot" style="background:#3b82f6"></span> Bulk Balance</a>
+  <a class="sidebar-link" onclick="scrollTo('bulk-user')"><span class="dot" style="background:#3b82f6"></span> Bulk User</a>
+
+  <div class="sidebar-section">Trading</div>
+  <a class="sidebar-link" onclick="scrollTo('trade')"><span class="dot" style="background:#f59e0b"></span> Trade</a>
+  <a class="sidebar-link" onclick="scrollTo('position')"><span class="dot" style="background:#f59e0b"></span> Position</a>
+  <a class="sidebar-link" onclick="scrollTo('deal')"><span class="dot" style="background:#f59e0b"></span> Deal</a>
+  <a class="sidebar-link" onclick="scrollTo('symbol')"><span class="dot" style="background:#f59e0b"></span> Symbol</a>
+
+  <div class="sidebar-section">Copy Trading</div>
+  <a class="sidebar-link" onclick="scrollTo('copytrading')"><span class="dot" style="background:#e879f9"></span> Copy Trading</a>
+  <a class="sidebar-link" onclick="scrollTo('adminfee')"><span class="dot" style="background:#e879f9"></span> Admin Fee</a>
+  <a class="sidebar-link" onclick="scrollTo('performancefee')"><span class="dot" style="background:#e879f9"></span> Performance Fee</a>
+  <a class="sidebar-link" onclick="scrollTo('instantfee')"><span class="dot" style="background:#e879f9"></span> Instant Fee</a>
+  <a class="sidebar-link" onclick="scrollTo('profitfee')"><span class="dot" style="background:#e879f9"></span> Profit Fee</a>
+
+  <div class="sidebar-section">Analytics</div>
+  <a class="sidebar-link" onclick="scrollTo('report')"><span class="dot" style="background:#38bdf8"></span> Report</a>
+  <a class="sidebar-link" onclick="scrollTo('riskanalysis')"><span class="dot" style="background:#38bdf8"></span> Risk Analysis</a>
+  <a class="sidebar-link" onclick="scrollTo('leaderboard')"><span class="dot" style="background:#38bdf8"></span> Leaderboard</a>
+  <a class="sidebar-link" onclick="scrollTo('margin')"><span class="dot" style="background:#38bdf8"></span> Margin</a>
+  <a class="sidebar-link" onclick="scrollTo('chart')"><span class="dot" style="background:#38bdf8"></span> Chart</a>
+
+  <div class="sidebar-section">Communication</div>
+  <a class="sidebar-link" onclick="scrollTo('communication')"><span class="dot" style="background:#fb923c"></span> Communication</a>
+
+  <div class="sidebar-section">Integrations</div>
+  <a class="sidebar-link" onclick="scrollTo('webhook')"><span class="dot" style="background:#14b8a6"></span> Webhook</a>
+
+  <div class="sidebar-section">Partners</div>
+  <a class="sidebar-link" onclick="scrollTo('ib')"><span class="dot" style="background:#a3e635"></span> IB Rebates</a>
+
+  <div class="sidebar-section">System</div>
+  <a class="sidebar-link" onclick="scrollTo('health')"><span class="dot" style="background:#94a3b8"></span> Health</a>
+  <a class="sidebar-link" onclick="scrollTo('audit')"><span class="dot" style="background:#94a3b8"></span> Audit</a>
+  <a class="sidebar-link" onclick="scrollTo('tenant')"><span class="dot" style="background:#ef4444"></span> Tenant (Admin)</a>
+  <a class="sidebar-link" onclick="scrollTo('multibroker')"><span class="dot" style="background:#94a3b8"></span> Multi-Broker</a>
+</nav>
+
+<!-- ───────────────── MAIN ───────────────── -->
+<main id="main">
+
+  <!-- Hero -->
+  <div class="hero" id="overview">
+    <h1>MT5 Manager API</h1>
+    <p>Internal REST API bridging the CRM and MetaTrader 5 Manager. All endpoints are JSON over HTTPS.</p>
+    <div class="hero-meta">
+      <div class="hero-meta-item"><strong>Base URL</strong> http://localhost:5000</div>
+      <div class="hero-meta-item"><strong>Format</strong> JSON (camelCase)</div>
+      <div class="hero-meta-item"><strong>Compression</strong> gzip / brotli</div>
+      <div class="hero-meta-item"><span class="badge badge-green">v1.0</span></div>
+    </div>
+  </div>
+
+  <!-- Auth -->
+  <div class="section" id="auth">
+    <div class="section-header">
+      <h2>Authentication</h2>
+      <span class="section-tag">Required on all requests</span>
+    </div>
+    <div class="info-box alert">
+      <h3>X-API-Key Header</h3>
+      <p>Pass your tenant API key in every request: <code>X-API-Key: &lt;your-key&gt;</code></p>
+    </div>
+    <div class="info-box alert alert-warn">
+      <h3>X-Admin-Key Header (Tenant endpoints only)</h3>
+      <p>Tenant management endpoints require <code>X-Admin-Key: &lt;admin-key&gt;</code> instead of the standard API key.</p>
+    </div>
+    <div class="info-box">
+      <h3>Error responses</h3>
+      <p>All errors return <code>{ "message": "..." }</code> with an appropriate HTTP status code (400, 401, 404, 500).</p>
+    </div>
+  </div>
+
+
+  <!-- ── ACCOUNT ── -->
+  <div class="section" id="account">
+    <div class="section-header">
+      <h2>Account</h2>
+      <span class="section-tag">/api/account</span>
+    </div>
+
+    <!-- GET /{login} -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Full account info</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Path Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td>MT5 account login number</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre><span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"name"</span>: <span class="str">"John Doe"</span>, <span class="key">"group"</span>: <span class="str">"real_usd"</span>,
+<span class="key">"balance"</span>: <span class="num">1000.00</span>, <span class="key">"equity"</span>: <span class="num">1050.00</span>, <span class="key">"margin"</span>: <span class="num">200.00</span></pre>
+      </div>
+    </div>
+
+    <!-- GET /{login}/balance -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/balance</span>
+        <span class="endpoint-desc">Balance only</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"balance"</span>: <span class="num">1000.00</span>, <span class="key">"currency"</span>: <span class="str">"USD"</span> }</pre>
+      </div>
+    </div>
+
+    <!-- GET /{login}/margin -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/margin</span>
+        <span class="endpoint-desc">Margin details</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"equity"</span>: <span class="num">1050.00</span>, <span class="key">"margin"</span>: <span class="num">200.00</span>, <span class="key">"marginFree"</span>: <span class="num">850.00</span>, <span class="key">"marginLevel"</span>: <span class="num">525.0</span> }</pre>
+      </div>
+    </div>
+
+    <!-- GET /{login}/pnl -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/pnl</span>
+        <span class="endpoint-desc">Open P&amp;L summary</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"openPositions"</span>: <span class="num">3</span>, <span class="key">"totalProfit"</span>: <span class="num">45.50</span>, <span class="key">"totalSwap"</span>: <span class="num">-1.20</span>, <span class="key">"totalNet"</span>: <span class="num">44.30</span> }</pre>
+      </div>
+    </div>
+
+    <!-- GET /{login}/profile -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/profile</span>
+        <span class="endpoint-desc">Full profile + open positions</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"account"</span>: { ... }, <span class="key">"openPositions"</span>: [ ... ], <span class="key">"recentDealsCount"</span>: <span class="num">12</span> }</pre>
+      </div>
+    </div>
+
+    <!-- POST /{login}/password -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/password</span>
+        <span class="endpoint-desc">Change password</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>password</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>New password</td></tr>
+          <tr><td>type</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td><code>"main"</code> (default) or <code>"investor"</code></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- PUT /{login}/leverage -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/leverage</span>
+        <span class="endpoint-desc">Update leverage</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>leverage</td><td><span class="type-badge">int</span></td><td><span class="required-badge">required</span></td><td>New leverage value (e.g. 100, 500)</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- PUT /{login}/group -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/group</span>
+        <span class="endpoint-desc">Move to group</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>MT5 group name</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- PUT /{login}/status -->
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/account/<span class="param">{login}</span>/status</span>
+        <span class="endpoint-desc">Enable / disable account</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>mode</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td><code>"enable"</code> · <code>"disable_trading"</code> · <code>"disable_login"</code></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── USER ── -->
+  <div class="section" id="user">
+    <div class="section-header">
+      <h2>User</h2>
+      <span class="section-tag">/api/user</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/user?group=<span class="param">{name}</span></span>
+        <span class="endpoint-desc">List users by group</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Description</th></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td>MT5 group name to filter by</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">42</span>, <span class="key">"users"</span>: [ { ... } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/user/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Get single user</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response — User object with all MT5 properties</div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/user/create</span>
+        <span class="endpoint-desc">Create new MT5 user</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Desired login number</td></tr>
+          <tr><td>name</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Full name</td></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>MT5 group</td></tr>
+          <tr><td>masterPassword</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Main password</td></tr>
+          <tr><td>investorPassword</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Read-only password</td></tr>
+          <tr><td>leverage</td><td><span class="type-badge">uint</span></td><td><span class="optional-badge">optional</span></td><td>Default 100</td></tr>
+          <tr><td>email</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td></td></tr>
+          <tr><td>phone</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td></td></tr>
+          <tr><td>country</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/user/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Update user fields</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body — all fields optional</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>name</td><td><span class="type-badge">string</span></td><td></td></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td></td></tr>
+          <tr><td>leverage</td><td><span class="type-badge">uint</span></td><td></td></tr>
+          <tr><td>email</td><td><span class="type-badge">string</span></td><td></td></tr>
+          <tr><td>phone</td><td><span class="type-badge">string</span></td><td></td></tr>
+          <tr><td>country</td><td><span class="type-badge">string</span></td><td></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span>
+        <span class="endpoint-path">/api/user/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Delete user</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="info-box alert alert-danger" style="margin-top:12px">
+          <h3>Irreversible</h3><p>Permanently deletes the MT5 account.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/user/<span class="param">{login}</span>/password/master</span>
+        <span class="endpoint-desc">Reset master password</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>password</td><td><span class="type-badge">string</span></td><td>New master password</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/user/<span class="param">{login}</span>/password/investor</span>
+        <span class="endpoint-desc">Reset investor password</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>password</td><td><span class="type-badge">string</span></td><td>New investor (read-only) password</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/user/<span class="param">{login}</span>/check-password</span>
+        <span class="endpoint-desc">Validate a password</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>password</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Password to verify</td></tr>
+          <tr><td>type</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td><code>main</code> (default) · <code>investor</code> · <code>api</code></td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"type"</span>: <span class="str">"USER_PASS_MAIN"</span>, <span class="key">"valid"</span>: <span class="bool">true</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/user/<span class="param">{login}</span>/notify</span>
+        <span class="endpoint-desc">Send a notification</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>message</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Notification body</td></tr>
+          <tr><td>subject</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Used as the title (push) or mail subject (fallback)</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"method"</span>: <span class="str">"push"</span>, <span class="key">"success"</span>: <span class="bool">true</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>Fallback behavior</h3>
+          <p>If this MT5 Manager API build doesn't expose a push-notification method, the message is delivered via internal mail instead and the response becomes:<br>
+          <code>{ "method": "mail_fallback", "success": true, "note": "..." }</code></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── RIGHTS ── -->
+  <div class="section" id="rights">
+    <div class="section-header">
+      <h2>Rights</h2>
+      <span class="section-tag">/api/rights</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>About</h3>
+      <p>View and toggle per-account permission flags decoded from the MT5 <code>EnUsersRights</code> bitmask.</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/rights/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Get decoded rights flags</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{
+  <span class="key">"login"</span>: <span class="num">123456</span>,
+  <span class="key">"raw"</span>: <span class="num">483</span>,
+  <span class="key">"flags"</span>: [ <span class="str">"USER_RIGHT_ENABLED"</span>, <span class="str">"USER_RIGHT_PASSWORD"</span>, ... ],
+  <span class="key">"decoded"</span>: { <span class="key">"enabled"</span>: <span class="bool">true</span>, <span class="key">"trade_disabled"</span>: <span class="bool">false</span>, ... },
+  <span class="key">"tradingEnabled"</span>: <span class="bool">true</span>,
+  <span class="key">"accountEnabled"</span>: <span class="bool">true</span>,
+  <span class="key">"expertAdvisorsAllowed"</span>: <span class="bool">false</span>,
+  <span class="key">"reportsAllowed"</span>: <span class="bool">true</span>,
+  <span class="key">"readOnly"</span>: <span class="bool">false</span>,
+  <span class="key">"passwordResetRequired"</span>: <span class="bool">false</span>
+}</pre>
+      </div>
+    </div>
+
+    <div class="info-box" style="margin:16px 0">
+      <h3>Toggle endpoints — common shape</h3>
+      <p>Each toggle below is <code>PUT /api/rights/{login}/&lt;flag&gt;</code> with body
+      <code>{ "enabled": boolean }</code> and returns:<br>
+      <code>{ "login": 123456, "flag": "trade_disabled", "value": true, "rawRights": 483 }</code></p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/rights/<span class="param">{login}</span>/trading</span><span class="endpoint-desc">Enable/disable trading</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/rights/<span class="param">{login}</span>/account</span><span class="endpoint-desc">Enable/disable account login</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/rights/<span class="param">{login}</span>/expert-advisors</span><span class="endpoint-desc">Allow/disallow expert advisors</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/rights/<span class="param">{login}</span>/reports</span><span class="endpoint-desc">Allow/disallow reports</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/rights/<span class="param">{login}</span>/readonly</span><span class="endpoint-desc">Set/clear read-only (investor) restriction</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/rights/<span class="param">{login}</span>/password-reset</span><span class="endpoint-desc">Force/clear password-reset-required flag</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── GROUP ── -->
+  <div class="section" id="group">
+    <div class="section-header">
+      <h2>Group</h2>
+      <span class="section-tag">/api/group</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/group</span><span class="endpoint-desc">List all groups</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">14</span>, <span class="key">"groups"</span>: [ <span class="str">"real\\GroupA"</span>, <span class="str">"demo\\U"</span>, ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/group/<span class="param">{name}</span></span><span class="endpoint-desc">Full group config</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response — full group settings (spread, margin, commission, permissions, ...)</div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/group/<span class="param">{name}</span>/accounts?limit=<span class="param">500</span></span><span class="endpoint-desc">Accounts in group</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>500</td><td>Max accounts returned (0 = no limit)</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>, <span class="key">"count"</span>: <span class="num">116</span>, <span class="key">"accounts"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/group/total</span><span class="endpoint-desc">Total group count</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"total"</span>: <span class="num">14</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/group/<span class="param">{name}</span>/stats</span><span class="endpoint-desc">Aggregate group stats</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{
+  <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>,
+  <span class="key">"accounts"</span>: <span class="num">116</span>,
+  <span class="key">"totalBalance"</span>: <span class="num">3106950.15</span>,
+  <span class="key">"totalCredit"</span>: <span class="num">200.00</span>,
+  <span class="key">"activeTraders"</span>: <span class="num">2</span>,
+  <span class="key">"totalOpenPositions"</span>: <span class="num">4</span>,
+  <span class="key">"totalOpenPnL"</span>: <span class="num">-22167.70</span>,
+  <span class="key">"avgBalance"</span>: <span class="num">26784.05</span>
+}</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/group/add</span>
+        <span class="endpoint-desc">Create group (clone)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>name</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>New group name (e.g. <code>real\\new-group</code>)</td></tr>
+          <tr><td>sourceGroup</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Existing group to clone settings from</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"name"</span>: <span class="str">"real\\new-group"</span>, <span class="key">"sourceGroup"</span>: <span class="str">"real\\GroupA"</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3>
+          <p>Returns <code>501 Not Implemented</code> if <code>GroupAdd</code> is not available in this MT5 Manager API build.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span>
+        <span class="endpoint-path">/api/group/<span class="param">{name}</span></span>
+        <span class="endpoint-desc">Delete group</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"name"</span>: <span class="str">"real\\new-group"</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3>
+          <p>Returns <code>501 Not Implemented</code> if <code>GroupDelete</code> is not available in this MT5 Manager API build.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── CLEANUP ── -->
+  <div class="section" id="cleanup">
+    <div class="section-header">
+      <h2>Cleanup</h2>
+      <span class="section-tag">/api/cleanup</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>About</h3>
+      <p>Find inactive accounts, archive them (disables login, trading, and marks read-only at the MT5 level, recorded in <code>archived_accounts</code>), and restore them later.</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/cleanup/get-archive</span><span class="endpoint-desc">List archived accounts</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">3</span>, <span class="key">"accounts"</span>: [
+  { <span class="key">"id"</span>: <span class="num">1</span>, <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>,
+    <span class="key">"reason"</span>: <span class="str">"Inactive 180+ days"</span>, <span class="key">"archivedBy"</span>: <span class="str">"admin"</span>,
+    <span class="key">"previousRights"</span>: <span class="num">483</span>, <span class="key">"archivedAt"</span>: <span class="str">"2026-05-01T00:00:00Z"</span> }
+] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/cleanup/archive/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Archive an account</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body — optional</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>reason</td><td><span class="type-badge">string</span></td><td>Why this account is being archived</td></tr>
+          <tr><td>archivedBy</td><td><span class="type-badge">string</span></td><td>Admin name/identifier</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"archived"</span>: <span class="bool">true</span>, <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>, <span class="key">"rawRights"</span>: <span class="num">481</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/cleanup/archive-batch</span>
+        <span class="endpoint-desc">Archive multiple accounts</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>logins</td><td><span class="type-badge">ulong[]</span></td><td><span class="required-badge">required</span></td><td>Logins to archive</td></tr>
+          <tr><td>reason</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Applied to all</td></tr>
+          <tr><td>archivedBy</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Applied to all</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"results"</span>: [ { <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"archived"</span>: <span class="bool">true</span>, ... }, ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/cleanup/restore/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Restore an archived account</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"restored"</span>: <span class="bool">true</span>, <span class="key">"rawRights"</span>: <span class="num">483</span> }</pre>
+        <div class="params-title">Errors</div>
+        <pre><span class="num">404</span> { <span class="key">"error"</span>: <span class="str">"Login 123456 is not archived"</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/cleanup/inactive/<span class="param">{group}</span>?days=<span class="param">90</span></span>
+        <span class="endpoint-desc">Find inactive accounts</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>days</td><td><span class="type-badge">int</span></td><td>90</td><td>No deal activity within this many days</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">5</span>, <span class="key">"days"</span>: <span class="num">90</span>, <span class="key">"accounts"</span>: [
+  { <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"name"</span>: <span class="str">"John Smith"</span>, <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>,
+    <span class="key">"balance"</span>: <span class="num">0.00</span>, <span class="key">"registration"</span>: <span class="num">1700000000</span> }
+] }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── BALANCE ── -->
+  <div class="section" id="balance">
+    <div class="section-header">
+      <h2>Balance</h2>
+      <span class="section-tag">/api/balance</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>Common request body</h3>
+      <p>All balance operations share the same shape:<br>
+      <code>{ login: ulong, amount: double (0.01–100,000,000), comment?: string }</code></p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/balance/deposit</span>
+        <span class="endpoint-desc">Add funds</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Deposit successful"</span>, <span class="key">"dealId"</span>: <span class="num">9001</span>, <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"amount"</span>: <span class="num">500.00</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/balance/withdraw</span>
+        <span class="endpoint-desc">Remove funds</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response — same shape as deposit</div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/balance/credit</span>
+        <span class="endpoint-desc">Add credit</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/balance/credit/remove</span>
+        <span class="endpoint-desc">Remove credit</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/balance/bonus</span>
+        <span class="endpoint-desc">Add bonus</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/balance/correction</span>
+        <span class="endpoint-desc">Balance correction (±)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td>Account login</td></tr>
+          <tr><td>amount</td><td><span class="type-badge">double</span></td><td>Negative or positive. Range: −100M to +100M</td></tr>
+          <tr><td>comment</td><td><span class="type-badge">string</span></td><td>Optional note</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="info-box" style="margin:16px 0">
+      <h3>Extended finance operations — common shape</h3>
+      <p>Each endpoint below uses the same <code>{ login, amount, comment? }</code> body (amount must be &gt; 0) and returns:<br>
+      <code>{ "message": "&lt;opType&gt; applied", "dealId": 9001, "login": 123456, "amount": 50.00 }</code></p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/charge</span><span class="endpoint-desc">Generic charge/fee</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/commission</span><span class="endpoint-desc">Commission charge</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/commission/daily</span><span class="endpoint-desc">Daily commission charge</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/commission/monthly</span><span class="endpoint-desc">Monthly commission charge</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/interest</span><span class="endpoint-desc">Interest payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/dividend</span><span class="endpoint-desc">Dividend payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/dividend/franked</span><span class="endpoint-desc">Franked dividend payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/tax</span><span class="endpoint-desc">Tax charge</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/agent-commission</span><span class="endpoint-desc">Agent commission payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/agent-commission/daily</span><span class="endpoint-desc">Daily agent commission payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/agent-commission/monthly</span><span class="endpoint-desc">Monthly agent commission payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/balance/stop-out-compensation</span><span class="endpoint-desc">Stop-out compensation credit</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/balance/transfer</span>
+        <span class="endpoint-desc">Transfer between accounts</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>fromLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Source account</td></tr>
+          <tr><td>toLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Destination account</td></tr>
+          <tr><td>amount</td><td><span class="type-badge">double</span></td><td><span class="required-badge">required</span></td><td>Must be &gt; 0</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"fromLogin"</span>: <span class="num">111</span>, <span class="key">"toLogin"</span>: <span class="num">222</span>, <span class="key">"amount"</span>: <span class="num">100</span>, <span class="key">"withdrawDealId"</span>: <span class="num">9001</span>, <span class="key">"depositDealId"</span>: <span class="num">9002</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/balance/history</span>
+        <span class="endpoint-desc">Balance operation history</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td></td><td>Filter by account</td></tr>
+          <tr><td>opType</td><td><span class="type-badge">string</span></td><td></td><td>deposit / withdraw / credit / etc.</td></tr>
+          <tr><td>from</td><td><span class="type-badge">date</span></td><td></td><td>Start date</td></tr>
+          <tr><td>to</td><td><span class="type-badge">date</span></td><td></td><td>End date</td></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>500</td><td>Max records</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── BULK BALANCE ── -->
+  <div class="section" id="bulk-balance">
+    <div class="section-header">
+      <h2>Bulk Balance</h2>
+      <span class="section-tag">/api/bulk/balance</span>
+    </div>
+
+    <div class="info-box alert" style="margin-bottom:16px">
+      <h3>Dry Run</h3>
+      <p>Pass <code>"dryRun": true</code> to simulate the operation without executing it. Useful for previewing results on large batches.</p>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>Common request body</h3>
+      <pre>{ <span class="key">"items"</span>: [ { <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"amount"</span>: <span class="num">100.00</span>, <span class="key">"comment"</span>: <span class="str">"bonus Q2"</span> } ], <span class="key">"dryRun"</span>: <span class="bool">false</span> }</pre>
+      <p style="margin-top:8px">Common response: <code>{ op, dryRun, total, successCount, failedCount, totalAmount, results[] }</code></p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/deposit</span><span class="endpoint-desc">Bulk deposit</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/withdraw</span><span class="endpoint-desc">Bulk withdraw</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/credit</span><span class="endpoint-desc">Bulk credit</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/credit-remove</span><span class="endpoint-desc">Bulk credit removal</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/bonus</span><span class="endpoint-desc">Bulk bonus</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="info-box" style="margin:16px 0">
+      <h3>Extended finance operations (bulk)</h3>
+      <p>Same request/response shape as above (<code>{ items[], dryRun }</code> → <code>{ op, dryRun, total, successCount, failedCount, totalAmount, results[] }</code>). One endpoint per operation type:</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/charge</span><span class="endpoint-desc">Bulk generic charge/fee</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/commission</span><span class="endpoint-desc">Bulk commission charge</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/commission/daily</span><span class="endpoint-desc">Bulk daily commission</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/commission/monthly</span><span class="endpoint-desc">Bulk monthly commission</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/interest</span><span class="endpoint-desc">Bulk interest payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/dividend</span><span class="endpoint-desc">Bulk dividend payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/dividend/franked</span><span class="endpoint-desc">Bulk franked dividend payment</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/tax</span><span class="endpoint-desc">Bulk tax charge</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/agent-commission</span><span class="endpoint-desc">Bulk agent commission</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/agent-commission/daily</span><span class="endpoint-desc">Bulk daily agent commission</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/agent-commission/monthly</span><span class="endpoint-desc">Bulk monthly agent commission</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/bulk/balance/stop-out-compensation</span><span class="endpoint-desc">Bulk stop-out compensation</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/bulk/balance/fix-balance</span>
+        <span class="endpoint-desc">Set target balance</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <p style="font-size:13px;color:var(--muted);margin-top:12px">
+          Sets each account's balance to the specified <code>amount</code> (target), automatically depositing or withdrawing the difference. Skips accounts already at target.
+        </p>
+        <div class="params-title">Additional response fields</div>
+        <pre>{ <span class="key">"skippedCount"</span>: <span class="num">2</span>, ... }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/bulk/balance/transfer</span>
+        <span class="endpoint-desc">Bulk transfers</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"items"</span>: [ { <span class="key">"fromLogin"</span>: <span class="num">111</span>, <span class="key">"toLogin"</span>: <span class="num">222</span>, <span class="key">"amount"</span>: <span class="num">50</span>, <span class="key">"comment"</span>: <span class="str">"IB rebate"</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/bulk/balance/operations</span>
+        <span class="endpoint-desc">List available operations</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── BULK USER ── -->
+  <div class="section" id="bulk-user">
+    <div class="section-header">
+      <h2>Bulk User</h2>
+      <span class="section-tag">/api/bulk/user</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/bulk/user/leverage</span>
+        <span class="endpoint-desc">Bulk leverage update</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"items"</span>: [ { <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"leverage"</span>: <span class="num">200</span> } ], <span class="key">"dryRun"</span>: <span class="bool">false</span> }</pre>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px">Leverage range: 1–3000</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/bulk/user/group</span>
+        <span class="endpoint-desc">Bulk group change</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"items"</span>: [ { <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"group"</span>: <span class="str">"real_usd_vip"</span> } ], <span class="key">"dryRun"</span>: <span class="bool">false</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/bulk/user/password-reset</span>
+        <span class="endpoint-desc">Bulk password reset</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"items"</span>: [ { <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"password"</span>: <span class="str">"NewPass@1"</span>, <span class="key">"type"</span>: <span class="str">"main"</span> } ] }</pre>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px">type: <code>"main"</code> or <code>"investor"</code></p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/bulk/user/create</span>
+        <span class="endpoint-desc">Bulk user creation</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"users"</span>: [ { <span class="key">"login"</span>: <span class="num">200001</span>, <span class="key">"name"</span>: <span class="str">"Jane"</span>, <span class="key">"group"</span>: <span class="str">"real_usd"</span>, <span class="key">"masterPassword"</span>: <span class="str">"Pass@1"</span>, <span class="key">"investorPassword"</span>: <span class="str">"Inv@1"</span> } ], <span class="key">"dryRun"</span>: <span class="bool">false</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/bulk/user/operations</span>
+        <span class="endpoint-desc">List available operations</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── TRADE ── -->
+  <div class="section" id="trade">
+    <div class="section-header">
+      <h2>Trade</h2>
+      <span class="section-tag">/api/trade</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>Market order body</h3>
+      <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"volume"</span>: <span class="num">0.10</span>, <span class="key">"price"</span>: <span class="num">1.0850</span> }</pre>
+      <p style="margin-top:6px">volume: 0.01–500 · symbol max 32 chars</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/trade/buy</span><span class="endpoint-desc">Open market buy</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Buy order executed"</span>, <span class="key">"dealId"</span>: <span class="num">5501</span>, <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"volume"</span>: <span class="num">0.10</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/trade/sell</span><span class="endpoint-desc">Open market sell</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/trade/buy-limit</span><span class="endpoint-desc">Place buy-limit order</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body — price must be &gt; 0</div>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"orderId"</span>: <span class="num">7001</span>, <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"volume"</span>: <span class="num">0.10</span>, <span class="key">"price"</span>: <span class="num">1.0800</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/trade/sell-limit</span><span class="endpoint-desc">Place sell-limit order</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/trade/buy-stop</span><span class="endpoint-desc">Place buy-stop order</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/trade/sell-stop</span><span class="endpoint-desc">Place sell-stop order</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/trade/order</span>
+        <span class="endpoint-desc">Generic order (any type)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td>Account</td></tr>
+          <tr><td>symbol</td><td><span class="type-badge">string</span></td><td>e.g. EURUSD</td></tr>
+          <tr><td>volume</td><td><span class="type-badge">double</span></td><td>0.01–500</td></tr>
+          <tr><td>price</td><td><span class="type-badge">double</span></td><td>0 for market orders</td></tr>
+          <tr><td>orderType</td><td><span class="type-badge">string</span></td><td><code>OP_BUY</code> · <code>OP_SELL</code> · <code>OP_BUY_LIMIT</code> · <code>OP_SELL_LIMIT</code> · <code>OP_BUY_STOP</code> · <code>OP_SELL_STOP</code></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/trade/close</span>
+        <span class="endpoint-desc">Close open position</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"ticket"</span>: <span class="num">88001</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/trade/close-all</span>
+        <span class="endpoint-desc">Close all positions</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span> }</pre>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"totalPositions"</span>: <span class="num">3</span>, <span class="key">"successCount"</span>: <span class="num">3</span>, <span class="key">"results"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/trade/orders/<span class="param">{login}</span></span>
+        <span class="endpoint-desc">Pending orders for account</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"orders"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/trade/order/<span class="param">{ticket}</span></span>
+        <span class="endpoint-desc">Modify pending order price/SL/TP</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Account</td></tr>
+          <tr><td>symbol</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Order symbol</td></tr>
+          <tr><td>price</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>New order price</td></tr>
+          <tr><td>sl</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>New stop loss</td></tr>
+          <tr><td>tp</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>New take profit</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"ticket"</span>: <span class="num">7001</span>, <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"price"</span>: <span class="num">1.0820</span>, <span class="key">"sl"</span>: <span class="num">1.0750</span>, <span class="key">"tp"</span>: <span class="num">1.0950</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if order updates are unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/trade/order/<span class="param">{ticket}</span>/cancel</span>
+        <span class="endpoint-desc">Cancel a pending order</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span> }</pre>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"ticket"</span>: <span class="num">7001</span>, <span class="key">"login"</span>: <span class="num">123456</span> }</pre>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px">Moves the order to history as cancelled.</p>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if order cancellation is unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── POSITION ── -->
+  <div class="section" id="position">
+    <div class="section-header">
+      <h2>Position</h2>
+      <span class="section-tag">/api/position</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/position/<span class="param">{login}</span></span><span class="endpoint-desc">All open positions</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"positions"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/position/ticket/<span class="param">{ticket}</span></span><span class="endpoint-desc">Single position by ticket</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/position/<span class="param">{login}</span>/pnl</span><span class="endpoint-desc">Open P&amp;L totals</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"openPositions"</span>: <span class="num">3</span>, <span class="key">"totalProfit"</span>: <span class="num">45.50</span>, <span class="key">"totalSwap"</span>: <span class="num">-1.20</span>, <span class="key">"totalNet"</span>: <span class="num">44.30</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/position/<span class="param">{login}</span>/symbol/<span class="param">{symbol}</span></span><span class="endpoint-desc">Positions by symbol</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"count"</span>: <span class="num">1</span>, <span class="key">"positions"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span>
+        <span class="endpoint-path">/api/position/<span class="param">{ticket}</span></span>
+        <span class="endpoint-desc">Delete raw position record (admin)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"ticket"</span>: <span class="num">88001</span> }</pre>
+        <div class="info-box alert alert-danger" style="margin-top:12px">
+          <h3>Use with caution</h3>
+          <p>Deletes the raw position record from the server without placing a closing trade. For correcting erroneous records only — not for closing live positions (use <code>POST /api/trade/close</code> instead). Returns <code>501 Not Implemented</code> if unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── DEAL ── -->
+  <div class="section" id="deal">
+    <div class="section-header">
+      <h2>Deal</h2>
+      <span class="section-tag">/api/deal</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/deal/<span class="param">{login}</span>?days=<span class="param">30</span></span>
+        <span class="endpoint-desc">Deal history</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>days</td><td><span class="type-badge">int</span></td><td>30</td><td>Look-back days</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/deal/<span class="param">{login}</span>/today</span><span class="endpoint-desc">Today's deals</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/deal/<span class="param">{login}</span>/range?from=<span class="param">date</span>&amp;to=<span class="param">date</span></span>
+        <span class="endpoint-desc">Deals in date range</span>
+        <span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/deal/<span class="param">{login}</span>/summary?days=<span class="param">30</span></span>
+        <span class="endpoint-desc">Trading summary / stats</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"totalTrades"</span>: <span class="num">48</span>, <span class="key">"profitableTrades"</span>: <span class="num">30</span>, <span class="key">"winRatePercent"</span>: <span class="num">62.5</span>, <span class="key">"totalProfit"</span>: <span class="num">320.40</span>, <span class="key">"netProfit"</span>: <span class="num">305.10</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/deal/deal/<span class="param">{ticket}</span></span>
+        <span class="endpoint-desc">Modify a historical deal</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Account</td></tr>
+          <tr><td>fromUnix</td><td><span class="type-badge">long</span></td><td><span class="required-badge">required</span></td><td>History range start (unix seconds) used to locate the deal</td></tr>
+          <tr><td>toUnix</td><td><span class="type-badge">long</span></td><td><span class="required-badge">required</span></td><td>History range end (unix seconds)</td></tr>
+          <tr><td>profit</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>New profit value</td></tr>
+          <tr><td>commission</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>New commission value</td></tr>
+          <tr><td>comment</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>New comment</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"ticket"</span>: <span class="num">9001</span>, <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"profit"</span>: <span class="num">52.30</span>, <span class="key">"commission"</span>: <span class="num">-1.50</span>, <span class="key">"comment"</span>: <span class="str">"corrected"</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if deal updates are unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span>
+        <span class="endpoint-path">/api/deal/deal/<span class="param">{ticket}</span></span>
+        <span class="endpoint-desc">Delete deal by ticket</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>Use with caution</h3><p>Deletes the deal from the MT5 history. Not reversible.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/deal/batch-delete</span>
+        <span class="endpoint-desc">Delete multiple deals</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"tickets"</span>: [ <span class="num">9001</span>, <span class="num">9002</span>, <span class="num">9003</span> ] }</pre>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"total"</span>: <span class="num">3</span>, <span class="key">"successCount"</span>: <span class="num">3</span>, <span class="key">"failCount"</span>: <span class="num">0</span>, <span class="key">"results"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── SYMBOL ── -->
+  <div class="section" id="symbol">
+    <div class="section-header">
+      <h2>Symbol</h2>
+      <span class="section-tag">/api/symbol</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/symbol</span><span class="endpoint-desc">All symbols</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">150</span>, <span class="key">"symbols"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/symbol/<span class="param">{name}</span></span><span class="endpoint-desc">Symbol details</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/symbol/<span class="param">{name}</span>/tick</span><span class="endpoint-desc">Live bid/ask</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"bid"</span>: <span class="num">1.08491</span>, <span class="key">"ask"</span>: <span class="num">1.08502</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/symbol/total</span><span class="endpoint-desc">Total symbols configured</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"total"</span>: <span class="num">150</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/symbol/add</span>
+        <span class="endpoint-desc">Add or update a symbol (clone from source)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>name</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>New (or existing) symbol name</td></tr>
+          <tr><td>sourceSymbol</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Symbol whose settings are cloned</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"name"</span>: <span class="str">"EURUSD.m"</span>, <span class="key">"sourceSymbol"</span>: <span class="str">"EURUSD"</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if <code>SymbolAdd</code> is unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span>
+        <span class="endpoint-path">/api/symbol/<span class="param">{name}</span></span>
+        <span class="endpoint-desc">Delete a symbol</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"name"</span>: <span class="str">"EURUSD.m"</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if <code>SymbolDelete</code> is unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/symbol/ticks</span>
+        <span class="endpoint-desc">Batch live ticks</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body — array of symbol names</div>
+        <pre>[ <span class="str">"EURUSD"</span>, <span class="str">"GBPUSD"</span>, <span class="str">"XAUUSD"</span> ]</pre>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">3</span>, <span class="key">"ticks"</span>: [ { <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"bid"</span>: <span class="num">1.08491</span>, <span class="key">"ask"</span>: <span class="num">1.08502</span> }, ... ] }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── COPY TRADING ── -->
+  <div class="section" id="copytrading">
+    <div class="section-header">
+      <h2>Copy Trading</h2>
+      <span class="section-tag">/api/copytrading</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/copytrading/status</span><span class="endpoint-desc">Engine status</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"isRunning"</span>: <span class="bool">true</span>, <span class="key">"isPaused"</span>: <span class="bool">false</span>, <span class="key">"activeSubscriptions"</span>: <span class="num">12</span>, <span class="key">"totalCopiedTrades"</span>: <span class="num">340</span>, <span class="key">"mt5Connected"</span>: <span class="bool">true</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/copytrading/start</span><span class="endpoint-desc">Resume copy engine</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/copytrading/stop</span><span class="endpoint-desc">Pause copy engine</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/copytrading/subscriptions</span><span class="endpoint-desc">All subscriptions</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/copytrading/subscriptions/master/<span class="param">{masterLogin}</span></span><span class="endpoint-desc">By master</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/copytrading/subscriptions/follower/<span class="param">{followerLogin}</span></span><span class="endpoint-desc">By follower</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/copytrading/subscribe</span>
+        <span class="endpoint-desc">Create subscription</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>masterLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Master account</td></tr>
+          <tr><td>followerLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Follower account</td></tr>
+          <tr><td>copyMode</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td><code>"ratio"</code> (default) · <code>"fixed"</code> · <code>"equity"</code></td></tr>
+          <tr><td>lotMultiplier</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>0.01–100. Default 1.0</td></tr>
+          <tr><td>fixedLots</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>Used when copyMode=fixed. 0–100</td></tr>
+          <tr><td>maxLots</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>Cap per trade. 0–500</td></tr>
+          <tr><td>minLots</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>Floor per trade. Default 0.01</td></tr>
+          <tr><td>reverse</td><td><span class="type-badge">bool</span></td><td><span class="optional-badge">optional</span></td><td>Reverse copy direction</td></tr>
+          <tr><td>copySLTP</td><td><span class="type-badge">bool</span></td><td><span class="optional-badge">optional</span></td><td>Copy SL/TP. Default true</td></tr>
+          <tr><td>symbolFilter</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Comma-separated symbol whitelist. Max 500 chars</td></tr>
+          <tr><td>adminFeePercent</td><td><span class="type-badge">int</span></td><td><span class="optional-badge">optional</span></td><td>0–100. Default 50</td></tr>
+          <tr><td>instantFeePercent</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>0–100. Default 0</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/copytrading/subscriptions/<span class="param">{id}</span></span><span class="endpoint-desc">Update subscription</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"><p style="font-size:13px;color:var(--muted);margin-top:12px">Same fields as POST /subscribe, all optional.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span><span class="endpoint-path">/api/copytrading/subscriptions/<span class="param">{id}</span></span><span class="endpoint-desc">Remove subscription</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── ADMIN FEE ── -->
+  <div class="section" id="adminfee">
+    <div class="section-header">
+      <h2>Admin Fee</h2>
+      <span class="section-tag">/api/adminfee</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/adminfee/config</span><span class="endpoint-desc">Create config</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"masterLogin"</span>: <span class="num">100001</span>, <span class="key">"adminAccountLogin"</span>: <span class="num">999</span> }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/adminfee/configs</span><span class="endpoint-desc">All configs</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span><span class="endpoint-path">/api/adminfee/config/<span class="param">{id}</span></span><span class="endpoint-desc">Delete config</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/adminfee/categories</span>
+        <span class="endpoint-desc">Set follower fee categories</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"masterLogin"</span>: <span class="num">100001</span>, <span class="key">"adminFeePercent"</span>: <span class="num">50</span>, <span class="key">"followerLogins"</span>: [ <span class="num">200001</span>, <span class="num">200002</span> ] }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/adminfee/categories/<span class="param">{masterLogin}</span></span><span class="endpoint-desc">Get follower categories</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/adminfee/preview/<span class="param">{masterLogin}</span></span><span class="endpoint-desc">Preview settlement</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/adminfee/settle</span>
+        <span class="endpoint-desc">Execute settlement</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"masterLogin"</span>: <span class="num">0</span>, <span class="key">"dryRun"</span>: <span class="bool">false</span> }</pre>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px"><code>masterLogin: 0</code> settles all masters.</p>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/adminfee/logs</span><span class="endpoint-desc">Settlement logs</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>masterLogin</td><td><span class="type-badge">ulong</span></td><td>0 (all)</td><td>Filter by master</td></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>200</td><td>Max records</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/adminfee/logs/summary</span><span class="endpoint-desc">Monthly log summary</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── PERFORMANCE FEE ── -->
+  <div class="section" id="performancefee">
+    <div class="section-header">
+      <h2>Performance Fee</h2>
+      <span class="section-tag">/api/performancefee</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/performancefee/config</span>
+        <span class="endpoint-desc">Create config</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>masterLogin</td><td><span class="type-badge">ulong</span></td><td>Master account</td></tr>
+          <tr><td>followerLogin</td><td><span class="type-badge">ulong</span></td><td>Follower account</td></tr>
+          <tr><td>feePercent</td><td><span class="type-badge">double</span></td><td>0–100</td></tr>
+          <tr><td>schedule</td><td><span class="type-badge">string</span></td><td><code>"daily"</code> · <code>"weekly"</code> · <code>"monthly"</code></td></tr>
+          <tr><td>scheduleHour</td><td><span class="type-badge">int</span></td><td>0–23</td></tr>
+          <tr><td>scheduleDay</td><td><span class="type-badge">int</span></td><td>Day of week/month</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/performancefee/configs</span><span class="endpoint-desc">All configs</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/performancefee/config/<span class="param">{id}</span></span><span class="endpoint-desc">Single config</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/performancefee/config/<span class="param">{id}</span></span><span class="endpoint-desc">Update config</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span><span class="endpoint-path">/api/performancefee/config/<span class="param">{id}</span></span><span class="endpoint-desc">Delete config</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/performancefee/process/<span class="param">{id}</span></span>
+        <span class="endpoint-desc">Process settlement</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"dryRun"</span>: <span class="bool">false</span> }</pre>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"settled"</span>: <span class="bool">true</span>, <span class="key">"profit"</span>: <span class="num">450.00</span>, <span class="key">"fee"</span>: <span class="num">90.00</span>, <span class="key">"results"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/performancefee/logs?masterLogin=<span class="param">0</span>&amp;limit=<span class="param">200</span></span><span class="endpoint-desc">Fee logs</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/performancefee/logs/<span class="param">{masterLogin}</span></span><span class="endpoint-desc">Logs for master</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── INSTANT FEE ── -->
+  <div class="section" id="instantfee">
+    <div class="section-header">
+      <h2>Instant Fee</h2>
+      <span class="section-tag">/api/instantfee</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/instantfee/master/<span class="param">{masterLogin}</span>/setpercent?fee=<span class="param">{percent}</span></span>
+        <span class="endpoint-desc">Set instant fee %</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <p style="font-size:13px;color:var(--muted);margin-top:12px">fee range: 0–100. Applied to all this master's followers' trade profits.</p>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/instantfee/logs?limit=<span class="param">200</span></span><span class="endpoint-desc">All instant fee logs</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/instantfee/logs/master/<span class="param">{masterLogin}</span></span><span class="endpoint-desc">Logs by master</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/instantfee/logs/follower/<span class="param">{followerLogin}</span></span><span class="endpoint-desc">Logs by follower</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/instantfee/summary</span><span class="endpoint-desc">Summary by master</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── PROFIT FEE ── -->
+  <div class="section" id="profitfee">
+    <div class="section-header">
+      <h2>Profit Fee</h2>
+      <span class="section-tag">/api/profitfee</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/profitfee/groups</span><span class="endpoint-desc">MT5 groups with profit data</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/profitfee/accounts?group=<span class="param">{g}</span>&amp;from=<span class="param">yyyy-MM-dd</span>&amp;to=<span class="param">yyyy-MM-dd</span></span>
+        <span class="endpoint-desc">Accounts profit in range</span>
+        <span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/profitfee/deduct?group=<span class="param">{g}</span></span>
+        <span class="endpoint-desc">Deduct profit fee</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"from"</span>: <span class="str">"2026-05-01"</span>, <span class="key">"to"</span>: <span class="str">"2026-05-31"</span>, <span class="key">"feePercent"</span>: <span class="num">20</span>, <span class="key">"dryRun"</span>: <span class="bool">true</span> }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/profitfee/logs</span><span class="endpoint-desc">Deduction history</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Description</th></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td>Filter by group (optional)</td></tr>
+          <tr><td>from / to</td><td><span class="type-badge">date</span></td><td>Date range</td></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>Max 500</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── REPORT ── -->
+  <div class="section" id="report">
+    <div class="section-header">
+      <h2>Report</h2>
+      <span class="section-tag">/api/report</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/report/<span class="param">{login}</span>?days=<span class="param">30</span></span>
+        <span class="endpoint-desc">Account trading report</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"account"</span>: { ... }, <span class="key">"openPositions"</span>: <span class="num">3</span>, <span class="key">"closedTrades"</span>: <span class="num">48</span>, <span class="key">"symbolsTraded"</span>: [ ... ], <span class="key">"dailyPnL"</span>: [ ... ], <span class="key">"topSymbols"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/report/<span class="param">{login}</span>/export?format=<span class="param">{fmt}</span>&amp;days=<span class="param">30</span></span>
+        <span class="endpoint-desc">Export to Excel</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <p style="font-size:13px;color:var(--muted);margin-top:12px">Returns an Excel (.xlsx) file download. Content-Type: <code>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</code></p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/report/<span class="param">{login}</span>/history</span>
+        <span class="endpoint-desc">Paginated order history</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>from</td><td><span class="type-badge">date</span></td><td>to - 30d</td><td>Start date (yyyy-MM-dd)</td></tr>
+          <tr><td>to</td><td><span class="type-badge">date</span></td><td>now</td><td>End date (yyyy-MM-dd)</td></tr>
+          <tr><td>page</td><td><span class="type-badge">int</span></td><td>1</td><td>Page number (1-based)</td></tr>
+          <tr><td>pageSize</td><td><span class="type-badge">int</span></td><td>50</td><td>Items per page</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"from"</span>: <span class="str">"2026-05-12T00:00:00Z"</span>, <span class="key">"to"</span>: <span class="str">"2026-06-11T00:00:00Z"</span>, <span class="key">"page"</span>: <span class="num">1</span>, <span class="key">"pageSize"</span>: <span class="num">50</span>, <span class="key">"total"</span>: <span class="num">213</span>, <span class="key">"items"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/report/dealer/request/<span class="param">{id}</span></span>
+        <span class="endpoint-desc">Dealer request result</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <p style="font-size:13px;color:var(--muted);margin-top:6px">Looks up the result of a previously submitted dealer request by its request ID.</p>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if dealer request lookup is unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/report/server-time</span><span class="endpoint-desc">MT5 server time</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"serverTime"</span>: <span class="str">"2026-06-11T14:32:01Z"</span>, <span class="key">"localTime"</span>: <span class="str">"2026-06-11T14:32:01"</span>, <span class="key">"utcTime"</span>: <span class="str">"2026-06-11T14:32:01Z"</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/report/export/xlsx?from=<span class="param">date</span>&amp;to=<span class="param">date</span>&amp;sheets=<span class="param">perf,instant,profit,admin,copy,balance</span></span>
+        <span class="endpoint-desc">Export combined fee/trading sheets</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>from</td><td><span class="type-badge">date</span></td><td>1 month ago</td><td>Start date (yyyy-MM-dd), inclusive</td></tr>
+          <tr><td>to</td><td><span class="type-badge">date</span></td><td>today</td><td>End date (yyyy-MM-dd), inclusive</td></tr>
+          <tr><td>sheets</td><td><span class="type-badge">string</span></td><td>all</td><td>Comma-separated keys: <code>perf</code>, <code>instant</code>, <code>profit</code>, <code>admin</code>, <code>copy</code>, <code>balance</code></td></tr>
+        </table>
+        <p style="font-size:13px;color:var(--muted);margin-top:6px">Returns an Excel (.xlsx) workbook — one sheet per requested key (Performance Fees, Instant Fees, Profit Fee Deductions, Admin Fee Settlements, Copy Trade Logs, Balance Operations), each with a totals row. Content-Type: <code>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</code></p>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── RISK ANALYSIS ── -->
+  <div class="section" id="riskanalysis">
+    <div class="section-header">
+      <h2>Risk Analysis</h2>
+      <span class="section-tag">/api/riskanalysis</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/riskanalysis/<span class="param">{login}</span>/summary</span>
+        <span class="endpoint-desc">Robot / scalping analysis</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>days</td><td><span class="type-badge">int</span></td><td>30</td><td>Look-back window</td></tr>
+          <tr><td>maxDurationSec</td><td><span class="type-badge">int</span></td><td>120</td><td>Max analysis time (ms)</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"robot"</span>: { <span class="key">"score"</span>: <span class="num">0.82</span>, ... }, <span class="key">"scalping"</span>: { <span class="key">"avgHoldSec"</span>: <span class="num">14</span>, ... }, <span class="key">"analysis"</span>: { ... } }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/riskanalysis/bulk?logins=<span class="param">111,222,333</span>&amp;days=<span class="param">14</span></span>
+        <span class="endpoint-desc">Bulk risk analysis</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Description</th></tr>
+          <tr><td>logins</td><td><span class="type-badge">string</span></td><td>Comma-separated login list</td></tr>
+          <tr><td>days</td><td><span class="type-badge">int</span></td><td>Look-back window (default 14)</td></tr>
+          <tr><td>includeAll</td><td><span class="type-badge">bool</span></td><td>Include all accounts in group</td></tr>
+          <tr><td>maxDurationSec</td><td><span class="type-badge">int</span></td><td>Timeout per account</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── HEALTH ── -->
+  <div class="section" id="health">
+    <div class="section-header">
+      <h2>Health &amp; System</h2>
+      <span class="section-tag">/api/health</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health</span><span class="endpoint-desc">Service health</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"status"</span>: <span class="str">"OK"</span>, <span class="key">"timestamp"</span>: <span class="str">"2026-06-01T10:00:00Z"</span>, <span class="key">"uptime"</span>: <span class="str">"2d 4h 30m"</span> }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health/ping</span><span class="endpoint-desc">Liveness probe</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"><pre><span class="str">"pong"</span></pre></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health/mt5</span><span class="endpoint-desc">MT5 connection status</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"connected"</span>: <span class="bool">true</span>, <span class="key">"server"</span>: <span class="str">"155.133.11.133:443"</span>, <span class="key">"login"</span>: <span class="num">7777</span>, <span class="key">"copyEngine"</span>: { ... } }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health/time</span><span class="endpoint-desc">Server time</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"utc"</span>: <span class="str">"2026-06-01T10:00:00Z"</span>, <span class="key">"local"</span>: <span class="str">"2026-06-01T13:00:00"</span>, <span class="key">"timezone"</span>: <span class="str">"Asia/Dubai"</span> }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/health/reconnect</span>
+        <span class="endpoint-desc">Reconnect to MT5</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body — all optional (uses appsettings defaults)</div>
+        <pre>{ <span class="key">"server"</span>: <span class="str">"155.133.11.133:443"</span>, <span class="key">"login"</span>: <span class="num">7777</span>, <span class="key">"password"</span>: <span class="str">"..."</span> }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/health/disconnect</span><span class="endpoint-desc">Disconnect from MT5</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health/enums</span><span class="endpoint-desc">Trade action enums</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"tradeActions"</span>: [ ... ], <span class="key">"orderTypes"</span>: [ ... ], <span class="key">"fillTypes"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health/api-methods?filter=<span class="param">{q}</span></span><span class="endpoint-desc">Browse API methods</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health/tick/<span class="param">{symbol}</span></span><span class="endpoint-desc">Quick price check</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/health/info</span><span class="endpoint-desc">App info (dev only)</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ── TENANT ── -->
+  <div class="section" id="tenant">
+    <div class="section-header">
+      <h2>Tenant Management</h2>
+      <span class="section-tag">/api/tenants</span>
+    </div>
+    <div class="info-box alert alert-danger" style="margin-bottom:16px">
+      <h3>Admin Only</h3>
+      <p>All tenant endpoints require <code>X-Admin-Key</code> header, not the standard API key.</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/tenants/plans</span><span class="endpoint-desc">Available plans</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>[ { <span class="key">"id"</span>: <span class="str">"pro"</span>, <span class="key">"name"</span>: <span class="str">"Pro"</span>, <span class="key">"priceUsd"</span>: <span class="num">99</span>, <span class="key">"monthlyLimit"</span>: <span class="num">50000</span> } ]</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/tenants?status=<span class="param">{s}</span>&amp;plan=<span class="param">{p}</span>&amp;limit=<span class="param">200</span></span>
+        <span class="endpoint-desc">List tenants</span>
+        <span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/tenants/<span class="param">{id}</span></span><span class="endpoint-desc">Get tenant</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/tenants</span>
+        <span class="endpoint-desc">Create tenant</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>name</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Tenant name</td></tr>
+          <tr><td>email</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Contact email</td></tr>
+          <tr><td>planId</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Plan ID from /plans</td></tr>
+          <tr><td>company</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td></td></tr>
+          <tr><td>monthlyLimit</td><td><span class="type-badge">int</span></td><td><span class="optional-badge">optional</span></td><td>Override plan limit</td></tr>
+          <tr><td>allowedGroups</td><td><span class="type-badge">string[]</span></td><td><span class="optional-badge">optional</span></td><td>Whitelisted MT5 groups</td></tr>
+          <tr><td>blockedEndpoints</td><td><span class="type-badge">string[]</span></td><td><span class="optional-badge">optional</span></td><td>Endpoints to deny</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Tenant created"</span>, <span class="key">"tenant"</span>: { ... }, <span class="key">"apiKey"</span>: <span class="str">"K-xxxxxxxx"</span> }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/tenants/<span class="param">{id}</span></span><span class="endpoint-desc">Update tenant</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span><span class="endpoint-path">/api/tenants/<span class="param">{id}</span></span><span class="endpoint-desc">Delete tenant</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/tenants/<span class="param">{id}</span>/usage</span><span class="endpoint-desc">Monthly API usage</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"month"</span>: <span class="str">"2026-06"</span>, <span class="key">"totalCalls"</span>: <span class="num">1240</span>, <span class="key">"failedCalls"</span>: <span class="num">3</span>, <span class="key">"lastCalled"</span>: <span class="str">"2026-06-01T09:55:00Z"</span> }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/tenants/<span class="param">{id}</span>/reset-key</span><span class="endpoint-desc">Rotate API key</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"API key rotated"</span>, <span class="key">"newApiKey"</span>: <span class="str">"K-xxxxxxxx"</span> }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── MULTI-BROKER ── -->
+  <div class="section" id="multibroker">
+    <div class="section-header">
+      <h2>Multi-Broker Copy</h2>
+      <span class="section-tag">/api/multibrokercopy</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/multibrokercopy/brokers/available</span><span class="endpoint-desc">Available brokers</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">3</span>, <span class="key">"data"</span>: [ { <span class="key">"brokerId"</span>: <span class="str">"broker_a"</span>, <span class="key">"brokerName"</span>: <span class="str">"Broker A"</span>, <span class="key">"isActive"</span>: <span class="bool">true</span> } ] }</pre>
+      </div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/multibrokercopy/brokers/<span class="param">{brokerId}</span></span><span class="endpoint-desc">Broker details</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/multibrokercopy/brokers/health/status</span><span class="endpoint-desc">All brokers health</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/multibrokercopy/brokers/<span class="param">{brokerId}</span>/test-connection</span>
+        <span class="endpoint-desc">Test broker credentials</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"login"</span>: <span class="str">"123456"</span>, <span class="key">"password"</span>: <span class="str">"Pass@1"</span>, <span class="key">"server"</span>: <span class="str">"broker.example.com"</span>, <span class="key">"port"</span>: <span class="num">443</span> }</pre>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"connected"</span>: <span class="bool">true</span>, <span class="key">"message"</span>: <span class="str">"Connection successful"</span> }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── LEADERBOARD ── -->
+  <div class="section" id="leaderboard">
+    <div class="section-header">
+      <h2>Leaderboard</h2>
+      <span class="section-tag">/api/leaderboard</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/leaderboard?group=<span class="param">name</span>&amp;logins=<span class="param">csv</span>&amp;metric=<span class="param">profit</span>&amp;period=<span class="param">monthly</span>&amp;limit=<span class="param">20</span></span>
+        <span class="endpoint-desc">Top traders ranking</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td>—</td><td>Scan all accounts in this MT5 group. Provide this or <code>logins</code></td></tr>
+          <tr><td>logins</td><td><span class="type-badge">string</span></td><td>—</td><td>Comma-separated login list (alternative to <code>group</code>)</td></tr>
+          <tr><td>metric</td><td><span class="type-badge">string</span></td><td>profit</td><td><code>profit</code> · <code>winrate</code> · <code>equity</code> · <code>trades</code></td></tr>
+          <tr><td>period</td><td><span class="type-badge">string</span></td><td>monthly</td><td><code>weekly</code> · <code>monthly</code> · <code>quarterly</code> · <code>alltime</code></td></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>20</td><td>Max entries returned</td></tr>
+          <tr><td>exclude_demo</td><td><span class="type-badge">bool</span></td><td>true</td><td>Exclude accounts whose group name contains "demo"</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"metric"</span>: <span class="str">"profit"</span>, <span class="key">"period"</span>: <span class="str">"monthly"</span>, <span class="key">"days"</span>: <span class="num">30</span>, <span class="key">"count"</span>: <span class="num">20</span>, <span class="key">"scanned"</span>: <span class="num">116</span>, <span class="key">"board"</span>: [ { <span class="key">"rank"</span>: <span class="num">1</span>, <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"name"</span>: <span class="str">"John Doe"</span>, <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>, <span class="key">"netProfit"</span>: <span class="num">2450.30</span>, <span class="key">"trades"</span>: <span class="num">48</span>, <span class="key">"winRate"</span>: <span class="num">62.5</span>, <span class="key">"balance"</span>: <span class="num">10500.00</span> }, ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/leaderboard/rank/<span class="param">{login}</span>?metric=<span class="param">profit</span>&amp;period=<span class="param">monthly</span></span>
+        <span class="endpoint-desc">Account's rank within its group</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>, <span class="key">"metric"</span>: <span class="str">"profit"</span>, <span class="key">"period"</span>: <span class="str">"monthly"</span>, <span class="key">"rank"</span>: <span class="num">5</span>, <span class="key">"total"</span>: <span class="num">116</span>, <span class="key">"value"</span>: <span class="num">340.20</span> }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── MARGIN ── -->
+  <div class="section" id="margin">
+    <div class="section-header">
+      <h2>Margin</h2>
+      <span class="section-tag">/api/margin</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>About</h3>
+      <p>Margin level = Equity / Margin × 100%. These endpoints scan accounts in a group (or a comma-separated <code>logins</code> list) for accounts at risk, in margin call, or facing stop-out.</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/margin/at-risk?group=<span class="param">name</span>&amp;logins=<span class="param">csv</span>&amp;level=<span class="param">150</span>&amp;limit=<span class="param">200</span></span>
+        <span class="endpoint-desc">Accounts below a margin-level threshold</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td>—</td><td>Scan all accounts in this MT5 group. Provide this or <code>logins</code></td></tr>
+          <tr><td>logins</td><td><span class="type-badge">string</span></td><td>—</td><td>Comma-separated login list</td></tr>
+          <tr><td>level</td><td><span class="type-badge">double</span></td><td>150</td><td>Margin level % threshold</td></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>200</td><td>Max accounts returned</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"threshold"</span>: <span class="num">150</span>, <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"scanned"</span>: <span class="num">116</span>, <span class="key">"accounts"</span>: [ { <span class="key">"login"</span>: <span class="num">123456</span>, <span class="key">"name"</span>: <span class="str">"John Doe"</span>, <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>, <span class="key">"balance"</span>: <span class="num">500.00</span>, <span class="key">"equity"</span>: <span class="num">420.00</span>, <span class="key">"margin"</span>: <span class="num">400.00</span>, <span class="key">"marginFree"</span>: <span class="num">20.00</span>, <span class="key">"marginLevel"</span>: <span class="num">105.0</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/margin/calls?group=<span class="param">name</span>&amp;logins=<span class="param">csv</span>&amp;limit=<span class="param">200</span></span>
+        <span class="endpoint-desc">Accounts in margin call (level &lt; 100%)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"><p style="font-size:13px;color:var(--muted);margin-top:12px">Shortcut for <code>/at-risk</code> with <code>level=100</code>. Same response shape.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/margin/stopout-risk?group=<span class="param">name</span>&amp;logins=<span class="param">csv</span>&amp;level=<span class="param">50</span>&amp;limit=<span class="param">200</span></span>
+        <span class="endpoint-desc">Accounts near stop-out (level &lt; 50%)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"><p style="font-size:13px;color:var(--muted);margin-top:12px">Shortcut for <code>/at-risk</code> with a configurable <code>level</code> (default 50). Same response shape.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/margin/summary?group=<span class="param">name</span></span>
+        <span class="endpoint-desc">Margin health summary for a group</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>group</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>MT5 group name</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"group"</span>: <span class="str">"real\\GroupA"</span>, <span class="key">"total"</span>: <span class="num">116</span>, <span class="key">"healthy"</span>: <span class="num">100</span>, <span class="key">"warning"</span>: <span class="num">10</span>, <span class="key">"marginCall"</span>: <span class="num">4</span>, <span class="key">"stopoutRisk"</span>: <span class="num">2</span>, <span class="key">"noMargin"</span>: <span class="num">0</span> }</pre>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px"><code>warning</code>: 100–150% · <code>marginCall</code>: &lt; 100% · <code>stopoutRisk</code>: &lt; 50% · <code>noMargin</code>: no open positions</p>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── CHART ── -->
+  <div class="section" id="chart">
+    <div class="section-header">
+      <h2>Chart</h2>
+      <span class="section-tag">/api/chart</span>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/chart/<span class="param">{symbol}</span>?from=<span class="param">date</span>&amp;to=<span class="param">date</span>&amp;count=<span class="param">200</span></span>
+        <span class="endpoint-desc">OHLCV bars for a symbol</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>from</td><td><span class="type-badge">date</span></td><td>to - 30d</td><td>Range start</td></tr>
+          <tr><td>to</td><td><span class="type-badge">date</span></td><td>now</td><td>Range end</td></tr>
+          <tr><td>count</td><td><span class="type-badge">int</span></td><td>200</td><td>Max bars returned (most recent)</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"from"</span>: <span class="str">"2026-05-12T00:00:00Z"</span>, <span class="key">"to"</span>: <span class="str">"2026-06-11T00:00:00Z"</span>, <span class="key">"count"</span>: <span class="num">200</span>, <span class="key">"bars"</span>: [ { <span class="key">"time"</span>: <span class="str">"2026-06-10T23:00:00Z"</span>, <span class="key">"open"</span>: <span class="num">1.0840</span>, <span class="key">"high"</span>: <span class="num">1.0855</span>, <span class="key">"low"</span>: <span class="num">1.0838</span>, <span class="key">"close"</span>: <span class="num">1.0849</span>, <span class="key">"volume"</span>: <span class="num">1542</span> }, ... ] }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>Note</h3><p>Returns an empty <code>bars</code> array with a <code>note</code> field if the MT5 SDK on this server doesn't support tick-chart requests or no data exists for the range.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/chart/<span class="param">{symbol}</span>/last?count=<span class="param">100</span>&amp;days=<span class="param">30</span></span>
+        <span class="endpoint-desc">Last N bars (convenience shortcut)</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>count</td><td><span class="type-badge">int</span></td><td>100</td><td>Max bars returned (most recent)</td></tr>
+          <tr><td>days</td><td><span class="type-badge">int</span></td><td>30</td><td>Look-back window to fetch from</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"count"</span>: <span class="num">100</span>, <span class="key">"bars"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── COMMUNICATION ── -->
+  <div class="section" id="communication">
+    <div class="section-header">
+      <h2>Communication</h2>
+      <span class="section-tag">/api/communication</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>About</h3>
+      <p>Internal MT5 mail and news broadcast to clients via the Manager API.</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/communication/mail/send</span>
+        <span class="endpoint-desc">Send internal mail to an account</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>toLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Recipient account</td></tr>
+          <tr><td>subject</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Mail subject</td></tr>
+          <tr><td>message</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Mail body</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"toLogin"</span>: <span class="num">123456</span>, <span class="key">"subject"</span>: <span class="str">"Account Notice"</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if <code>MailSend</code> is unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/communication/news/send</span>
+        <span class="endpoint-desc">Broadcast a news item to clients</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>subject</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>News headline</td></tr>
+          <tr><td>body</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>News content</td></tr>
+          <tr><td>category</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Default <code>"general"</code></td></tr>
+          <tr><td>language</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Default <code>"EN"</code></td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"success"</span>: <span class="bool">true</span>, <span class="key">"subject"</span>: <span class="str">"Server Maintenance"</span>, <span class="key">"category"</span>: <span class="str">"general"</span>, <span class="key">"language"</span>: <span class="str">"EN"</span> }</pre>
+        <div class="info-box alert alert-warn" style="margin-top:12px">
+          <h3>SDK availability</h3><p>Returns <code>501 Not Implemented</code> if <code>NewsSend</code> is unsupported by this SDK build.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── WEBHOOK ── -->
+  <div class="section" id="webhook">
+    <div class="section-header">
+      <h2>Webhook</h2>
+      <span class="section-tag">/api/webhook</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>About</h3>
+      <p>Tenant-scoped webhook subscriptions. Events are queued and delivered asynchronously with retries by <code>WebhookDeliveryService</code>. Secrets are write-only — responses include <code>hasSecret</code> instead of the raw value.</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/webhook</span><span class="endpoint-desc">List webhooks for the current tenant</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"webhooks"</span>: [ { <span class="key">"id"</span>: <span class="num">1</span>, <span class="key">"tenantId"</span>: <span class="num">1</span>, <span class="key">"url"</span>: <span class="str">"https://example.com/hook"</span>, <span class="key">"events"</span>: [ <span class="str">"trade.opened"</span>, <span class="str">"trade.closed"</span> ], <span class="key">"hasSecret"</span>: <span class="bool">true</span>, <span class="key">"isActive"</span>: <span class="bool">true</span>, <span class="key">"maxRetries"</span>: <span class="num">3</span>, <span class="key">"createdAt"</span>: <span class="str">"2026-05-01T00:00:00Z"</span>, <span class="key">"updatedAt"</span>: <span class="null">null</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/webhook/<span class="param">{id}</span></span><span class="endpoint-desc">Get a single webhook</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/webhook</span>
+        <span class="endpoint-desc">Create a webhook</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>url</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Must be a valid URL</td></tr>
+          <tr><td>events</td><td><span class="type-badge">string[]</span></td><td><span class="required-badge">required</span></td><td>At least 1. See valid event types below</td></tr>
+          <tr><td>secret</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>HMAC signing secret for delivered payloads</td></tr>
+          <tr><td>maxRetries</td><td><span class="type-badge">int</span></td><td><span class="optional-badge">optional</span></td><td>0–10. Default 3</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Webhook created"</span>, <span class="key">"webhook"</span>: { ... } }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span>
+        <span class="endpoint-path">/api/webhook/<span class="param">{id}</span></span>
+        <span class="endpoint-desc">Update a webhook</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body — all fields optional</div>
+        <table><tr><th>Field</th><th>Type</th><th>Description</th></tr>
+          <tr><td>url</td><td><span class="type-badge">string</span></td><td>Valid URL</td></tr>
+          <tr><td>events</td><td><span class="type-badge">string[]</span></td><td>Replaces the full event list</td></tr>
+          <tr><td>secret</td><td><span class="type-badge">string</span></td><td>Replaces the signing secret</td></tr>
+          <tr><td>isActive</td><td><span class="type-badge">bool</span></td><td>Enable/disable delivery</td></tr>
+          <tr><td>maxRetries</td><td><span class="type-badge">int</span></td><td>0–10</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Webhook updated"</span>, <span class="key">"webhook"</span>: { ... } }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span><span class="endpoint-path">/api/webhook/<span class="param">{id}</span></span><span class="endpoint-desc">Delete a webhook</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Webhook deleted"</span>, <span class="key">"id"</span>: <span class="num">1</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span><span class="endpoint-path">/api/webhook/<span class="param">{id}</span>/test</span><span class="endpoint-desc">Send a test ping event</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Test event queued for delivery"</span>, <span class="key">"webhookId"</span>: <span class="num">1</span>, <span class="key">"url"</span>: <span class="str">"https://example.com/hook"</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/webhook/<span class="param">{id}</span>/deliveries?limit=<span class="param">50</span></span>
+        <span class="endpoint-desc">Recent delivery attempts</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"webhookId"</span>: <span class="num">1</span>, <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"deliveries"</span>: [ { <span class="key">"id"</span>: <span class="num">10</span>, <span class="key">"eventType"</span>: <span class="str">"trade.opened"</span>, <span class="key">"status"</span>: <span class="str">"delivered"</span>, <span class="key">"attempts"</span>: <span class="num">1</span>, <span class="key">"lastStatusCode"</span>: <span class="num">200</span>, <span class="key">"lastError"</span>: <span class="null">null</span>, <span class="key">"createdAt"</span>: <span class="str">"2026-06-11T10:00:00Z"</span>, <span class="key">"deliveredAt"</span>: <span class="str">"2026-06-11T10:00:01Z"</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/webhook/events</span><span class="endpoint-desc">List valid event types</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"events"</span>: [ <span class="str">"trade.opened"</span>, <span class="str">"trade.closed"</span>, <span class="str">"balance.changed"</span>, <span class="str">"margin.warning"</span>, <span class="str">"margin.stopout"</span>, <span class="str">"account.created"</span>, <span class="str">"account.deleted"</span>, <span class="str">"subscription.created"</span>, <span class="str">"subscription.deleted"</span> ] }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── IB REBATES ── -->
+  <div class="section" id="ib">
+    <div class="section-header">
+      <h2>IB Rebates</h2>
+      <span class="section-tag">/api/ib</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>About</h3>
+      <p>Introducing-broker configuration, client linking, traded-volume lookup, and rebate payouts (deposited as a credit/balance op to the IB's MT5 account).</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/ib/configs</span><span class="endpoint-desc">List IB configs</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"configs"</span>: [ { <span class="key">"id"</span>: <span class="num">1</span>, <span class="key">"ibLogin"</span>: <span class="num">100001</span>, <span class="key">"ibName"</span>: <span class="str">"Acme Partners"</span>, <span class="key">"rebatePerLot"</span>: <span class="num">5.0</span>, <span class="key">"restrictToGroup"</span>: <span class="null">null</span>, <span class="key">"notes"</span>: <span class="null">null</span>, <span class="key">"isActive"</span>: <span class="bool">true</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/ib/configs/<span class="param">{id}</span></span><span class="endpoint-desc">Get a single IB config</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/ib/configs</span>
+        <span class="endpoint-desc">Create an IB config</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>ibLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>IB's MT5 account (receives rebates)</td></tr>
+          <tr><td>ibName</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Display name</td></tr>
+          <tr><td>rebatePerLot</td><td><span class="type-badge">double</span></td><td><span class="optional-badge">optional</span></td><td>0–1,000,000. Rebate amount per traded lot</td></tr>
+          <tr><td>restrictToGroup</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Limit attribution to clients in this group</td></tr>
+          <tr><td>notes</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Free-text notes</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"IB config created"</span>, <span class="key">"config"</span>: { ... } }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method PUT">PUT</span><span class="endpoint-path">/api/ib/configs/<span class="param">{id}</span></span><span class="endpoint-desc">Update an IB config</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body"><p style="font-size:13px;color:var(--muted);margin-top:12px">Same body fields as <code>POST /configs</code> (ibLogin is not changed).</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span><span class="endpoint-path">/api/ib/configs/<span class="param">{id}</span></span><span class="endpoint-desc">Delete an IB config</span><span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/ib/link</span>
+        <span class="endpoint-desc">Link a client account to an IB</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <pre>{ <span class="key">"ibLogin"</span>: <span class="num">100001</span>, <span class="key">"clientLogin"</span>: <span class="num">200001</span> }</pre>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Client linked to IB"</span>, <span class="key">"ibLogin"</span>: <span class="num">100001</span>, <span class="key">"clientLogin"</span>: <span class="num">200001</span> }</pre>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px">Returns <code>409 Conflict</code> if the link already exists.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method DELETE">DELETE</span>
+        <span class="endpoint-path">/api/ib/link?ibLogin=<span class="param">100001</span>&amp;clientLogin=<span class="param">200001</span></span>
+        <span class="endpoint-desc">Remove an IB → client link</span>
+        <span class="chevron">▶</span>
+      </div><div class="endpoint-body"></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/ib/<span class="param">{ibLogin}</span>/clients</span>
+        <span class="endpoint-desc">List clients linked to an IB</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"ibLogin"</span>: <span class="num">100001</span>, <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"clients"</span>: [ { <span class="key">"clientLogin"</span>: <span class="num">200001</span>, <span class="key">"linkedAt"</span>: <span class="str">"2026-05-01T00:00:00Z"</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/ib/<span class="param">{login}</span>/volume?from=<span class="param">date</span>&amp;to=<span class="param">date</span></span>
+        <span class="endpoint-desc">Traded volume (rebate basis) for a client</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>from</td><td><span class="type-badge">date</span></td><td>to - 30d</td><td>Range start</td></tr>
+          <tr><td>to</td><td><span class="type-badge">date</span></td><td>now</td><td>Range end</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"login"</span>: <span class="num">200001</span>, <span class="key">"from"</span>: <span class="str">"2026-05-12T00:00:00Z"</span>, <span class="key">"to"</span>: <span class="str">"2026-06-11T00:00:00Z"</span>, <span class="key">"totalLots"</span>: <span class="num">12.5</span>, <span class="key">"totalTrades"</span>: <span class="num">48</span>, <span class="key">"totalProfit"</span>: <span class="num">320.40</span>, <span class="key">"bySymbol"</span>: [ { <span class="key">"symbol"</span>: <span class="str">"EURUSD"</span>, <span class="key">"lots"</span>: <span class="num">8.0</span>, <span class="key">"trades"</span>: <span class="num">30</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method POST">POST</span>
+        <span class="endpoint-path">/api/ib/rebate</span>
+        <span class="endpoint-desc">Pay a rebate to the IB account</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Body</div>
+        <table><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr>
+          <tr><td>ibLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Must have an active IB config</td></tr>
+          <tr><td>clientLogin</td><td><span class="type-badge">ulong</span></td><td><span class="required-badge">required</span></td><td>Client whose volume generated the rebate</td></tr>
+          <tr><td>symbol</td><td><span class="type-badge">string</span></td><td><span class="required-badge">required</span></td><td>Symbol traded</td></tr>
+          <tr><td>volume</td><td><span class="type-badge">double</span></td><td><span class="required-badge">required</span></td><td>0.01–1,000,000 lots</td></tr>
+          <tr><td>comment</td><td><span class="type-badge">string</span></td><td><span class="optional-badge">optional</span></td><td>Defaults to an auto-generated comment</td></tr>
+        </table>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px">Rebate amount = <code>volume × config.rebatePerLot</code>, deposited to <code>ibLogin</code>.</p>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"message"</span>: <span class="str">"Rebate paid"</span>, <span class="key">"ibLogin"</span>: <span class="num">100001</span>, <span class="key">"clientLogin"</span>: <span class="num">200001</span>, <span class="key">"amount"</span>: <span class="num">62.50</span>, <span class="key">"dealId"</span>: <span class="num">9101</span> }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/ib/logs?ibLogin=<span class="param">0</span>&amp;clientLogin=<span class="param">0</span>&amp;from=<span class="param">date</span>&amp;to=<span class="param">date</span>&amp;limit=<span class="param">200</span></span>
+        <span class="endpoint-desc">Rebate payment logs</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">10</span>, <span class="key">"totalRebate"</span>: <span class="num">625.00</span>, <span class="key">"logs"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span><span class="endpoint-path">/api/ib/summary</span><span class="endpoint-desc">Per-IB volume &amp; rebate summary</span><span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"summary"</span>: [ { <span class="key">"ibLogin"</span>: <span class="num">100001</span>, <span class="key">"totalVolume"</span>: <span class="num">125.0</span>, <span class="key">"totalRebate"</span>: <span class="num">625.00</span>, <span class="key">"tradeCount"</span>: <span class="num">10</span> } ] }</pre>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── AUDIT ── -->
+  <div class="section" id="audit">
+    <div class="section-header">
+      <h2>Audit</h2>
+      <span class="section-tag">/api/audit</span>
+    </div>
+
+    <div class="info-box" style="margin-bottom:16px">
+      <h3>About</h3>
+      <p>Read-only access to the admin action audit log. All POST/PUT/PATCH/DELETE API calls are recorded automatically by <code>ApiActivityLogFilter</code>.</p>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/audit?method=<span class="param">POST</span>&amp;endpoint=<span class="param">text</span>&amp;ip=<span class="param">ip</span>&amp;status=<span class="param">200</span>&amp;from=<span class="param">date</span>&amp;to=<span class="param">date</span>&amp;limit=<span class="param">200</span></span>
+        <span class="endpoint-desc">Query the admin action log</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>method</td><td><span class="type-badge">string</span></td><td>—</td><td>Exact HTTP method (e.g. <code>POST</code>)</td></tr>
+          <tr><td>endpoint</td><td><span class="type-badge">string</span></td><td>—</td><td>Substring match against the endpoint path</td></tr>
+          <tr><td>ip</td><td><span class="type-badge">string</span></td><td>—</td><td>Exact client IP match</td></tr>
+          <tr><td>status</td><td><span class="type-badge">int</span></td><td>—</td><td>Exact HTTP status code</td></tr>
+          <tr><td>from</td><td><span class="type-badge">date</span></td><td>—</td><td>Start date</td></tr>
+          <tr><td>to</td><td><span class="type-badge">date</span></td><td>—</td><td>End date (inclusive)</td></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>200</td><td>Max records (capped at 1000)</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">2</span>, <span class="key">"logs"</span>: [ { <span class="key">"id"</span>: <span class="num">501</span>, <span class="key">"timestamp"</span>: <span class="str">"2026-06-11T10:00:00Z"</span>, <span class="key">"method"</span>: <span class="str">"POST"</span>, <span class="key">"endpoint"</span>: <span class="str">"/api/balance/deposit"</span>, <span class="key">"statusCode"</span>: <span class="num">200</span>, <span class="key">"ipAddress"</span>: <span class="str">"10.0.0.5"</span>, <span class="key">"requestBody"</span>: <span class="str">"{...}"</span>, <span class="key">"responseSummary"</span>: <span class="str">"deposit applied"</span> } ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/audit/balance?login=<span class="param">0</span>&amp;opType=<span class="param">deposit</span>&amp;from=<span class="param">date</span>&amp;to=<span class="param">date</span>&amp;limit=<span class="param">200</span></span>
+        <span class="endpoint-desc">Balance-operation audit log</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Query Parameters</div>
+        <table><tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>login</td><td><span class="type-badge">ulong</span></td><td>—</td><td>Filter by account</td></tr>
+          <tr><td>opType</td><td><span class="type-badge">string</span></td><td>—</td><td>Filter by operation type (e.g. <code>deposit</code>, <code>commission</code>)</td></tr>
+          <tr><td>from</td><td><span class="type-badge">date</span></td><td>—</td><td>Start date</td></tr>
+          <tr><td>to</td><td><span class="type-badge">date</span></td><td>—</td><td>End date (inclusive)</td></tr>
+          <tr><td>limit</td><td><span class="type-badge">int</span></td><td>200</td><td>Max records (capped at 2000)</td></tr>
+        </table>
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"count"</span>: <span class="num">3</span>, <span class="key">"totalAmount"</span>: <span class="num">450.00</span>, <span class="key">"logs"</span>: [ ... ] }</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="endpoint-header" onclick="toggle(this)">
+        <span class="method GET">GET</span>
+        <span class="endpoint-path">/api/audit/balance/summary?from=<span class="param">date</span>&amp;to=<span class="param">date</span></span>
+        <span class="endpoint-desc">Balance ops grouped by type</span>
+        <span class="chevron">▶</span>
+      </div>
+      <div class="endpoint-body">
+        <div class="params-title">Response</div>
+        <pre>{ <span class="key">"from"</span>: <span class="null">null</span>, <span class="key">"to"</span>: <span class="null">null</span>, <span class="key">"summary"</span>: [ { <span class="key">"operation"</span>: <span class="str">"deposit"</span>, <span class="key">"count"</span>: <span class="num">120</span>, <span class="key">"totalAmount"</span>: <span class="num">54000.00</span> }, { <span class="key">"operation"</span>: <span class="str">"commission"</span>, <span class="key">"count"</span>: <span class="num">340</span>, <span class="key">"totalAmount"</span>: <span class="num">-1200.00</span> } ] }</pre>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+function toggle(header) {
+  const body = header.nextElementSibling;
+  header.classList.toggle('open');
+  body.classList.toggle('open');
+}
+function scrollTo(id) {
+  document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+  document.querySelectorAll('.sidebar-link').forEach(l => l.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+}
+// Highlight active section on scroll
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      const id = e.target.id;
+      document.querySelectorAll('.sidebar-link').forEach(l => l.classList.remove('active'));
+      const link = document.querySelector(`.sidebar-link[onclick*="'${id}'"]`);
+      if (link) link.classList.add('active');
+    }
+  });
+}, { threshold: 0.3 });
+document.querySelectorAll('.section').forEach(s => observer.observe(s));
+</script>
+</body>
+</html>

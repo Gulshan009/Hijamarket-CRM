@@ -96,13 +96,16 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<PerformanceFeeServ
 builder.Services.AddHostedService<MT5ReconnectService>();
 
 // Multi-Broker support
-using Microsoft.Extensions.DependencyInjection;
 builder.Services.AddScoped<MT5WebAPI.Services.Brokers.IBrokerRegistry, MT5WebAPI.Services.Brokers.BrokerRegistry>();
 builder.Services.AddScoped<MT5WebAPI.Services.Brokers.MT5BrokerProvider>();
 builder.Services.AddScoped<MT5WebAPI.Services.Brokers.MT4BrokerProvider>();
 builder.Services.AddScoped<MT5WebAPI.Services.Brokers.InteractiveBrokerProvider>();
 builder.Services.AddScoped<MT5WebAPI.Services.Brokers.OandaBrokerProvider>();
 builder.Services.AddScoped<MT5WebAPI.Services.Brokers.AlpacaBrokerProvider>();
+
+// Webhook delivery background service
+builder.Services.AddHttpClient("webhook");
+builder.Services.AddHostedService<WebhookDeliveryService>();
 
 // ═══════════════════════════════════════════════════════════
 // APP
@@ -287,6 +290,19 @@ using (var scope = app.Services.CreateScope())
     db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_iflog_follower ON InstantFeeLogs(FollowerLogin);");
     db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_iflog_time     ON InstantFeeLogs(ProcessedAt DESC);");
 
+    // ── Account archive/cleanup ───────────────────────────────────────────
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ArchivedAccounts (
+            Id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            Login          INTEGER NOT NULL UNIQUE,
+            [Group]        TEXT    NOT NULL DEFAULT '',
+            Reason         TEXT    NULL,
+            ArchivedBy     TEXT    NULL,
+            PreviousRights INTEGER NOT NULL DEFAULT 0,
+            ArchivedAt     TEXT    NOT NULL DEFAULT (datetime('now'))
+        )");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_archived_login ON ArchivedAccounts(Login);");
+
     // ── Multi-Broker Copy Trading ────────────────────────────────────────
     db.Database.ExecuteSqlRaw(@"
         CREATE TABLE IF NOT EXISTS MultiBrokerSubscriptions (
@@ -304,7 +320,7 @@ using (var scope = app.Services.CreateScope())
             FollowerPort                INTEGER NULL,
             SubscriptionName            TEXT    NULL,
             SymbolMappingJson           TEXT    NULL,
-            ParametersJson              TEXT    NOT NULL DEFAULT '{}',
+            ParametersJson              TEXT    NOT NULL DEFAULT '{{}}',
             IsActive                    INTEGER NOT NULL DEFAULT 1,
             CreatedAt                   TEXT    NOT NULL DEFAULT (datetime('now')),
             UpdatedAt                   TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -345,6 +361,126 @@ using (var scope = app.Services.CreateScope())
     db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_cte_sub        ON CrossBrokerTradeEvents(SubscriptionId);");
     db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_cte_time       ON CrossBrokerTradeEvents(EventTime DESC);");
     db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_cte_success    ON CrossBrokerTradeEvents(Success);");
+
+    // ── Multi-Tenant API ─────────────────────────────────────────────────
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ApiTenants (
+            Id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+            Name                     TEXT    NOT NULL,
+            Email                    TEXT    NOT NULL,
+            Company                  TEXT    NULL,
+            ApiKeyHash               TEXT    NOT NULL,
+            PlanId                   TEXT    NOT NULL DEFAULT 'basic',
+            Status                   TEXT    NOT NULL DEFAULT 'active',
+            CustomAllowedEndpoints   TEXT    NULL,
+            BlockedEndpoints         TEXT    NULL,
+            AllowedGroups            TEXT    NULL,
+            MonthlyLimit             INTEGER NOT NULL DEFAULT 0,
+            CallsThisMonth           INTEGER NOT NULL DEFAULT 0,
+            PriceUsd                 REAL    NOT NULL DEFAULT 0,
+            Mt5Server                TEXT    NULL,
+            Mt5Login                 INTEGER NULL,
+            Notes                    TEXT    NULL,
+            AllowedIPs               TEXT    NULL,
+            RateLimitPerMinute       INTEGER NOT NULL DEFAULT 60,
+            ExpiresAt                TEXT    NULL,
+            BillingCycleStart        TEXT    NOT NULL DEFAULT (datetime('now')),
+            CreatedAt                TEXT    NOT NULL DEFAULT (datetime('now')),
+            UpdatedAt                TEXT    NOT NULL DEFAULT (datetime('now'))
+        )");
+    db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS idx_apitenants_email   ON ApiTenants(Email);");
+    db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS idx_apitenants_apikey  ON ApiTenants(ApiKeyHash);");
+
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ApiUsageLogs (
+            Id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            TenantId    INTEGER NOT NULL,
+            Endpoint    TEXT    NOT NULL,
+            Method      TEXT    NOT NULL,
+            StatusCode  INTEGER NOT NULL,
+            DurationMs  INTEGER NOT NULL,
+            IpAddress   TEXT    NULL,
+            CalledAt    TEXT    NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY(TenantId) REFERENCES ApiTenants(Id)
+        )");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_apiusage_tenant ON ApiUsageLogs(TenantId);");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_apiusage_called ON ApiUsageLogs(CalledAt DESC);");
+
+    // ── Webhooks ──────────────────────────────────────────────────────────
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS WebhookConfigs (
+            Id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            TenantId    INTEGER NOT NULL,
+            Url         TEXT    NOT NULL,
+            Events      TEXT    NOT NULL DEFAULT '[]',
+            Secret      TEXT    NULL,
+            IsActive    INTEGER NOT NULL DEFAULT 1,
+            MaxRetries  INTEGER NOT NULL DEFAULT 3,
+            CreatedAt   TEXT    NOT NULL DEFAULT (datetime('now')),
+            UpdatedAt   TEXT    NULL,
+            FOREIGN KEY(TenantId) REFERENCES ApiTenants(Id)
+        )");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_webhookcfg_tenant ON WebhookConfigs(TenantId);");
+
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS WebhookDeliveries (
+            Id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            WebhookId       INTEGER NOT NULL,
+            EventType       TEXT    NOT NULL,
+            Payload         TEXT    NOT NULL,
+            Status          TEXT    NOT NULL DEFAULT 'pending',
+            Attempts        INTEGER NOT NULL DEFAULT 0,
+            LastStatusCode  INTEGER NULL,
+            LastError       TEXT    NULL,
+            NextRetryAt     TEXT    NULL,
+            CreatedAt       TEXT    NOT NULL DEFAULT (datetime('now')),
+            DeliveredAt     TEXT    NULL,
+            FOREIGN KEY(WebhookId) REFERENCES WebhookConfigs(Id)
+        )");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_webhookdel_webhook ON WebhookDeliveries(WebhookId);");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_webhookdel_status  ON WebhookDeliveries(Status);");
+
+    // ── IB (Introducing Broker) Rebates ─────────────────────────────────
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS IbConfigs (
+            Id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            IbLogin         INTEGER NOT NULL,
+            IbName          TEXT    NULL,
+            RebatePerLot    REAL    NOT NULL DEFAULT 0,
+            RestrictToGroup TEXT    NULL,
+            Notes           TEXT    NULL,
+            IsActive        INTEGER NOT NULL DEFAULT 1
+        )");
+    db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS idx_ibconfig_login ON IbConfigs(IbLogin);");
+
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS IbClientLinks (
+            Id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            IbLogin      INTEGER NOT NULL,
+            ClientLogin  INTEGER NOT NULL,
+            LinkedAt     TEXT    NOT NULL DEFAULT (datetime('now'))
+        )");
+    db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS idx_ibclient_pair ON IbClientLinks(IbLogin, ClientLogin);");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_ibclient_client ON IbClientLinks(ClientLogin);");
+
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS IbRebateLogs (
+            Id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            IbLogin       INTEGER NOT NULL,
+            ClientLogin   INTEGER NOT NULL,
+            Symbol        TEXT    NOT NULL,
+            Volume        REAL    NOT NULL,
+            RebatePerLot  REAL    NOT NULL,
+            RebateAmount  REAL    NOT NULL,
+            Comment       TEXT    NULL,
+            DealId        INTEGER NULL,
+            Status        TEXT    NOT NULL DEFAULT 'ok',
+            ErrorMessage  TEXT    NULL,
+            PaidAt        TEXT    NOT NULL DEFAULT (datetime('now'))
+        )");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_ibrebate_ib     ON IbRebateLogs(IbLogin);");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_ibrebate_client ON IbRebateLogs(ClientLogin);");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_ibrebate_paid   ON IbRebateLogs(PaidAt DESC);");
 }
 
 // Swagger UI (available in all environments for API testing)

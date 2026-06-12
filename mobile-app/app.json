@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "HijaMarket",
+    "slug": "hijamarket-app",
+    "scheme": "hijamarket",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#f4f6f9",
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": {
+      "url": "https://u.expo.dev/0feee164-b971-4f51-86fa-d0f8a8608de6",
+      "fallbackToCacheTimeout": 0
+    },
+    "splash": {
+      "backgroundColor": "#ffffff",
+      "resizeMode": "contain",
+      "image": "./assets/splash-icon.png"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hijamarket.app"
+    },
+    "android": {
+      "package": "com.hijamarket.app",
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "backgroundColor": "#0a0d14",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#4f8cff"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID to unlock your account."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "0feee164-b971-4f51-86fa-d0f8a8608de6"
+      }
+    },
+    "owner": "albatross009"
+  }
+}

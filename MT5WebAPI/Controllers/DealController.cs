@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using MT5WebAPI.Models;
 using MT5WebAPI.Services;
 
 namespace MT5WebAPI.Controllers;
@@ -150,6 +151,29 @@ public class DealController : ControllerBase
         catch (Exception ex)
         {
             return StatusCode(500, new { success = false, error = ex.Message, ticket });
+        }
+    }
+
+    /// <summary>Modify a historical deal's profit/commission/comment fields</summary>
+    [HttpPut("deal/{ticket}")]
+    public IActionResult UpdateDeal(ulong ticket, [FromBody] UpdateDealRequest request)
+    {
+        try
+        {
+            _mt5.UpdateDeal(request.Login, ticket, request.FromUnix, request.ToUnix, request.Profit, request.Commission, request.Comment);
+            return Ok(new { success = true, ticket, login = request.Login, request.Profit, request.Commission, request.Comment });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
         }
     }
 

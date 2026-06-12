@@ -178,6 +178,85 @@ public class BalanceController : ControllerBase
         }
     }
 
+    // ─── Extended finance operations ───────────────────────────────────
+
+    private async Task<IActionResult> ApplyOp(string opType, BalanceRequest request, Func<ulong, double, string, ulong> op, string defaultComment)
+    {
+        if (request.Amount <= 0)
+            return BadRequest(new { message = "Amount must be positive" });
+        try
+        {
+            var dealId = op(request.Login, request.Amount, request.Comment ?? defaultComment);
+            await AuditAsync(opType, request.Login, request.Amount, dealId, request.Comment, "ok");
+            return Ok(new { message = $"{opType} applied", dealId, login = request.Login, amount = request.Amount });
+        }
+        catch (Exception ex)
+        {
+            await AuditAsync(opType, request.Login, request.Amount, 0, request.Comment, "failed", ex.Message);
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Apply a generic charge/fee to an account</summary>
+    [HttpPost("charge")]
+    public Task<IActionResult> Charge([FromBody] BalanceRequest request)
+        => ApplyOp("charge", request, _mt5.Charge, "API Charge");
+
+    /// <summary>Apply a commission charge to an account</summary>
+    [HttpPost("commission")]
+    public Task<IActionResult> Commission([FromBody] BalanceRequest request)
+        => ApplyOp("commission", request, _mt5.Commission, "API Commission");
+
+    /// <summary>Apply a daily commission charge to an account</summary>
+    [HttpPost("commission/daily")]
+    public Task<IActionResult> DailyCommission([FromBody] BalanceRequest request)
+        => ApplyOp("commission_daily", request, _mt5.DailyCommission, "Daily Commission");
+
+    /// <summary>Apply a monthly commission charge to an account</summary>
+    [HttpPost("commission/monthly")]
+    public Task<IActionResult> MonthlyCommission([FromBody] BalanceRequest request)
+        => ApplyOp("commission_monthly", request, _mt5.MonthlyCommission, "Monthly Commission");
+
+    /// <summary>Apply interest to an account</summary>
+    [HttpPost("interest")]
+    public Task<IActionResult> Interest([FromBody] BalanceRequest request)
+        => ApplyOp("interest", request, _mt5.Interest, "Interest");
+
+    /// <summary>Apply a dividend payment to an account</summary>
+    [HttpPost("dividend")]
+    public Task<IActionResult> Dividend([FromBody] BalanceRequest request)
+        => ApplyOp("dividend", request, _mt5.Dividend, "Dividend");
+
+    /// <summary>Apply a franked dividend payment to an account</summary>
+    [HttpPost("dividend/franked")]
+    public Task<IActionResult> DividendFranked([FromBody] BalanceRequest request)
+        => ApplyOp("dividend_franked", request, _mt5.DividendFranked, "Franked Dividend");
+
+    /// <summary>Apply a tax charge to an account</summary>
+    [HttpPost("tax")]
+    public Task<IActionResult> Tax([FromBody] BalanceRequest request)
+        => ApplyOp("tax", request, _mt5.Tax, "Tax");
+
+    /// <summary>Pay an agent commission</summary>
+    [HttpPost("agent-commission")]
+    public Task<IActionResult> AgentCommission([FromBody] BalanceRequest request)
+        => ApplyOp("agent_commission", request, _mt5.AgentCommission, "Agent Commission");
+
+    /// <summary>Pay a daily agent commission</summary>
+    [HttpPost("agent-commission/daily")]
+    public Task<IActionResult> AgentDailyCommission([FromBody] BalanceRequest request)
+        => ApplyOp("agent_commission_daily", request, _mt5.AgentDailyCommission, "Agent Daily Commission");
+
+    /// <summary>Pay a monthly agent commission</summary>
+    [HttpPost("agent-commission/monthly")]
+    public Task<IActionResult> AgentMonthlyCommission([FromBody] BalanceRequest request)
+        => ApplyOp("agent_commission_monthly", request, _mt5.AgentMonthlyCommission, "Agent Monthly Commission");
+
+    /// <summary>Apply a stop-out compensation credit to an account</summary>
+    [HttpPost("stop-out-compensation")]
+    public Task<IActionResult> StopOutCompensation([FromBody] BalanceRequest request)
+        => ApplyOp("stop_out_compensation", request, _mt5.StopOutCompensation, "Stop Out Compensation");
+
     // ─── Transfer ──────────────────────────────────────────────────────
 
     /// <summary>Transfer funds between two accounts</summary>

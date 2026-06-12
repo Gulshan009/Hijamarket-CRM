@@ -1,0 +1,16 @@
+# Files not needed by EAS Build (keeps the uploaded archive small/fast).
+node_modules/
+.expo/
+dist/
+dist-test/
+web-build/
+*.apk
+*.aab
+*.log
+
+# Nothing outside this app should be bundled
+../tools/
+../admin/
+../client/
+../ib/
+../MT5WebAPI/

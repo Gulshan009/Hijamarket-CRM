@@ -208,4 +208,57 @@ public class UserController : ControllerBase
             return StatusCode(500, new { error = ex.Message });
         }
     }
+
+    /// <summary>Validate a master/investor/API password for an account.</summary>
+    [HttpPost("{login}/check-password")]
+    public IActionResult CheckPassword(ulong login, [FromBody] CheckPasswordRequest req)
+    {
+        try
+        {
+            var type = req.Type?.ToLowerInvariant() switch
+            {
+                "investor" => CIMTUser.EnUsersPasswords.USER_PASS_INVESTOR,
+                "api" => CIMTUser.EnUsersPasswords.USER_PASS_API,
+                _ => CIMTUser.EnUsersPasswords.USER_PASS_MAIN,
+            };
+
+            var valid = _mt5.CheckPassword(login, req.Password, type);
+            return Ok(new { login, type = type.ToString(), valid });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Send a push notification to the account, falling back to internal mail if unsupported.</summary>
+    [HttpPost("{login}/notify")]
+    public IActionResult Notify(ulong login, [FromBody] NotifyRequest req)
+    {
+        try
+        {
+            var result = _mt5.SendPushNotification(login, req.Message, req.Subject);
+            return Ok(result);
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
 }

@@ -18,6 +18,14 @@ public class AppDbContext : DbContext
     public DbSet<ProfitFeeDeduction> ProfitFeeDeductions => Set<ProfitFeeDeduction>();
     public DbSet<BalanceOpLog> BalanceOpLogs => Set<BalanceOpLog>();
     public DbSet<InstantFeeLog> InstantFeeLogs => Set<InstantFeeLog>();
+    public DbSet<ArchivedAccount> ArchivedAccounts => Set<ArchivedAccount>();
+    public DbSet<ApiTenant> ApiTenants => Set<ApiTenant>();
+    public DbSet<ApiUsageLog> ApiUsageLogs => Set<ApiUsageLog>();
+    public DbSet<WebhookConfig> WebhookConfigs => Set<WebhookConfig>();
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+    public DbSet<IbConfig> IbConfigs => Set<IbConfig>();
+    public DbSet<IbClientLink> IbClientLinks => Set<IbClientLink>();
+    public DbSet<IbRebateLog> IbRebateLogs => Set<IbRebateLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -111,6 +119,66 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.FollowerLogin);
             e.HasIndex(x => x.ProcessedAt);
             e.Property(x => x.ProcessedAt).HasDefaultValueSql("datetime('now')");
+        });
+
+        modelBuilder.Entity<ArchivedAccount>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Login).IsUnique();
+            e.Property(x => x.ArchivedAt).HasDefaultValueSql("datetime('now')");
+        });
+
+        modelBuilder.Entity<ApiTenant>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasIndex(x => x.ApiKeyHash).IsUnique();
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("datetime('now')");
+        });
+
+        modelBuilder.Entity<ApiUsageLog>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.TenantId);
+            e.HasIndex(x => x.CalledAt);
+            e.Property(x => x.CalledAt).HasDefaultValueSql("datetime('now')");
+        });
+
+        modelBuilder.Entity<WebhookConfig>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.TenantId);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("datetime('now')");
+        });
+
+        modelBuilder.Entity<WebhookDelivery>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.WebhookId);
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("datetime('now')");
+        });
+
+        modelBuilder.Entity<IbConfig>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.IbLogin).IsUnique();
+        });
+
+        modelBuilder.Entity<IbClientLink>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.IbLogin, x.ClientLogin }).IsUnique();
+            e.Property(x => x.LinkedAt).HasDefaultValueSql("datetime('now')");
+        });
+
+        modelBuilder.Entity<IbRebateLog>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.IbLogin);
+            e.HasIndex(x => x.ClientLogin);
+            e.HasIndex(x => x.PaidAt);
+            e.Property(x => x.PaidAt).HasDefaultValueSql("datetime('now')");
         });
     }
 }
@@ -513,4 +581,164 @@ public class InstantFeeLog
 
     public string? Notes { get; set; }
     public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// CRM-side record of an MT5 account that has been "archived" (disabled + flagged).
+/// MT5 itself has no archive concept — archiving sets the account's rights to
+/// disabled/read-only and records the action here so it can be reversed.
+/// </summary>
+public class ArchivedAccount
+{
+    public long Id { get; set; }
+    public ulong Login { get; set; }
+    public string Group { get; set; } = "";
+    public string? Reason { get; set; }
+    public string? ArchivedBy { get; set; }
+
+    /// <summary>Rights bitmask the account had before archiving, so it can be restored.</summary>
+    public ulong PreviousRights { get; set; }
+
+    public DateTime ArchivedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// A multi-tenant API customer — issued an API key to access the manager API
+/// under a metered plan (basic/pro/trading/enterprise + add-ons).
+/// </summary>
+public class ApiTenant
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string? Company { get; set; }
+
+    /// <summary>SHA-256 hash of the raw API key (the raw key is never stored).</summary>
+    public string ApiKeyHash { get; set; } = "";
+
+    /// <summary>"basic" | "pro" | "trading" | "enterprise", optionally combined with "+copytrade" / "+risk".</summary>
+    public string PlanId { get; set; } = "basic";
+
+    /// <summary>"active" | "suspended" | "cancelled".</summary>
+    public string Status { get; set; } = "active";
+
+    /// <summary>JSON array of extra allowed endpoint patterns, e.g. ["GET /api/leaderboard"].</summary>
+    public string? CustomAllowedEndpoints { get; set; }
+
+    /// <summary>JSON array of denied endpoint patterns.</summary>
+    public string? BlockedEndpoints { get; set; }
+
+    /// <summary>JSON array of MT5 group name patterns this tenant is restricted to.</summary>
+    public string? AllowedGroups { get; set; }
+
+    /// <summary>-1 = unlimited.</summary>
+    public int MonthlyLimit { get; set; }
+    public int CallsThisMonth { get; set; }
+    public decimal PriceUsd { get; set; }
+
+    public string? Mt5Server { get; set; }
+    public ulong? Mt5Login { get; set; }
+    public string? Notes { get; set; }
+
+    /// <summary>JSON array of allowed IPs/CIDRs. Null = allow all.</summary>
+    public string? AllowedIPs { get; set; }
+    public int RateLimitPerMinute { get; set; }
+
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime BillingCycleStart { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Per-call usage log for a tenant, used for billing and analytics.</summary>
+public class ApiUsageLog
+{
+    public long Id { get; set; }
+    public int TenantId { get; set; }
+    public string Endpoint { get; set; } = "";
+    public string Method { get; set; } = "";
+    public int StatusCode { get; set; }
+    public int DurationMs { get; set; }
+    public string? IpAddress { get; set; }
+    public DateTime CalledAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>A registered webhook endpoint for a tenant, subscribed to one or more event types.</summary>
+public class WebhookConfig
+{
+    public int Id { get; set; }
+    public int TenantId { get; set; }
+    public string Url { get; set; } = "";
+
+    /// <summary>JSON array of subscribed event type strings (or ["*"] for all).</summary>
+    public string Events { get; set; } = "[]";
+
+    /// <summary>HMAC-SHA256 signing secret, sent as X-Webhook-Signature header.</summary>
+    public string? Secret { get; set; }
+    public bool IsActive { get; set; } = true;
+    public int MaxRetries { get; set; } = 3;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAt { get; set; }
+}
+
+/// <summary>A single webhook delivery attempt (queued/retried by WebhookDeliveryService).</summary>
+public class WebhookDelivery
+{
+    public int Id { get; set; }
+    public int WebhookId { get; set; }
+    public string EventType { get; set; } = "";
+    public string Payload { get; set; } = "";
+
+    /// <summary>"pending" | "delivered" | "abandoned".</summary>
+    public string Status { get; set; } = "pending";
+    public int Attempts { get; set; }
+    public int? LastStatusCode { get; set; }
+    public string? LastError { get; set; }
+    public DateTime? NextRetryAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? DeliveredAt { get; set; }
+}
+
+/// <summary>Introducing-broker rebate configuration.</summary>
+public class IbConfig
+{
+    public int Id { get; set; }
+    public ulong IbLogin { get; set; }
+    public string? IbName { get; set; }
+
+    /// <summary>Rebate amount paid per traded lot.</summary>
+    public double RebatePerLot { get; set; }
+
+    /// <summary>Optional MT5 group restriction for rebate-eligible clients.</summary>
+    public string? RestrictToGroup { get; set; }
+    public string? Notes { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>Links a client account to the IB that referred them, for rebate attribution.</summary>
+public class IbClientLink
+{
+    public int Id { get; set; }
+    public ulong IbLogin { get; set; }
+    public ulong ClientLogin { get; set; }
+    public DateTime LinkedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Record of a rebate payment made to an IB based on a client's traded volume.</summary>
+public class IbRebateLog
+{
+    public long Id { get; set; }
+    public ulong IbLogin { get; set; }
+    public ulong ClientLogin { get; set; }
+    public string Symbol { get; set; } = "";
+    public double Volume { get; set; }
+    public double RebatePerLot { get; set; }
+    public double RebateAmount { get; set; }
+    public string? Comment { get; set; }
+    public ulong? DealId { get; set; }
+
+    /// <summary>"ok" | "failed".</summary>
+    public string Status { get; set; } = "ok";
+    public string? ErrorMessage { get; set; }
+    public DateTime PaidAt { get; set; } = DateTime.UtcNow;
 }

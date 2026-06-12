@@ -139,6 +139,52 @@ public class TradeController : ControllerBase
         }
     }
 
+    /// <summary>Modify a pending order's price, SL and/or TP</summary>
+    [HttpPut("order/{ticket}")]
+    public IActionResult UpdateOrder(ulong ticket, [FromBody] UpdateOrderRequest request)
+    {
+        try
+        {
+            _mt5.UpdateOrder(request.Login, ticket, request.Symbol, request.Price, request.Sl, request.Tp);
+            return Ok(new { success = true, ticket, login = request.Login, request.Price, request.Sl, request.Tp });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Cancel a pending order (moves it to history as cancelled)</summary>
+    [HttpPost("order/{ticket}/cancel")]
+    public IActionResult CancelOrder(ulong ticket, [FromBody] CancelOrderRequest request)
+    {
+        try
+        {
+            _mt5.CancelOrder(request.Login, ticket, request.Symbol);
+            return Ok(new { success = true, ticket, login = request.Login });
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
     /// <summary>Get pending orders for an account</summary>
     [HttpGet("orders/{login}")]
     public IActionResult GetOrders(ulong login)

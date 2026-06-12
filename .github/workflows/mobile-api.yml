@@ -1,0 +1,37 @@
+name: Mobile API (PHP)
+
+on:
+  push:
+    paths: ['admin/mobile-api/**', '.github/workflows/mobile-api.yml']
+  pull_request:
+    paths: ['admin/mobile-api/**']
+
+jobs:
+  lint:
+    name: PHP lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, curl, json
+          tools: none
+
+      - name: Syntax-check every PHP file
+        run: |
+          set -e
+          fail=0
+          while IFS= read -r f; do
+            php -l "$f" > /dev/null || fail=1
+          done < <(find admin/mobile-api -name '*.php')
+          if [ "$fail" -ne 0 ]; then echo "::error::PHP syntax errors found"; exit 1; fi
+          echo "All mobile-api PHP files pass php -l"
+
+      # When a PHPUnit suite is added under admin/mobile-api/tests, enable:
+      # - run: composer install --no-interaction --prefer-dist
+      #   working-directory: admin/mobile-api
+      # - run: ./vendor/bin/phpunit
+      #   working-directory: admin/mobile-api

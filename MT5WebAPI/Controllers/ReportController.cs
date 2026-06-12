@@ -120,6 +120,54 @@ public class ReportController : ControllerBase
         }
     }
 
+    /// <summary>Get a paginated page of historical (completed/cancelled) orders for an account</summary>
+    [HttpGet("{login}/history")]
+    public IActionResult GetHistoryPaged(ulong login, [FromQuery] string? from = null, [FromQuery] string? to = null,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
+    {
+        try
+        {
+            var dtTo = to != null && DateTime.TryParse(to, out var t) ? t : DateTime.UtcNow;
+            var dtFrom = from != null && DateTime.TryParse(from, out var f) ? f : dtTo.AddDays(-30);
+
+            var fromUnix = new DateTimeOffset(DateTime.SpecifyKind(dtFrom, DateTimeKind.Utc)).ToUnixTimeSeconds();
+            var toUnix = new DateTimeOffset(DateTime.SpecifyKind(dtTo, DateTimeKind.Utc)).ToUnixTimeSeconds();
+
+            var (total, items) = _mt5.GetHistoryPaged(login, fromUnix, toUnix, page, pageSize);
+            return Ok(new { login, from = dtFrom, to = dtTo, page, pageSize, total, items });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Look up the result of a previously submitted dealer request by its request ID</summary>
+    [HttpGet("dealer/request/{id}")]
+    public IActionResult GetDealerRequestResult(uint id)
+    {
+        try
+        {
+            return Ok(_mt5.GetDealerRequestResult(id));
+        }
+        catch (NotSupportedException ex)
+        {
+            return StatusCode(501, new { error = ex.Message });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
     /// <summary>Get server time</summary>
     [HttpGet("server-time")]
     public IActionResult GetServerTime()

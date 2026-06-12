@@ -1,0 +1,7 @@
+PHP: PHP 8.2.27 (cli) (built: Dec 17 2024 14:38:53) (NTS Visual C++ 2019 x64)
+MySQL: C:\tools\mysql\current\bin\mysql.exe  Ver 9.6.0 for Win64 on x86_64 (MySQL Community Server - GPL)
+Node: v24.13.1
+dotnet SDK: 10.0.103
+Java: openjdk version "21.0.9" 2025-10-21 LTS
+PHP path: /c/tools/php82/php
+MySQL bin: /c/tools/mysql/current/bin
