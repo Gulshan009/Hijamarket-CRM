@@ -81,6 +81,7 @@ $router->post('/v1/client/copytrading/subscribe',     [ClientController::class, 
 $router->post('/v1/client/copytrading/{id}/cancel',   [ClientController::class, 'copyCancel'],       $client);
 $router->get ('/v1/client/copytrading/provider',      [ClientController::class, 'providerStatus'],   $client);
 $router->post('/v1/client/copytrading/become-provider',[ClientController::class, 'becomeProvider'],  $client);
+$router->get ('/v1/client/copytrading/followers',     [ClientController::class, 'copyFollowers'],    $client);
 // Engagement: loyalty/rewards, contests, academy
 $router->get ('/v1/client/loyalty',                   [RewardsController::class, 'loyalty'],         $client);
 $router->get ('/v1/client/rewards',                   [RewardsController::class, 'rewards'],         $client);
@@ -149,6 +150,14 @@ $router->get ('/v1/client/ib/rates',                  [ClientController::class, 
 $router->get ('/v1/client/ib/activity',               [ClientController::class, 'ibActivity'],       $client);
 $router->get ('/v1/client/ib/materials',              [ClientController::class, 'ibMaterials'],      $client);
 $router->get ('/v1/client/ib/reports',                [ClientController::class, 'ibReports'],        $client);
+$router->get ('/v1/client/ib/tree',                   [ClientController::class, 'ibTree'],           $client);
+$router->get ('/v1/client/ib/dashboard',              [ClientController::class, 'ibDashboard'],      $client);
+$router->get ('/v1/client/ib/ib-clients',             [ClientController::class, 'ibClients'],        $client);
+$router->get ('/v1/client/ib/wallet',                 [ClientController::class, 'ibWallet'],         $client);
+$router->get ('/v1/client/ib/ib-profile',             [ClientController::class, 'ibProfile'],        $client);
+$router->put ('/v1/client/ib/ib-profile',             [ClientController::class, 'ibUpdateProfile'],  $client);
+$router->get ('/v1/client/ib/ib-notifications',       [ClientController::class, 'ibNotifications'],  $client);
+$router->post('/v1/client/ib/ib-notifications/{id}/read', [ClientController::class, 'ibMarkNotification'], $client);
 $router->get ('/v1/client/transfers',                 [ClientController::class, 'transferHistory'],  $client);
 
 // ── IB ──────────────────────────────────────────────────────────────────────────
@@ -159,6 +168,19 @@ $router->get ('/v1/ib/wallet',       [IbController::class, 'wallet'],           
 $router->get ('/v1/ib/withdrawals',  [IbController::class, 'withdrawals'],      $ib);
 $router->post('/v1/ib/withdrawals',  [IbController::class, 'createWithdrawal'], $ib);
 $router->get ('/v1/ib/links',        [IbController::class, 'links'],            $ib);
+$router->get ('/v1/ib/network',                 [IbController::class, 'network'],          $ib);
+$router->get ('/v1/ib/tree',                    [IbController::class, 'tree'],             $ib);
+$router->post('/v1/ib/links',                   [IbController::class, 'createLink'],       $ib);
+$router->post('/v1/ib/links/{id}/toggle',       [IbController::class, 'toggleLink'],       $ib);
+$router->get ('/v1/ib/rates',                    [IbController::class, 'rates'],            $ib);
+$router->get ('/v1/ib/activity',                [IbController::class, 'activity'],         $ib);
+$router->get ('/v1/ib/materials',               [IbController::class, 'materials'],        $ib);
+$router->get ('/v1/ib/reports',                 [IbController::class, 'reports'],          $ib);
+$router->get ('/v1/ib/profile',                 [IbController::class, 'profile'],          $ib);
+$router->put ('/v1/ib/profile',                 [IbController::class, 'updateProfile'],    $ib);
+$router->get ('/v1/ib/notifications',           [IbController::class, 'notifications'],    $ib);
+$router->post('/v1/ib/notifications/{id}/read', [IbController::class, 'markNotification'], $ib);
+$router->get ('/v1/ib/calendar',                [NewsController::class, 'calendar'],       $ib);
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
 $router->get ('/v1/admin/overview',                  [AdminController::class, 'overview'],          $admin);

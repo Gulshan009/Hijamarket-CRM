@@ -13,6 +13,7 @@ declare(strict_types=1);
 use Api\Core\{Request, Router, Response};
 
 require_once __DIR__ . '/../../config.php';
+require_once __DIR__ . '/../../includes/action_journal.php';
 
 // ── PSR-4-ish autoloader for the Api\ namespace ───────────────────────────────
 spl_autoload_register(function (string $class): void {

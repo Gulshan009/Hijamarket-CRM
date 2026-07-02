@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/auth/AuthContext';
 import { I18nProvider } from './src/i18n';
+import { ThemeProvider, useTheme } from './src/ThemeContext';
 import RootNavigator from './src/navigation/RootNavigator';
 import { configureNotifications } from './src/push';
 import ErrorBoundary from './src/components/ErrorBoundary';
@@ -11,6 +12,17 @@ import { track } from './src/analytics';
 import OfflineBanner from './src/components/OfflineBanner';
 
 initSentry();
+
+function AppBody() {
+  const { isLight } = useTheme();
+  return (
+    <AuthProvider>
+      <StatusBar style={isLight ? 'dark' : 'light'} />
+      <OfflineBanner />
+      <RootNavigator />
+    </AuthProvider>
+  );
+}
 
 export default function App() {
   useEffect(() => {
@@ -22,11 +34,9 @@ export default function App() {
     <ErrorBoundary>
       <SafeAreaProvider>
         <I18nProvider>
-          <AuthProvider>
-            <StatusBar style="dark" />
-            <OfflineBanner />
-            <RootNavigator />
-          </AuthProvider>
+          <ThemeProvider>
+            <AppBody />
+          </ThemeProvider>
         </I18nProvider>
       </SafeAreaProvider>
     </ErrorBoundary>

@@ -11,8 +11,14 @@ $msg = $msgType = '';
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $act = $_POST['action']??'';
     if ($act==='update_ib') {
+        $prevIbStatus = dbVal("SELECT status FROM crm_ibs WHERE id=?", [$id]);
+        $newIbStatus  = $_POST['status'] ?? 'pending';
         dbAffect("UPDATE crm_ibs SET name=?,phone=?,country=?,global_lot_rate=?,commission_type='lot',status=?,notes=? WHERE id=?",
-            [trim($_POST['name']??''),trim($_POST['phone']??''),trim($_POST['country']??''),(float)($_POST['global_lot_rate']??0),$_POST['status']??'pending',trim($_POST['notes']??''),$id]);
+            [trim($_POST['name']??''),trim($_POST['phone']??''),trim($_POST['country']??''),(float)($_POST['global_lot_rate']??0),$newIbStatus,trim($_POST['notes']??''),$id]);
+        // Flag the IB to see their commission structure popup on next login
+        if ($newIbStatus === 'active' && $prevIbStatus !== 'active') {
+            try { dbAffect("UPDATE crm_ibs SET show_commission_popup=1 WHERE id=?", [$id]); } catch(\Throwable $_e){}
+        }
         $msg='IB updated.'; $msgType='success';
     } elseif ($act==='pay_commission') {
         $wId = (int)($_POST['wid']??0);

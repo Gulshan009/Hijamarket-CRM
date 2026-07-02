@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Modal, Platform, Alert,
 } from 'react-native';
@@ -7,7 +7,8 @@ import { Feather } from '@expo/vector-icons';
 import { Field, Button, Loader, Empty, ErrorState } from '../../components/ui';
 import { api } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const num = (...keys) => (o) => { for (const k of keys) if (o && o[k] != null) return Number(o[k]); return 0; };
 const pProfit = num('profit', 'Profit');
@@ -22,6 +23,8 @@ const pAction = (o) => String(o.action || o.Action || '').toLowerCase();
 
 /** Open positions + pending orders for one account, with live P&L and actions. */
 export default function PositionsScreen({ route, navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const login = route.params?.login;
   const { data, loading, error, refreshing, refetch } = useFetch(`/client/accounts/${login}/positions`);
   const { data: ordersData, refetch: refetchOrders } = useFetch(`/client/accounts/${login}/orders`);
@@ -143,6 +146,8 @@ export default function PositionsScreen({ route, navigation }) {
 }
 
 function Px({ lbl, v }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={{ flex: 1 }}>
       <Text style={st.pxLbl}>{lbl}</Text>
@@ -172,6 +177,8 @@ async function cancelOrder(login, ticket, refetch) {
 }
 
 function ActionSheet({ sheet, login, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const pos = sheet?.pos;
   const type = sheet?.type;
   const [vol, setVol] = useState('');
@@ -240,7 +247,7 @@ function ActionSheet({ sheet, login, onClose, onDone }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   hero: { backgroundColor: colors.navy, borderRadius: radius.lg, padding: space.lg },
   heroLbl: { color: '#9fb0cc', fontSize: 12, fontWeight: '600' },
@@ -250,9 +257,9 @@ const st = StyleSheet.create({
   tradeBtnRow: { flexDirection: 'row', marginTop: space.md },
 
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginTop: space.xl, marginBottom: space.sm },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
 
-  card: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
+  card: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
   cardTop: { flexDirection: 'row', alignItems: 'center' },
   dir: { width: 46, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   dirTxt: { fontWeight: '900', fontSize: 12 },
@@ -265,11 +272,11 @@ const st = StyleSheet.create({
   pxVal: { color: colors.fg, fontSize: 13, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
 
   actRow: { flexDirection: 'row', gap: 10, marginTop: space.md },
-  act: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  act: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardSolid },
   actClose: { borderColor: colors.red + '55', backgroundColor: colors.redDim },
   actTxt: { color: colors.fg, fontWeight: '700', fontSize: 13 },
 
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 18, fontWeight: '800', marginBottom: space.md },
   note: { color: colors.fg2, fontSize: 13, marginBottom: space.md, lineHeight: 19 },

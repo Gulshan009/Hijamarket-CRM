@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$email || !$password || !$fn) { $err = 'Name, email and password are required.'; }
         elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) { $err = 'Invalid email.'; }
-        elseif (strlen($password) < 6) { $err = 'Password must be at least 6 characters.'; }
+        elseif (strlen($password) < 8 || !preg_match('/[A-Za-z]/', $password) || !preg_match('/\d/', $password)) { $err = 'Password must be at least 8 characters and include a letter and a number.'; }
         elseif (mlmVal("SELECT id FROM mlm_users WHERE email=?", [$email])) { $err = 'Email already registered.'; }
         else {
             // Resolve referrer
@@ -147,7 +147,7 @@ body{background:var(--bg);display:flex;align-items:center;justify-content:center
     </div>
     <div class="form-group">
       <label>Password * (min 6 characters)</label>
-      <input type="password" name="password" class="form-control" required minlength="6">
+      <input type="password" name="password" class="form-control" required minlength="8">
     </div>
     <div class="row-2">
       <div class="form-group">

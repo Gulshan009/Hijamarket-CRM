@@ -2,9 +2,11 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import { Screen, Card, Title, Subtle, Loader, Badge, Empty, Button } from '../../../components/ui';
 import { useFetch } from '../../../hooks';
-import { colors, space } from '../../../theme';
+import { space } from '../../../theme';
+import { useTheme } from '../../../ThemeContext';
 
 export default function DocumentsScreen({ navigation }) {
+  const { colors } = useTheme();
   const { data, loading, refreshing, refetch } = useFetch('/client/documents');
   if (loading) return <Loader />;
   const docs = data || [];

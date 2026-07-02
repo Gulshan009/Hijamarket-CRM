@@ -1,7 +1,11 @@
 <?php
 require_once __DIR__.'/../config.php';
 
-if (setting('demo_mode_enabled', '1') !== '1') {
+$hmacKey = $_ENV['DEMO_HMAC_KEY'] ?? '';
+
+// Demo mode requires a configured HMAC key; without one, refuse to run
+// rather than fall back to a guessable shared secret.
+if ($hmacKey === '' || setting('demo_mode_enabled', '1') !== '1') {
     header('Location: '.ADMIN_URL.'/demo/'); exit;
 }
 
@@ -16,11 +20,10 @@ if (!in_array($portal, ['admin','client','ib'], true)) {
 
 // Validate HMAC token (prevents CSRF from third-party sites)
 $token   = $_POST['_demo_token'] ?? '';
-$hmacKey = $_ENV['DEMO_HMAC_KEY'] ?? 'demo-fallback-key-change-in-env';
 $parts   = explode('|', $token);
 if (count($parts) !== 2) { header('Location: '.ADMIN_URL.'/demo/?err=token'); exit; }
 [$ts, $sig] = $parts;
-if ((time() - (int)$ts) > 60) { header('Location: '.ADMIN_URL.'/demo/?err=expired'); exit; }
+if ((time() - (int)$ts) > 30) { header('Location: '.ADMIN_URL.'/demo/?err=expired'); exit; }
 $expected = hash_hmac('sha256', $portal.'|'.$ts, $hmacKey);
 if (!hash_equals($expected, $sig)) { header('Location: '.ADMIN_URL.'/demo/?err=token'); exit; }
 

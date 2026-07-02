@@ -6,6 +6,7 @@
  */
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
+require_once __DIR__.'/../includes/action_journal.php';
 $admin = require_admin();
 
 header('Content-Type: application/json');
@@ -41,6 +42,13 @@ if ($action === 'reset_mt5_password_direct') {
             "MT5 #{$mt5Login} {$pwType} password reset by admin");
         if ($linked) logClientEvent((int)$linked->id, 'MT5_PASSWORD_RESET',
             "Admin {$admin->name} reset MT5 #{$mt5Login} {$pwType} password", $admin->id);
+        record_action([
+            'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+            'action_type'=>'account.password_reset','entity_type'=>'account','entity_id'=>$mt5Login,
+            'mt5_login'=>$mt5Login,
+            'after_state'=>['pwType'=>$pwType],
+            'reversible'=>false,
+        ]);
         echo json_encode(['ok'=>true,'msg'=>ucfirst($pwType).' password reset successfully for MT5 #'.$mt5Login]);
     } else {
         echo json_encode(['ok'=>false,'msg'=>$res['error']??$res['message']??'MT5 API error']);
@@ -81,6 +89,13 @@ if ($action === 'reset_password') {
         dbAffect("UPDATE crm_client_accounts SET master_password=? WHERE client_id=? AND mt5_login=?", [crmEncrypt($pw), $clientId, $login]);
         audit($admin->id, $admin->name, 'MT5_PASSWORD_RESET', 'client', $clientId, "MT5 login {$login} — main password reset");
         logClientEvent($clientId, 'MT5_PASSWORD_RESET', "Admin {$admin->name} reset MT5 #{$login} main password", $admin->id);
+        record_action([
+            'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+            'action_type'=>'account.password_reset','entity_type'=>'client','entity_id'=>$clientId,
+            'mt5_login'=>$login,
+            'after_state'=>['pwType'=>'master'],
+            'reversible'=>false,
+        ]);
         echo json_encode(['ok'=>true,'msg'=>"Main password reset successfully for MT5 #$login"]);
     } else {
         echo json_encode(['ok'=>false,'msg'=>$res['error']??'MT5 API error']);
@@ -100,6 +115,13 @@ if ($action === 'reset_investor_password') {
         dbAffect("UPDATE crm_client_accounts SET investor_password=? WHERE client_id=? AND mt5_login=?", [crmEncrypt($pw), $clientId, $login]);
         audit($admin->id, $admin->name, 'MT5_INVESTOR_PASS_RESET', 'client', $clientId, "MT5 login {$login} — investor password reset");
         logClientEvent($clientId, 'MT5_INVESTOR_PASS_RESET', "Admin {$admin->name} reset MT5 #{$login} investor password", $admin->id);
+        record_action([
+            'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+            'action_type'=>'account.password_reset','entity_type'=>'client','entity_id'=>$clientId,
+            'mt5_login'=>$login,
+            'after_state'=>['pwType'=>'investor'],
+            'reversible'=>false,
+        ]);
         echo json_encode(['ok'=>true,'msg'=>"Investor password reset successfully for MT5 #$login"]);
     } else {
         echo json_encode(['ok'=>false,'msg'=>$res['error']??'MT5 API error']);
@@ -113,10 +135,23 @@ if ($action === 'change_leverage') {
     if (!$login) { echo json_encode(['ok'=>false,'msg'=>'No MT5 account linked']); exit; }
     $leverage = (int)($_POST['leverage'] ?? 0);
     if ($leverage < 1 || $leverage > 2000) { echo json_encode(['ok'=>false,'msg'=>'Leverage must be between 1 and 2000']); exit; }
+    $oldLeverage = null;
+    try {
+        $userInfo = apiGet("/api/User/{$login}");
+        $oldLeverage = $userInfo['leverage'] ?? $userInfo['Leverage'] ?? null;
+    } catch(\Throwable $e) { /* best-effort */ }
     $res = apiPut("/api/User/{$login}", ['leverage'=>$leverage]);
     if ($res['success']??false) {
         audit($admin->id, $admin->name, 'MT5_LEVERAGE_CHANGE', 'client', $clientId, "MT5 login {$login} — leverage set to 1:{$leverage}");
         logClientEvent($clientId, 'LEVERAGE_CHANGED', "Admin {$admin->name} changed MT5 #{$login} leverage to 1:{$leverage}", $admin->id);
+        record_action([
+            'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+            'action_type'=>'account.change_leverage','entity_type'=>'client','entity_id'=>$clientId,
+            'mt5_login'=>$login,
+            'before_state'=>$oldLeverage!==null?['leverage'=>$oldLeverage]:null,
+            'after_state'=>['leverage'=>$leverage],
+            'reversible'=>$oldLeverage!==null,
+        ]);
         // Update leverage_requests if one was pending for this login
         dbAffect("UPDATE crm_leverage_requests SET status='approved',admin_note=?,processed_by=?,processed_at=NOW() WHERE client_id=? AND mt5_login=? AND status='pending'",
             ["Approved — leverage set to 1:$leverage by admin", $admin->id, $clientId, $login]);
@@ -133,6 +168,11 @@ if ($action === 'change_group') {
     if (!$login) { echo json_encode(['ok'=>false,'msg'=>'No MT5 account linked']); exit; }
     $group = trim($_POST['group'] ?? '');
     if (!$group) { echo json_encode(['ok'=>false,'msg'=>'Group is required']); exit; }
+    $oldGroup = null;
+    try {
+        $userInfo = apiGet("/api/User/{$login}");
+        $oldGroup = $userInfo['group'] ?? $userInfo['Group'] ?? null;
+    } catch(\Throwable $e) { /* best-effort */ }
     $res = apiPut("/api/User/{$login}", ['group'=>$group]);
     if ($res['success']??false) {
         // Update both tables
@@ -142,6 +182,14 @@ if ($action === 'change_group') {
         }
         audit($admin->id, $admin->name, 'MT5_GROUP_CHANGE', 'client', $clientId, "MT5 login {$login} — moved to group '$group'");
         logClientEvent($clientId, 'GROUP_CHANGED', "Admin {$admin->name} moved MT5 #{$login} to group '$group'", $admin->id);
+        record_action([
+            'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+            'action_type'=>'account.change_group','entity_type'=>'client','entity_id'=>$clientId,
+            'mt5_login'=>$login,
+            'before_state'=>$oldGroup!==null?['group'=>$oldGroup]:null,
+            'after_state'=>['group'=>$group],
+            'reversible'=>$oldGroup!==null,
+        ]);
         echo json_encode(['ok'=>true,'msg'=>"MT5 #$login moved to group: $group"]);
     } else {
         echo json_encode(['ok'=>false,'msg'=>$res['error']??'MT5 API error']);

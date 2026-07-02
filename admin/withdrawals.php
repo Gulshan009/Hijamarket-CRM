@@ -1,6 +1,7 @@
 ﻿<?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
+require_once __DIR__.'/../includes/action_journal.php';
 $admin = require_admin();
 
 $msg = $msgType = '';
@@ -180,6 +181,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                     notify('client',(int)$wd->client_id,'Withdrawal Approved','Your withdrawal of $'.number_format($wd->amount,2).' has been processed.');
                     logClientEvent((int)$wd->client_id,'WITHDRAWAL_APPROVED',"Admin {$admin->name} approved withdrawal #{$wid} \${$wd->amount}",$admin->id);
                     audit($admin->id,$admin->name,'WITHDRAWAL_APPROVE','withdrawal',$wid,"Amount: {$wd->amount} for MT5 #{$wd->mt5_login}".(isset($flags)?(' | FLAGS: '.implode('; ',$flags??[])):''));
+                    record_action([
+                        'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                        'action_type'=>'withdrawal.approve','entity_type'=>'withdrawal','entity_id'=>$wid,
+                        'mt5_login'=>(int)$wd->mt5_login,
+                        'after_state'=>['amount'=>(float)$wd->amount,'dealId'=>$res['dealId']??null,'status'=>'approved'],
+                    ]);
                     $msg="Withdrawal #{$wid} approved. Deal: ".($res['dealId']??'N/A'); $msgType='success';
                 } else {
                     $msg='MT5 Error: '.($res['error']??'Unknown'); $msgType='danger';
@@ -199,6 +206,13 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                 [$admin->id,$reason,$reason,$wid]);
             notify('client',(int)$wd->client_id,'Withdrawal Rejected','Your withdrawal of $'.number_format($wd->amount,2).' was rejected: '.$reason);
             logClientEvent((int)$wd->client_id,'WITHDRAWAL_REJECTED',"Admin {$admin->name} rejected withdrawal #{$wid}: $reason",$admin->id);
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'withdrawal.reject','entity_type'=>'withdrawal','entity_id'=>$wid,
+                'mt5_login'=>(int)$wd->mt5_login,
+                'after_state'=>['amount'=>(float)$wd->amount,'status'=>'rejected','reason'=>$reason],
+                'reversible'=>false,
+            ]);
             $msg="Withdrawal #{$wid} rejected."; $msgType='warning';
         }
     }

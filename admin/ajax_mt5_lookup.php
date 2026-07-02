@@ -83,18 +83,6 @@ function mt5lu_fetchAccount(int $login): array
             'currency' => (string)($acct['Currency']?? $acct['currency']??'USD'),
         ];
     }
-    $res2 = apiGet("/api/accounts/{$login}");
-    if ($res2['success'] ?? false) {
-        return [
-            'success'  => true,
-            'balance'  => (float)($res2['Balance'] ?? $res2['balance'] ?? 0),
-            'equity'   => (float)($res2['Equity']  ?? $res2['equity']  ?? 0),
-            'name'     => (string)($res2['Name']   ?? $res2['name']    ?? ''),
-            'group'    => (string)($res2['Group']  ?? $res2['group']   ?? ''),
-            'leverage' => (int)  ($res2['Leverage']?? $res2['leverage']?? 0),
-            'currency' => (string)($res2['Currency']??$res2['currency']??'USD'),
-        ];
-    }
     return ['success' => false, 'error' => $res['error'] ?? 'MT5 API unreachable'];
 }
 

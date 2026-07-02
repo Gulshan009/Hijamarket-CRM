@@ -1,6 +1,7 @@
 ﻿﻿<?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
+require_once __DIR__.'/../includes/action_journal.php';
 $admin = require_admin();
 
 $msg = $msgType = '';
@@ -30,6 +31,22 @@ try {
     dbAffect("ALTER TABLE crm_deposits MODIFY COLUMN status ENUM('pending','approved','rejected','reversed')");
 } catch(\Throwable $_e) {}
 
+
+// ── Wallet helper: credit or debit client wallet ──────────────────────────────
+function walletCredit(int $clientId, float $amount, string $type, int $by, string $note = '', ?int $refId = null): void {
+    dbExec("INSERT IGNORE INTO crm_client_wallets (client_id) VALUES (?)", [$clientId]);
+    if (in_array($type, ['deposit','admin_credit','transfer_to_mt5_refund'], true)) {
+        dbAffect("UPDATE crm_client_wallets SET balance=balance+?, total_deposited=total_deposited+? WHERE client_id=?",
+            [$amount, $amount, $clientId]);
+    } else {
+        dbAffect("UPDATE crm_client_wallets SET balance=GREATEST(0,balance-?), total_withdrawn=total_withdrawn+? WHERE client_id=?",
+            [$amount, $amount, $clientId]);
+    }
+    $balAfter = (float)(dbVal("SELECT balance FROM crm_client_wallets WHERE client_id=?", [$clientId]) ?? 0);
+    dbExec("INSERT INTO crm_wallet_transactions (client_id,type,amount,balance_after,reference_id,note,performed_by) VALUES (?,?,?,?,?,?,?)",
+        [$clientId, $type, $amount, $balAfter, $refId, $note, $by ?: null]);
+}
+
 // ── Single approve/reject ─────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $action = $_POST['action']??'';
@@ -39,26 +56,50 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $reason = trim($_POST['reason'] ?? 'Reversed by admin');
         $dep    = dbRow("SELECT * FROM crm_deposits WHERE id=? AND status='approved'", [$did]);
         if ($dep) {
-            $res = apiPost('/api/balance/withdraw', [
-                'login'   => (int)$dep->mt5_login,
-                'amount'  => (float)$dep->amount,
-                'comment' => "Reversal of deposit #{$did}: {$reason}",
-            ]);
-            if ($res['success'] ?? false) {
-                $note = "REVERSED by {$admin->name}: {$reason} (debit deal: ".($res['dealId']??'N/A').")";
-                dbAffect("UPDATE crm_deposits SET status='reversed', admin_notes=?, processed_by=?, processed_at=NOW() WHERE id=?",
-                    [$note, $admin->id, $did]);
-                notify('client', (int)$dep->client_id, 'Deposit Reversed',
-                    'Your deposit of $'.number_format($dep->amount,2).' has been reversed. Reason: '.$reason);
-                logClientEvent((int)$dep->client_id, 'DEPOSIT_REVERSED',
-                    "Admin {$admin->name} reversed deposit #{$did} \${$dep->amount} — {$reason}", $admin->id);
-                audit($admin->id, $admin->name, 'DEPOSIT_REVERSE', 'deposit', $did,
-                    "Amount: {$dep->amount} | MT5: {$dep->mt5_login} | Reason: {$reason}");
-                $msg = "Deposit #{$did} reversed. MT5 debited \${$dep->amount}. Deal: ".($res['dealId']??'N/A');
-                $msgType = 'success';
+            $dest = $dep->destination ?? 'mt5';
+            if ($dest === 'wallet') {
+                // Debit the wallet
+                $curBal = (float)(dbVal("SELECT balance FROM crm_client_wallets WHERE client_id=?", [(int)$dep->client_id]) ?? 0);
+                if ($curBal < (float)$dep->amount) {
+                    $msg = "Cannot reverse: wallet balance ($" . number_format($curBal, 2) . ") is less than deposit amount.";
+                    $msgType = 'danger';
+                } else {
+                    walletCredit((int)$dep->client_id, (float)$dep->amount, 'admin_debit', $admin->id,
+                        "Reversal of deposit #{$did}: {$reason}", $did);
+                    $note = "REVERSED by {$admin->name}: {$reason}";
+                    dbAffect("UPDATE crm_deposits SET status='reversed',admin_notes=?,processed_by=?,processed_at=NOW() WHERE id=?",
+                        [$note, $admin->id, $did]);
+                    notify('client', (int)$dep->client_id, 'Deposit Reversed',
+                        'Your wallet deposit of $'.number_format($dep->amount,2).' has been reversed. Reason: '.$reason);
+                    logClientEvent((int)$dep->client_id, 'DEPOSIT_REVERSED',
+                        "Admin {$admin->name} reversed wallet deposit #{$did} \${$dep->amount} — {$reason}", $admin->id);
+                    audit($admin->id, $admin->name, 'DEPOSIT_REVERSE', 'deposit', $did,
+                        "Amount: {$dep->amount} | Destination: wallet | Reason: {$reason}");
+                    $msg = "Deposit #{$did} reversed. Wallet debited \${$dep->amount}.";
+                    $msgType = 'success';
+                }
             } else {
-                $msg = 'MT5 debit failed: '.($res['error'] ?? 'Unknown').'. Deposit NOT reversed.';
-                $msgType = 'danger';
+                $res = apiPost('/api/balance/withdraw', [
+                    'login'   => (int)$dep->mt5_login,
+                    'amount'  => (float)$dep->amount,
+                    'comment' => "Reversal of deposit #{$did}: {$reason}",
+                ]);
+                if ($res['success'] ?? false) {
+                    $note = "REVERSED by {$admin->name}: {$reason} (debit deal: ".($res['dealId']??'N/A').")";
+                    dbAffect("UPDATE crm_deposits SET status='reversed', admin_notes=?, processed_by=?, processed_at=NOW() WHERE id=?",
+                        [$note, $admin->id, $did]);
+                    notify('client', (int)$dep->client_id, 'Deposit Reversed',
+                        'Your deposit of $'.number_format($dep->amount,2).' has been reversed. Reason: '.$reason);
+                    logClientEvent((int)$dep->client_id, 'DEPOSIT_REVERSED',
+                        "Admin {$admin->name} reversed deposit #{$did} \${$dep->amount} — {$reason}", $admin->id);
+                    audit($admin->id, $admin->name, 'DEPOSIT_REVERSE', 'deposit', $did,
+                        "Amount: {$dep->amount} | MT5: {$dep->mt5_login} | Reason: {$reason}");
+                    $msg = "Deposit #{$did} reversed. MT5 debited \${$dep->amount}. Deal: ".($res['dealId']??'N/A');
+                    $msgType = 'success';
+                } else {
+                    $msg = 'MT5 debit failed: '.($res['error'] ?? 'Unknown').'. Deposit NOT reversed.';
+                    $msgType = 'danger';
+                }
             }
         } else {
             $msg = "Deposit #{$did} not found or not approved."; $msgType = 'danger';
@@ -70,28 +111,54 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $dep = dbRow("SELECT d.*,c.ib_id FROM crm_deposits d LEFT JOIN crm_clients c ON c.id=d.client_id WHERE d.id=? AND d.status='pending'",[$did]);
 
         if ($dep && $action==='approve') {
-            $res = apiPost('/api/balance/deposit',['login'=>(int)$dep->mt5_login,'amount'=>(float)$dep->amount,'comment'=>"Deposit #{$dep->id}"]);
-            if ($res['success']??false) {
-                dbAffect("UPDATE crm_deposits SET status='approved',processed_by=?,processed_at=NOW(),deal_id=? WHERE id=?",
-                    [$admin->id,$res['dealId']??0,$did]);
-                notify('client',(int)$dep->client_id,'Deposit Approved','Your deposit of $'.number_format($dep->amount,2).' has been approved.');
-                logClientEvent((int)$dep->client_id,'DEPOSIT_APPROVED',"Admin {$admin->name} approved deposit #{$did} \${$dep->amount}",$admin->id);
+            $dest = $dep->destination ?? 'mt5';
+            if ($dest === 'wallet') {
+                // Credit client wallet
+                walletCredit((int)$dep->client_id, (float)$dep->amount, 'deposit', $admin->id,
+                    "Deposit #{$did} approved by admin", $did);
+                dbAffect("UPDATE crm_deposits SET status='approved',processed_by=?,processed_at=NOW() WHERE id=?",
+                    [$admin->id, $did]);
+                notify('client',(int)$dep->client_id,'Deposit Approved',
+                    'Your deposit of $'.number_format($dep->amount,2).' has been approved and credited to your Wallet.');
+                logClientEvent((int)$dep->client_id,'DEPOSIT_APPROVED',
+                    "Admin {$admin->name} approved wallet deposit #{$did} \${$dep->amount}", $admin->id);
                 fireEventNotification('deposit_approved',['client_id'=>$dep->client_id,'amount'=>$dep->amount,'deposit_id'=>$did]);
-                // MLM: propagate deposit to mlm_transactions and recheck referrer level
-                try {
-                    if (!defined('RUNNING_CRON')) define('RUNNING_CRON', true);
-                    require_once dirname(__DIR__).'/mlm/bootstrap.php';
-                    CrmBridgeService::processCrmDeposit((int)$dep->client_id, (float)$dep->amount, $did, 'copy_trading');
-                    LevelAdvancementService::checkAfterTransaction((int)$dep->client_id);
-                } catch (\Throwable $_mlmEx) { error_log('[MLM Bridge] deposit #'.$did.': '.$_mlmEx->getMessage()); }
-                // ── PrimeX Rank System: rank deposit hook ──
-                try {
-                    $pxCrmClientId = (int)$dep->client_id; $pxDepositAmount = (float)$dep->amount;
-                    require_once dirname(__DIR__).'/primex/hooks/on_rank_deposit.php';
-                } catch (\Throwable $_pxEx) { error_log('[PrimeX] deposit #'.$did.': '.$_pxEx->getMessage()); }
-                $msg="Deposit #{$did} approved. Deal: ".($res['dealId']??'N/A'); $msgType='success';
+                record_action([
+                    'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                    'action_type'=>'deposit.approve','entity_type'=>'deposit','entity_id'=>$did,
+                    'after_state'=>['amount'=>(float)$dep->amount,'destination'=>'wallet','status'=>'approved'],
+                ]);
+                $msg="Deposit #{$did} approved and credited to client Wallet."; $msgType='success';
             } else {
-                $msg='MT5 Error: '.($res['error']??'Unknown'); $msgType='danger';
+                $res = apiPost('/api/balance/deposit',['login'=>(int)$dep->mt5_login,'amount'=>(float)$dep->amount,'comment'=>"Deposit #{$dep->id}"]);
+                if ($res['success']??false) {
+                    dbAffect("UPDATE crm_deposits SET status='approved',processed_by=?,processed_at=NOW(),deal_id=? WHERE id=?",
+                        [$admin->id,$res['dealId']??0,$did]);
+                    notify('client',(int)$dep->client_id,'Deposit Approved','Your deposit of $'.number_format($dep->amount,2).' has been approved.');
+                    logClientEvent((int)$dep->client_id,'DEPOSIT_APPROVED',"Admin {$admin->name} approved deposit #{$did} \${$dep->amount}",$admin->id);
+                    fireEventNotification('deposit_approved',['client_id'=>$dep->client_id,'amount'=>$dep->amount,'deposit_id'=>$did]);
+                    if (setting('mlm_enabled','1') !== '0') {
+                        try {
+                            if (!defined('RUNNING_CRON')) define('RUNNING_CRON', true);
+                            require_once dirname(__DIR__).'/mlm/bootstrap.php';
+                            CrmBridgeService::processCrmDeposit((int)$dep->client_id, (float)$dep->amount, $did, 'copy_trading');
+                            LevelAdvancementService::checkAfterTransaction((int)$dep->client_id);
+                        } catch (\Throwable $_mlmEx) { error_log('[MLM Bridge] deposit #'.$did.': '.$_mlmEx->getMessage()); }
+                    }
+                    try {
+                        $pxCrmClientId = (int)$dep->client_id; $pxDepositAmount = (float)$dep->amount;
+                        require_once dirname(__DIR__).'/primex/hooks/on_rank_deposit.php';
+                    } catch (\Throwable $_pxEx) { error_log('[PrimeX] deposit #'.$did.': '.$_pxEx->getMessage()); }
+                    record_action([
+                        'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                        'action_type'=>'deposit.approve','entity_type'=>'deposit','entity_id'=>$did,
+                        'mt5_login'=>(int)$dep->mt5_login,
+                        'after_state'=>['amount'=>(float)$dep->amount,'dealId'=>$res['dealId']??null,'status'=>'approved'],
+                    ]);
+                    $msg="Deposit #{$did} approved. Deal: ".($res['dealId']??'N/A'); $msgType='success';
+                } else {
+                    $msg='MT5 Error: '.($res['error']??'Unknown'); $msgType='danger';
+                }
             }
         } elseif ($dep && $action==='reject') {
             $reason = trim($_POST['reason']??'');
@@ -99,6 +166,13 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
                 [$admin->id,$reason,$did]);
             notify('client',(int)$dep->client_id,'Deposit Rejected','Your deposit of $'.number_format($dep->amount,2).' was rejected.'.($reason?': '.$reason:''));
             logClientEvent((int)$dep->client_id,'DEPOSIT_REJECTED',"Admin {$admin->name} rejected deposit #{$did}: $reason",$admin->id);
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'deposit.reject','entity_type'=>'deposit','entity_id'=>$did,
+                'mt5_login'=>(int)$dep->mt5_login,
+                'after_state'=>['amount'=>(float)$dep->amount,'status'=>'rejected','reason'=>$reason],
+                'reversible'=>false,
+            ]);
             $msg="Deposit #{$did} rejected."; $msgType='warning';
         }
     }
@@ -109,26 +183,38 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         foreach ($ids as $did) {
             $dep = dbRow("SELECT d.*,c.ib_id FROM crm_deposits d LEFT JOIN crm_clients c ON c.id=d.client_id WHERE d.id=? AND d.status='pending'",[$did]);
             if (!$dep) continue;
-            $res = apiPost('/api/balance/deposit',['login'=>(int)$dep->mt5_login,'amount'=>(float)$dep->amount,'comment'=>"Deposit #{$dep->id}"]);
-            if ($res['success']??false) {
-                dbAffect("UPDATE crm_deposits SET status='approved',processed_by=?,processed_at=NOW(),deal_id=? WHERE id=?",
-                    [$admin->id,$res['dealId']??0,$did]);
-                notify('client',(int)$dep->client_id,'Deposit Approved','Your deposit of $'.number_format($dep->amount,2).' has been approved.');
-                logClientEvent((int)$dep->client_id,'DEPOSIT_APPROVED',"Bulk approval by admin {$admin->name}",$admin->id);
-                // MLM: propagate deposit
-                try {
-                    if (!defined('RUNNING_CRON')) define('RUNNING_CRON', true);
-                    require_once dirname(__DIR__).'/mlm/bootstrap.php';
-                    CrmBridgeService::processCrmDeposit((int)$dep->client_id, (float)$dep->amount, $did, 'copy_trading');
-                    LevelAdvancementService::checkAfterTransaction((int)$dep->client_id);
-                } catch (\Throwable $_mlmEx) { error_log('[MLM Bridge] bulk deposit #'.$did.': '.$_mlmEx->getMessage()); }
-                // ── PrimeX Rank System: rank deposit hook ──
-                try {
-                    $pxCrmClientId = (int)$dep->client_id; $pxDepositAmount = (float)$dep->amount;
-                    require_once dirname(__DIR__).'/primex/hooks/on_rank_deposit.php';
-                } catch (\Throwable $_pxEx) { error_log('[PrimeX] bulk deposit #'.$did.': '.$_pxEx->getMessage()); }
+            $dest = $dep->destination ?? 'mt5';
+            if ($dest === 'wallet') {
+                walletCredit((int)$dep->client_id, (float)$dep->amount, 'deposit', $admin->id,
+                    "Deposit #{$did} bulk-approved by admin", $did);
+                dbAffect("UPDATE crm_deposits SET status='approved',processed_by=?,processed_at=NOW() WHERE id=?",
+                    [$admin->id, $did]);
+                notify('client',(int)$dep->client_id,'Deposit Approved',
+                    'Your deposit of $'.number_format($dep->amount,2).' has been approved and credited to your Wallet.');
+                logClientEvent((int)$dep->client_id,'DEPOSIT_APPROVED',"Bulk wallet approval by admin {$admin->name}",$admin->id);
                 $ok++;
-            } else { $fail++; }
+            } else {
+                $res = apiPost('/api/balance/deposit',['login'=>(int)$dep->mt5_login,'amount'=>(float)$dep->amount,'comment'=>"Deposit #{$dep->id}"]);
+                if ($res['success']??false) {
+                    dbAffect("UPDATE crm_deposits SET status='approved',processed_by=?,processed_at=NOW(),deal_id=? WHERE id=?",
+                        [$admin->id,$res['dealId']??0,$did]);
+                    notify('client',(int)$dep->client_id,'Deposit Approved','Your deposit of $'.number_format($dep->amount,2).' has been approved.');
+                    logClientEvent((int)$dep->client_id,'DEPOSIT_APPROVED',"Bulk approval by admin {$admin->name}",$admin->id);
+                    if (setting('mlm_enabled','1') !== '0') {
+                        try {
+                            if (!defined('RUNNING_CRON')) define('RUNNING_CRON', true);
+                            require_once dirname(__DIR__).'/mlm/bootstrap.php';
+                            CrmBridgeService::processCrmDeposit((int)$dep->client_id, (float)$dep->amount, $did, 'copy_trading');
+                            LevelAdvancementService::checkAfterTransaction((int)$dep->client_id);
+                        } catch (\Throwable $_mlmEx) { error_log('[MLM Bridge] bulk deposit #'.$did.': '.$_mlmEx->getMessage()); }
+                    }
+                    try {
+                        $pxCrmClientId = (int)$dep->client_id; $pxDepositAmount = (float)$dep->amount;
+                        require_once dirname(__DIR__).'/primex/hooks/on_rank_deposit.php';
+                    } catch (\Throwable $_pxEx) { error_log('[PrimeX] bulk deposit #'.$did.': '.$_pxEx->getMessage()); }
+                    $ok++;
+                } else { $fail++; }
+            }
         }
         $msg="Bulk approval: $ok approved, $fail failed."; $msgType=$fail?'warning':'success';
         audit($admin->id,$admin->name,'BULK_DEPOSIT_APPROVE','deposit',0,"$ok approved, $fail failed");
@@ -357,7 +443,7 @@ $oldestClass = $oldestAge ? $oldestAge[1] : '';
       <?php thDep('Date','date',$sort,$dir,$_GET) ?>
       <?php if($status==='pending'): ?><th>Age</th><?php endif; ?>
       <?php thDep('Client','client',$sort,$dir,$_GET) ?>
-      <th>MT5</th>
+      <th>Destination</th>
       <?php thDep('Amount','amount',$sort,$dir,$_GET) ?>
       <th>Method</th><th>Ref</th><th>Proof</th>
       <?php thDep('Status','status',$sort,$dir,$_GET) ?>
@@ -397,7 +483,13 @@ $oldestClass = $oldestAge ? $oldestAge[1] : '';
           <?php endif; ?>
         </div>
       </td>
-      <td><code style="font-size:12px"><?= $d->mt5_login ?></code></td>
+      <td style="font-size:12px">
+        <?php if(($d->destination??'mt5')==='wallet'): ?>
+          <span style="color:#10b981;font-weight:600"><i class="fa-solid fa-wallet"></i> Wallet</span>
+        <?php else: ?>
+          <code><?= $d->mt5_login ?: '—' ?></code>
+        <?php endif; ?>
+      </td>
       <td class="text-green" style="font-weight:700">
         <?= money($d->amount) ?>
         <?php if ($inrAmt !== null && $inrRate !== null): ?>
@@ -546,7 +638,7 @@ function openReverseDeposit(id, amount) {
   document.getElementById('dep-reverse-modal').classList.add('open');
 }
 function quickApprove(id){
-  if(!confirm('Approve this deposit? This will credit the MT5 account.')) return;
+  if(!confirm('Approve this deposit? Funds will be credited to the client\'s selected destination (MT5 or Wallet).')) return;
   document.getElementById('approve-dep-id').value=id;
   document.getElementById('approve-form').submit();
 }
@@ -583,7 +675,7 @@ function selectAll(){document.querySelectorAll('.dep-chk').forEach(c=>c.checked=
 function bulkApprove(){
   const checked = [...document.querySelectorAll('.dep-chk:checked')];
   if(!checked.length){alert('Select at least one deposit.');return;}
-  if(!confirm(`Approve ${checked.length} selected deposit(s)? This will credit the MT5 accounts.`)) return;
+  if(!confirm(`Approve ${checked.length} selected deposit(s)? Funds will be credited to each client's selected destination.`)) return;
   document.getElementById('bulk-form').submit();
 }
 

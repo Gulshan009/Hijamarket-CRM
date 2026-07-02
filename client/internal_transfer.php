@@ -33,18 +33,29 @@ if ($client->mt5_login && !array_filter($accounts, fn($a) => (int)$a->mt5_login 
     $accounts = array_merge([$legacy], $accounts);
 }
 
-// Fetch live balances from MT5
+// Cent accounts (MT5 group path contains "cent") denominate balance in cents —
+// 100 native units = $1 USD. Everything in this page operates in USD-equivalent
+// terms for the user; native-unit conversion happens only at the API call boundary.
+const CENT_UNITS_PER_USD = 100;
+function isCentGroup(string $group): bool { return stripos($group, 'cent') !== false; }
+
+// Fetch live balances from MT5 — normalized to USD-equivalent for display/validation
 $balances = [];
 foreach ($accounts as $acc) {
     try {
         $r = apiGet('/api/account/'.(int)$acc->mt5_login);
+        $group   = $r['group'] ?? $r['Group'] ?? '';
+        $isCent  = isCentGroup($group);
+        $rawBal  = (float)($r['balance'] ?? $r['Balance'] ?? 0);
+        $rawEq   = (float)($r['equity']  ?? $r['Equity']  ?? 0);
         $balances[(int)$acc->mt5_login] = [
-            'balance' => (float)($r['balance'] ?? $r['Balance'] ?? 0),
-            'equity'  => (float)($r['equity']  ?? $r['Equity']  ?? 0),
-            'group'   => $r['group'] ?? $r['Group'] ?? '',
+            'balance' => $isCent ? $rawBal / CENT_UNITS_PER_USD : $rawBal,
+            'equity'  => $isCent ? $rawEq  / CENT_UNITS_PER_USD : $rawEq,
+            'group'   => $group,
+            'isCent'  => $isCent,
         ];
     } catch(\Throwable $e) {
-        $balances[(int)$acc->mt5_login] = ['balance'=>0,'equity'=>0,'group'=>''];
+        $balances[(int)$acc->mt5_login] = ['balance'=>0,'equity'=>0,'group'=>'','isCent'=>false];
     }
 }
 
@@ -69,10 +80,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     if (!$errors) {
         $commentText = $comment ?: "Internal transfer from MT5 #{$fromLogin} to #{$toLogin}";
 
-        // Step 1: Withdraw from source
+        // $amount is USD-equivalent (what the user entered/saw). Convert to each
+        // account's own native unit before calling the API — a cent account needs
+        // 100x the USD amount; a standard account needs the USD amount as-is.
+        $fromIsCent  = $balances[$fromLogin]['isCent'] ?? false;
+        $toIsCent    = $balances[$toLogin]['isCent']   ?? false;
+        $withdrawAmt = $fromIsCent ? round($amount * CENT_UNITS_PER_USD, 2) : $amount;
+        $depositAmt  = $toIsCent   ? round($amount * CENT_UNITS_PER_USD, 2) : $amount;
+
+        // Step 1: Withdraw from source (in source's native units)
         $wRes = apiPost('/api/balance/withdraw', [
             'login'   => $fromLogin,
-            'amount'  => $amount,
+            'amount'  => $withdrawAmt,
             'comment' => $commentText,
         ]);
 
@@ -81,29 +100,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
         } else {
             $fromDeal = $wRes['dealId'] ?? 0;
 
-            // Step 2: Deposit to destination
+            // Step 2: Deposit to destination (in destination's native units)
             $dRes = apiPost('/api/balance/deposit', [
                 'login'   => $toLogin,
-                'amount'  => $amount,
+                'amount'  => $depositAmt,
                 'comment' => $commentText,
             ]);
 
             if (empty($dRes['success'])) {
-                // Rollback — re-deposit to source
-                apiPost('/api/balance/deposit', ['login'=>$fromLogin,'amount'=>$amount,'comment'=>'Rollback: failed transfer to #'.$toLogin]);
+                // Rollback — re-deposit to source using the SAME native amount that was withdrawn
+                apiPost('/api/balance/deposit', ['login'=>$fromLogin,'amount'=>$withdrawAmt,'comment'=>'Rollback: failed transfer to #'.$toLogin]);
                 $errors[] = 'Deposit to MT5 #'.$toLogin.' failed. Funds have been returned to source account.';
             } else {
                 $toDeal = $dRes['dealId'] ?? 0;
+                // Stored amount is the USD-equivalent the client actually understood/saw
                 dbExec("INSERT INTO crm_internal_transfers (client_id,from_login,to_login,amount,comment,status,from_deal,to_deal) VALUES (?,?,?,?,?,'ok',?,?)",
                     [$client->id, $fromLogin, $toLogin, $amount, $commentText, $fromDeal, $toDeal]);
                 notify('client', $client->id, 'Internal Transfer Complete',
                     money($amount).' transferred from MT5 #'.$fromLogin.' to MT5 #'.$toLogin.'.');
 
-                // Refresh balances after transfer
+                // Refresh balances after transfer (normalized to USD-equivalent, same as initial load)
                 foreach ([$fromLogin, $toLogin] as $lg) {
                     try {
                         $r = apiGet("/api/account/{$lg}");
-                        $balances[$lg] = ['balance'=>(float)($r['balance']??0),'equity'=>(float)($r['equity']??0),'group'=>$r['group']??''];
+                        $g = $r['group'] ?? $r['Group'] ?? '';
+                        $ic = isCentGroup($g);
+                        $balances[$lg] = [
+                            'balance' => $ic ? (float)($r['balance']??0)/CENT_UNITS_PER_USD : (float)($r['balance']??0),
+                            'equity'  => $ic ? (float)($r['equity']??0)/CENT_UNITS_PER_USD  : (float)($r['equity']??0),
+                            'group'   => $g,
+                            'isCent'  => $ic,
+                        ];
                     } catch(\Throwable $e) {}
                 }
 
@@ -158,9 +185,9 @@ ob_start(); ?>
       $bal = $balances[(int)$acc->mt5_login] ?? [];
     ?>
     <div style="background:var(--inp);border-radius:10px;padding:12px;text-align:center">
-      <div style="font-size:11px;color:var(--fg2);font-weight:600;margin-bottom:4px">MT5 #<?= (int)$acc->mt5_login ?><?= $acc->is_primary?' ⭐':'' ?></div>
+      <div style="font-size:11px;color:var(--fg2);font-weight:600;margin-bottom:4px">MT5 #<?= (int)$acc->mt5_login ?><?= $acc->is_primary?' ⭐':'' ?><?php if($bal['isCent']??false): ?> <span style="color:var(--ora,#f59e0b)">(Cent)</span><?php endif; ?></div>
       <div style="font-size:16px;font-weight:800;color:var(--acc)"><?= money($bal['balance']??0) ?></div>
-      <div style="font-size:11px;color:var(--fg2)">Balance</div>
+      <div style="font-size:11px;color:var(--fg2)">Balance<?= ($bal['isCent']??false) ? ' (USD equiv.)' : '' ?></div>
       <?php if($acc->label): ?><div style="font-size:10.5px;color:var(--fg2);margin-top:2px"><?= e($acc->label) ?></div><?php endif; ?>
     </div>
     <?php endforeach; ?>
@@ -172,11 +199,12 @@ ob_start(); ?>
         <option value="">— Select source —</option>
         <?php foreach($accounts as $acc):
           $bal = $balances[(int)$acc->mt5_login]['balance'] ?? 0;
+          $isCentAcc = $balances[(int)$acc->mt5_login]['isCent'] ?? false;
         ?>
         <option value="<?= (int)$acc->mt5_login ?>"
                 data-balance="<?= $bal ?>"
                 <?= isset($_POST['from_login'])&&(int)$_POST['from_login']===(int)$acc->mt5_login?'selected':'' ?>>
-          MT5 #<?= (int)$acc->mt5_login ?><?= $acc->is_primary?' ⭐':'' ?> — <?= money($bal) ?>
+          MT5 #<?= (int)$acc->mt5_login ?><?= $acc->is_primary?' ⭐':'' ?><?= $isCentAcc?' (Cent)':'' ?> — <?= money($bal) ?>
           <?= $acc->label?' ('.$acc->label.')':'' ?>
         </option>
         <?php endforeach; ?>
@@ -187,10 +215,12 @@ ob_start(); ?>
       <label class="form-label">To Account</label>
       <select name="to_login" id="to-login" class="form-control" required>
         <option value="">— Select destination —</option>
-        <?php foreach($accounts as $acc): ?>
+        <?php foreach($accounts as $acc):
+          $toIsCentAcc = $balances[(int)$acc->mt5_login]['isCent'] ?? false;
+        ?>
         <option value="<?= (int)$acc->mt5_login ?>"
                 <?= isset($_POST['to_login'])&&(int)$_POST['to_login']===(int)$acc->mt5_login?'selected':'' ?>>
-          MT5 #<?= (int)$acc->mt5_login ?><?= $acc->is_primary?' ⭐':'' ?>
+          MT5 #<?= (int)$acc->mt5_login ?><?= $acc->is_primary?' ⭐':'' ?><?= $toIsCentAcc?' (Cent)':'' ?>
           <?= $acc->label?' ('.$acc->label.')':'' ?>
         </option>
         <?php endforeach; ?>

@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Image, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Loader, Empty, ErrorState } from '../../components/ui';
 import { useFetch } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Promotions / offers, sourced from the CRM banners the admin publishes. */
 export default function PromotionsScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, error, refreshing, refetch } = useFetch('/client/promotions');
   const list = data || [];
 
@@ -47,10 +50,10 @@ export default function PromotionsScreen() {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
-  card: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', marginBottom: space.md },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
+  card: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', marginBottom: space.md },
   banner: { width: '100%', height: 150, backgroundColor: colors.cardAlt },
   bannerFallback: { alignItems: 'center', justifyContent: 'center' },
   body: { padding: space.lg },

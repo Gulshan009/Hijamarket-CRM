@@ -45,12 +45,30 @@ public class HealthController : ControllerBase
     [HttpGet("mt5")]
     public IActionResult MT5Status()
     {
+        // Base config from appsettings.json — what an admin would expect this
+        // service to be connected to, ignoring any in-memory or persisted override.
+        var config = _configuration.GetSection("MT5");
+        var configuredServer = config["Server"];
+        ulong? configuredLogin = ulong.TryParse(config["Login"], out var cl) && cl > 0 ? cl : (ulong?)null;
+
+        bool mismatch = _mt5.IsConnected
+            && !string.IsNullOrEmpty(configuredServer)
+            && (!string.Equals(_mt5.ConnectedServer, configuredServer, StringComparison.OrdinalIgnoreCase)
+                || _mt5.ConnectedLogin != (configuredLogin ?? 0));
+
         return Ok(new
         {
             connected          = _mt5.IsConnected,
             manuallyDisconnected = _mt5.ManuallyDisconnected,
             server    = _mt5.ConnectedServer,
             login     = _mt5.ConnectedLogin > 0 ? _mt5.ConnectedLogin : (ulong?)null,
+            configuredServer,
+            configuredLogin,
+            // True when the live connection has drifted from appsettings.json — e.g. a
+            // "reconnect with override" call pointed this service at a different broker
+            // and nobody has reconnected it back. Surfaced as a warning banner in the UI.
+            configMismatch = mismatch,
+            persistedOverride = System.IO.File.Exists(GetOverrideFilePath()),
             copyEngine = new
             {
                 running       = _copyEngine.IsRunning,
@@ -108,11 +126,58 @@ public class HealthController : ControllerBase
                 _mt5.Disconnect();
 
             _mt5.Connect(server, login, password);
-            return Ok(new { message = "Reconnected to MT5", server, login });
+
+            if (req?.Persist == true)
+                WriteOverrideFile(server, login, password);
+
+            return Ok(new { message = "Reconnected to MT5", server, login, persisted = req?.Persist == true });
+        }
+        catch (MT5Exception ex)
+        {
+            // MT5Exception carries an MTRetCode (e.g. MT_RET_ERR_NETWORK, MT_RET_ERR_PARAMS) and no
+            // secrets — safe to surface in production so admins can actually diagnose a bad override
+            // instead of seeing a generic 500.
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}", code = ex.ErrorCode.ToString() });
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
+        }
+    }
+
+    /// <summary>Drop a persisted credential override and reconnect using appsettings/env defaults</summary>
+    [HttpPut("reconnect/clear-override")]
+    public IActionResult ClearOverride()
+    {
+        try
+        {
+            var overridePath = GetOverrideFilePath();
+            if (System.IO.File.Exists(overridePath))
+                System.IO.File.Delete(overridePath);
+
+            // Reload config now that the override provider's file is gone, so we pick up
+            // whatever appsettings.json/env vars define underneath it.
+            if (_configuration is IConfigurationRoot root)
+                root.Reload();
+
+            var config = _configuration.GetSection("MT5");
+            var server   = config["Server"]!;
+            var login    = ulong.Parse(config["Login"]!);
+            var password = config["Password"]!;
+
+            if (_mt5.IsConnected)
+                _mt5.Disconnect();
+
+            _mt5.Connect(server, login, password);
+            return Ok(new { message = "Override cleared — reconnected with default credentials", server, login });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}", code = ex.ErrorCode.ToString() });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
@@ -134,8 +199,25 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
+    }
+
+    private string GetOverrideFilePath() => Path.Combine(_env.ContentRootPath, "mt5-override.json");
+
+    /// <summary>
+    /// Persists the override to mt5-override.json, which is registered in Program.cs as the
+    /// highest-priority configuration source — so it still wins after an app pool recycle,
+    /// service restart, or server reboot, without ever touching the committed appsettings.json.
+    /// </summary>
+    private void WriteOverrideFile(string server, ulong login, string password)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            MT5 = new { Server = server, Login = login, Password = password }
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+        System.IO.File.WriteAllText(GetOverrideFilePath(), json);
     }
 
     public class ReconnectRequest
@@ -143,12 +225,16 @@ public class HealthController : ControllerBase
         public string? Server   { get; set; }
         public ulong?  Login    { get; set; }
         public string? Password { get; set; }
+        public bool    Persist  { get; set; } = false;
     }
 
-    /// <summary>List available trade action enum values (diagnostic)</summary>
+    /// <summary>List available trade action enum values (diagnostic, development only)</summary>
     [HttpGet("enums")]
     public IActionResult GetEnums()
     {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
         var tradeActions = Enum.GetValues<CIMTRequest.EnTradeActions>()
             .Select(v => new { name = v.ToString(), value = (int)v }).ToList();
         var orderTypes = Enum.GetValues<CIMTOrder.EnOrderType>()
@@ -175,7 +261,7 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
@@ -194,14 +280,17 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
-    /// <summary>List all methods on the MT5 Manager API (diagnostic)</summary>
+    /// <summary>List all methods on the MT5 Manager API (diagnostic, development only)</summary>
     [HttpGet("api-methods")]
     public IActionResult ApiMethods([FromQuery] string filter = "")
     {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
         var methods = _mt5.GetManagerMethods(filter);
         return Ok(new { count = methods.Count, methods });
     }
@@ -217,7 +306,7 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
@@ -232,14 +321,17 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
-    /// <summary>List CIMTRequest methods via reflection</summary>
+    /// <summary>List CIMTRequest methods via reflection (development only)</summary>
     [HttpGet("request-methods")]
     public IActionResult RequestMethods()
     {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
         try
         {
             var methods = _mt5.GetRequestMethods();
@@ -247,7 +339,7 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
@@ -262,7 +354,7 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
@@ -277,22 +369,28 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
-    /// <summary>Get CIMTDealerSink methods</summary>
+    /// <summary>Get CIMTDealerSink methods (development only)</summary>
     [HttpGet("dealer-sink-methods")]
     public IActionResult DealerSinkMethods()
     {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
         var methods = DealerSinkCallback.GetSinkMethods();
         return Ok(new { count = methods.Count, methods });
     }
 
-    /// <summary>Get current manager configuration</summary>
+    /// <summary>Get current manager configuration (development only)</summary>
     [HttpGet("manager-config")]
     public IActionResult ManagerConfig()
     {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
         try
         {
             var config = _mt5.GetManagerConfig();
@@ -300,14 +398,17 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 
-    /// <summary>Get full user config with rights details</summary>
+    /// <summary>Get full user config with rights details (development only)</summary>
     [HttpGet("user-config/{login}")]
     public IActionResult UserConfig(ulong login)
     {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
         try
         {
             var config = _mt5.GetUserConfig(login);
@@ -315,7 +416,7 @@ public class HealthController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = _env.IsDevelopment() ? ex.Message : "An internal error occurred." });
         }
     }
 }

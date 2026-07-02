@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, Modal, TouchableOpacity, Platform, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFetch, invalidate } from '../../../hooks';
 import { api, uuid } from '../../../api';
-import { colors, radius, space, money, statusColor } from '../../../theme';
+import { radius, space, money, statusColor } from '../../../theme';
+import { useTheme } from '../../../ThemeContext';
 import { NavyIcon } from '../../../components/celestial';
 import { Loader, Empty, Button, Field } from '../../../components/ui';
 
@@ -11,6 +12,8 @@ const pct = (v) => `${Number(v || 0).toFixed(2)}%`;
 const ACTIVE = ['active', 'pending', 'paused'];
 
 export default function CopyTradingScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const ct = useFetch('/client/copytrading');
   const accounts = useFetch('/client/accounts');
   const [target, setTarget] = useState(null); // master being subscribed to
@@ -83,6 +86,8 @@ export default function CopyTradingScreen() {
 }
 
 function SubscribeModal({ master, accounts, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [login, setLogin] = useState(null);
   const [mult, setMult] = useState('1.0');
   const [busy, setBusy] = useState(false);
@@ -117,7 +122,7 @@ function SubscribeModal({ master, accounts, onClose, onDone }) {
             return (
               <TouchableOpacity key={a.id} onPress={() => setLogin(a.login)} activeOpacity={0.85}
                 style={{ padding: 14, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between',
-                  borderColor: on ? colors.accent : colors.border, backgroundColor: on ? colors.accentDim : '#fff' }}>
+                  borderColor: on ? colors.accent : colors.border, backgroundColor: on ? colors.accentDim : colors.cardSolid }}>
                 <View><Text style={{ color: colors.fg, fontWeight: '700' }}>{a.label}</Text><Text style={st.sub}>#{a.login}</Text></View>
                 <Text style={{ color: colors.fg, fontWeight: '800' }}>{money(a.balance)}</Text>
               </TouchableOpacity>
@@ -133,20 +138,23 @@ function SubscribeModal({ master, accounts, onClose, onDone }) {
   );
 }
 
-function Stat({ label, value, accent = colors.fg }) {
+function Stat({ label, value, accent }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
+  accent = accent ?? colors.fg;
   return (<View style={{ flex: 1 }}><Text style={st.statLabel}>{label}</Text><Text style={[st.statValue, { color: accent }]}>{value}</Text></View>);
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   scroll: { padding: space.lg, paddingBottom: 40 },
   section: { color: colors.fg, fontSize: 17, fontWeight: '800', marginTop: space.md, marginBottom: space.sm },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
   name: { color: colors.fg, fontWeight: '700', fontSize: 15 },
   sub: { color: colors.fg2, fontSize: 12, marginTop: 2 },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
   badgeTxt: { fontSize: 11, fontWeight: '700', textTransform: 'capitalize' },
   cancel: { color: colors.red, fontSize: 12, fontWeight: '700' },
-  masterCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
+  masterCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
   masterTop: { flexDirection: 'row', alignItems: 'center' },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
   avatarTxt: { color: colors.accent, fontWeight: '800' },
@@ -155,7 +163,7 @@ const st = StyleSheet.create({
   stats: { flexDirection: 'row', marginTop: space.md },
   statLabel: { color: colors.fg3, fontSize: 11 },
   statValue: { fontSize: 15, fontWeight: '800', marginTop: 3 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 20, fontWeight: '800' },
 });

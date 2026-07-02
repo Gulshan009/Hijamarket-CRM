@@ -2,9 +2,11 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import { Screen, Card, Title, Subtle, Loader, Empty } from '../../components/ui';
 import { useFetch } from '../../hooks';
-import { colors, space, money } from '../../theme';
+import { space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 export default function TradingHistoryScreen({ route }) {
+  const { colors } = useTheme();
   const login = route.params?.login;
   const { data, loading, refreshing, refetch } = useFetch(`/client/accounts/${login}/history`, { days: 30 });
   if (loading) return <Loader text="Loading trades…" />;
@@ -45,6 +47,8 @@ export default function TradingHistoryScreen({ route }) {
   );
 }
 
-function Stat({ label, value, accent = colors.fg }) {
+function Stat({ label, value, accent }) {
+  const { colors } = useTheme();
+  accent = accent ?? colors.fg;
   return (<View style={{ flex: 1 }}><Text style={{ color: colors.fg3, fontSize: 11 }}>{label}</Text><Text style={{ color: accent, fontSize: 16, fontWeight: '800', marginTop: 3 }}>{value}</Text></View>);
 }

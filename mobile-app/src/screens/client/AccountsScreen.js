@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Platform, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFetch } from '../../hooks';
-import { colors, radius, space, money, statusColor } from '../../theme';
+import { radius, space, money, statusColor } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { NavyIcon } from '../../components/celestial';
 import { Loader, ErrorState } from '../../components/ui';
 
 export default function AccountsScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, error, refreshing, refetch } = useFetch('/client/accounts');
   const [filter, setFilter] = useState('all');
   const all = data || [];
@@ -36,7 +39,7 @@ export default function AccountsScreen({ navigation }) {
           return (
             <TouchableOpacity key={p.key} activeOpacity={0.85} onPress={() => setFilter(p.key)}
               style={[st.pill, on ? st.pillOn : st.pillOff]}>
-              <Text style={[st.pillTxt, { color: on ? '#fff' : colors.fg }]}>{p.label}</Text>
+              <Text style={[st.pillTxt, { color: on ? '#04140F' : colors.fg }]}>{p.label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -87,7 +90,10 @@ export default function AccountsScreen({ navigation }) {
   );
 }
 
-function Metric({ label, value, accent = colors.fg }) {
+function Metric({ label, value, accent }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
+  accent = accent ?? colors.fg;
   return (
     <View style={{ flex: 1 }}>
       <Text style={st.metricLabel}>{label}</Text>
@@ -96,26 +102,26 @@ function Metric({ label, value, accent = colors.fg }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   scroll: { padding: space.lg, paddingBottom: 120 },
   pills: { flexDirection: 'row', gap: 10, marginBottom: space.md },
   pill: { flex: 1, paddingVertical: 13, borderRadius: radius.md, alignItems: 'center' },
   pillOn: { backgroundColor: colors.primary },
-  pillOff: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border },
+  pillOff: { backgroundColor: colors.cardSolid, borderWidth: 1, borderColor: colors.border },
   pillTxt: { fontWeight: '700', fontSize: 14 },
 
   actions: { flexDirection: 'row', gap: 10, marginBottom: space.lg },
-  refresh: { width: 50, height: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  refresh: { width: 50, height: 50, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardSolid, alignItems: 'center', justifyContent: 'center' },
   create: { flex: 1, height: 50, borderRadius: radius.md, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  createTxt: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  createTxt: { color: '#04140F', fontWeight: '700', fontSize: 15 },
 
-  empty: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', padding: space.xxl, alignItems: 'center', marginTop: space.sm },
+  empty: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', padding: space.xxl, alignItems: 'center', marginTop: space.sm },
   emptyTitle: { color: colors.fg, fontSize: 17, fontWeight: '800', marginTop: 14 },
   emptyTxt: { color: colors.fg2, fontSize: 13, marginTop: 6, textAlign: 'center' },
   emptyBtn: { backgroundColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 24, paddingVertical: 14, marginTop: 18 },
-  emptyBtnTxt: { color: '#fff', fontWeight: '700' },
+  emptyBtnTxt: { color: '#04140F', fontWeight: '700' },
 
-  card: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
+  card: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
   cardTop: { flexDirection: 'row', alignItems: 'center' },
   cardLabel: { color: colors.fg, fontWeight: '800', fontSize: 16 },
   cardSub: { color: colors.fg2, fontSize: 12, marginTop: 2 },

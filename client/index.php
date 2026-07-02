@@ -97,6 +97,10 @@ dbAffect("UPDATE crm_notifications SET is_read=1 WHERE user_type='client' AND us
 
 $welcomeMsg = dbVal("SELECT `value` FROM crm_settings WHERE `key`='welcome_message'") ?: '';
 
+// Wallet balance
+$walletBalance = 0.0;
+try { $walletBalance = (float)(dbVal("SELECT balance FROM crm_client_wallets WHERE client_id=?", [$client->id]) ?? 0); } catch (\Throwable $_e) {}
+
 $pageTitle='Dashboard'; $pageSection='home';
 ob_start(); ?>
 
@@ -150,6 +154,10 @@ ob_start(); ?>
     <div class="val"><?= ($floatPnL>=0?'+':'').money($floatPnL) ?></div>
     <div class="lbl">Open P&amp;L</div>
   </div>
+  <a href="wallet.php" class="stat-card" style="border-top:3px solid #10b981;text-decoration:none;cursor:pointer">
+    <div class="val" style="color:#10b981"><?= money($walletBalance) ?></div>
+    <div class="lbl">Wallet Balance</div>
+  </a>
   <div class="stat-card purple">
     <div class="val"><?= badge($client->kyc_status) ?></div>
     <div class="lbl">KYC Status</div>
@@ -211,6 +219,7 @@ ob_start(); ?>
   <div class="grid-form-2" style="padding:4px">
     <a href="deposit.php"          class="btn btn-primary"  style="text-align:center;padding:18px"><i class="fa-solid fa-download" style="display:block;font-size:24px;margin-bottom:6px"></i>Deposit</a>
     <a href="withdrawal.php"       class="btn btn-warning"  style="text-align:center;padding:18px"><i class="fa-solid fa-upload" style="display:block;font-size:24px;margin-bottom:6px"></i>Withdraw</a>
+    <a href="wallet.php"           class="btn btn-outline"  style="text-align:center;padding:18px;border-color:#10b981;color:#10b981"><i class="fa-solid fa-wallet" style="display:block;font-size:24px;margin-bottom:6px"></i>My Wallet<?php if($walletBalance>0): ?><br><small style="font-size:10px;opacity:.8"><?= money($walletBalance) ?></small><?php endif; ?></a>
     <a href="documents.php"        class="btn btn-outline"  style="text-align:center;padding:18px"><i class="fa-solid fa-id-card-clip" style="display:block;font-size:24px;margin-bottom:6px"></i>Upload KYC</a>
     <a href="support.php"          class="btn btn-outline"  style="text-align:center;padding:18px"><i class="fa-solid fa-headset" style="display:block;font-size:24px;margin-bottom:6px"></i>Support</a>
     <a href="mt5_password.php"     class="btn btn-outline"  style="text-align:center;padding:14px"><i class="fa-solid fa-key" style="display:block;font-size:20px;margin-bottom:4px"></i><span style="font-size:12px">MT5 Password</span></a>

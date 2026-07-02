@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Linking, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /**
  * Advanced charting via TradingView's free embeddable widget, shown in a WebView.
@@ -44,6 +45,8 @@ function widgetHtml(symbol) {
 }
 
 export default function TradingViewScreen({ route }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const symbol = (route.params?.symbol || 'EURUSD').toUpperCase();
   const WebView = getWebView();
   const url = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol(symbol))}`;
@@ -56,7 +59,7 @@ export default function TradingViewScreen({ route }) {
           <Text style={st.fbTitle}>Advanced Chart</Text>
           <Text style={st.fbSub}>Open the full TradingView chart for {symbol} in your browser.</Text>
           <TouchableOpacity style={st.fbBtn} onPress={() => Linking.openURL(url)} activeOpacity={0.85}>
-            <Feather name="external-link" size={16} color="#fff" />
+            <Feather name="external-link" size={16} color="#04140F" />
             <Text style={st.fbBtnTxt}>Open TradingView</Text>
           </TouchableOpacity>
         </View>
@@ -69,7 +72,7 @@ export default function TradingViewScreen({ route }) {
       <WebView
         originWhitelist={['*']}
         source={{ html: widgetHtml(symbol) }}
-        style={{ flex: 1, backgroundColor: '#fff' }}
+        style={{ flex: 1, backgroundColor: colors.cardSolid }}
         startInLoadingState
         javaScriptEnabled
         domStorageEnabled
@@ -78,11 +81,11 @@ export default function TradingViewScreen({ route }) {
   );
 }
 
-const st = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fff' },
+const makeStyles = (colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.cardSolid },
   fallback: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
   fbTitle: { color: colors.fg, fontSize: 20, fontWeight: '800', marginTop: 14 },
   fbSub: { color: colors.fg2, fontSize: 14, textAlign: 'center', marginTop: 8, lineHeight: 20 },
   fbBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 22, paddingVertical: 13, marginTop: 22 },
-  fbBtnTxt: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  fbBtnTxt: { color: '#04140F', fontWeight: '700', fontSize: 15 },
 });

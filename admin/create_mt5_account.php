@@ -39,7 +39,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'search_client' && csrf_check_
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
     $clientId   = (int)($_POST['client_id'] ?? 0);
     $groupPath  = trim($_POST['mt5_group'] ?? '');
-    $leverage   = max(1, (int)($_POST['leverage'] ?? 100));
+    $leverage   = max(1, (int)($_POST['leverage'] ?? 500));
     $firstName  = trim($_POST['first_name'] ?? '');
     $lastName   = trim($_POST['last_name'] ?? '');
     $email      = strtolower(trim($_POST['email'] ?? ''));
@@ -83,10 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
         $apiRes = apiPost('/api/User/create', $payload);
         $mt5Pass = $masterPw;
 
-        if (empty($apiRes['success']) && empty($apiRes['login'])) {
+        if (empty($apiRes['success'])) {
             $errors[] = 'MT5 API error: '.($apiRes['message'] ?? $apiRes['error'] ?? json_encode($apiRes));
         } else {
-            $newLogin = (int)($apiRes['login'] ?? $apiRes['Login'] ?? 0);
+            $newLogin = (int)($apiRes['user']['login'] ?? $apiRes['login'] ?? $apiRes['Login'] ?? 0);
 
             if ($newLogin && $clientId) {
                 // Link to client
@@ -257,8 +257,8 @@ ob_start(); ?>
       <div class="form-group">
         <label class="form-label">Leverage</label>
         <select name="leverage" class="form-control">
-          <?php foreach([50,100,200,300,400,500,1000] as $l): ?>
-          <option value="<?= $l ?>" <?= $l===100?'selected':'' ?>>1:<?= $l ?></option>
+          <?php foreach([100,200,500,1000,2000] as $l): ?>
+          <option value="<?= $l ?>" <?= $l===500?'selected':'' ?>>1:<?= $l ?></option>
           <?php endforeach; ?>
         </select>
       </div>

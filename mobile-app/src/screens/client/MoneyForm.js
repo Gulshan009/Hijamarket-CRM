@@ -5,10 +5,12 @@ import { Screen, Card, Title, Subtle, Field, Button, Loader } from '../../compon
 import { useFetch, invalidate } from '../../hooks';
 import { api, uuid } from '../../api';
 import { track } from '../../analytics';
-import { colors, money, radius, space } from '../../theme';
+import { money, radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Shared deposit/withdraw form with a confirm step + success receipt. */
 export default function MoneyForm({ navigation, mode }) {
+  const { colors } = useTheme();
   const isDep = mode === 'deposit';
   const { data: accounts, loading } = useFetch('/client/accounts');
   const [login, setLogin] = useState(null);
@@ -150,6 +152,7 @@ export default function MoneyForm({ navigation, mode }) {
 }
 
 function Row({ label, value, accent, last }) {
+  const { colors } = useTheme();
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
       paddingVertical: 12, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.border }}>

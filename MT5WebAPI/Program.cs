@@ -5,6 +5,12 @@ using MT5WebAPI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Persisted MT5 connection override (written by Settings → Override MT5 Credentials
+// when "persist" is checked). Added last so it outranks appsettings.json and env vars —
+// admins setting an explicit override expect it to survive a service restart.
+// Gitignored; never committed (see HealthController.Reconnect).
+builder.Configuration.AddJsonFile("mt5-override.json", optional: true, reloadOnChange: true);
+
 // ═══════════════════════════════════════════════════════════
 // SERVICES
 // ═══════════════════════════════════════════════════════════
@@ -38,14 +44,25 @@ builder.Services.AddSwaggerGen(c =>
     c.SwaggerDoc("v1", new() { Title = "MT5 Web API", Version = "v1", Description = "MetaTrader 5 Manager API — Account, Trading, Copy Trading, Reporting" });
 });
 
-// CORS — allow any origin (local dev); tighten in production
+// CORS — restrict to configured AllowedOrigins (appsettings.json). Falls back
+// to allowing any origin only in Development when none are configured.
+var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins)
+                  .AllowAnyMethod()
+                  .AllowAnyHeader();
+        }
+        else if (builder.Environment.IsDevelopment())
+        {
+            policy.AllowAnyOrigin()
+                  .AllowAnyMethod()
+                  .AllowAnyHeader();
+        }
     });
 });
 
@@ -73,12 +90,11 @@ builder.Services.AddSingleton<MT5ManagerService>(sp =>
     try
     {
         mt5.Connect(server, login, password);
-        Console.WriteLine($"MT5 API connected to {server} with login {login}");
+        logger.LogInformation("MT5 API connected to server (login {Login})", login);
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"WARNING: MT5 connection failed: {ex.Message}");
-        Console.WriteLine("API will start without MT5 connection. Use PUT /api/health/reconnect to retry.");
+        logger.LogWarning(ex, "MT5 connection failed. API will start without MT5 connection. Use PUT /api/health/reconnect to retry.");
     }
 
     return mt5;
@@ -483,17 +499,34 @@ using (var scope = app.Services.CreateScope())
     db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS idx_ibrebate_paid   ON IbRebateLogs(PaidAt DESC);");
 }
 
-// Swagger UI (available in all environments for API testing)
 if (app.Environment.IsDevelopment())
 {
     app.UseDeveloperExceptionPage();
+
+    // Swagger UI — development only (exposes full API surface, kept off production)
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "MT5 Web API v1");
+        c.RoutePrefix = "swagger";  // Swagger at /swagger URL
+    });
 }
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+else
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "MT5 Web API v1");
-    c.RoutePrefix = "swagger";  // Swagger at /swagger URL
-});
+    // Production: hide error details. No UseHsts/UseHttpsRedirection here — this API
+    // only ever binds http://localhost:5199 (see appsettings.json "Urls") and is reached
+    // exclusively via the PHP proxy on the same box; there's no HTTPS endpoint to redirect
+    // to, so those would just log "Failed to determine the https port" noise on every request.
+    app.UseExceptionHandler(errApp =>
+    {
+        errApp.Run(async context =>
+        {
+            context.Response.StatusCode = 500;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync("{\"error\":\"An internal error occurred.\"}");
+        });
+    });
+}
 
 app.UseResponseCompression();
 app.UseCors("AllowAll");
@@ -501,10 +534,8 @@ app.UseApiKeyAuth();
 app.UseAuthorization();
 app.MapControllers();
 
-Console.WriteLine("═══════════════════════════════════════════════════════════");
-Console.WriteLine("  MT5 Web API — Running on http://localhost:5000");
-Console.WriteLine("  Swagger UI: http://localhost:5000");
-Console.WriteLine("═══════════════════════════════════════════════════════════");
+var startupLogger = app.Services.GetRequiredService<ILogger<Program>>();
+startupLogger.LogInformation("MT5 Web API started in {Environment} environment", app.Environment.EnvironmentName);
 
 app.Run();
 

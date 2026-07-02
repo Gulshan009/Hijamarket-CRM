@@ -12,7 +12,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $allowedStatuses = ['active','pending','suspended'];
         $newStatus = $_POST['status'] ?? 'pending';
         if (!in_array($newStatus, $allowedStatuses)) $newStatus = 'pending';
+        $prevIbStatus = dbVal("SELECT status FROM crm_ibs WHERE id=?", [$ibId]);
         dbAffect("UPDATE crm_ibs SET status=? WHERE id=?",[$newStatus,$ibId]);
+        // Flag the IB to see their commission structure popup on next login
+        if ($newStatus === 'active' && $prevIbStatus !== 'active') {
+            try { dbAffect("UPDATE crm_ibs SET show_commission_popup=1 WHERE id=?", [$ibId]); } catch(\Throwable $_e){}
+        }
         $msg='IB status updated.'; $msgType='success';
     }
 }

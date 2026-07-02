@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
+require_once __DIR__.'/../includes/action_journal.php';
 $admin = require_admin();
 
 $msg = $msgType = '';
@@ -50,28 +51,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
 
     if ($act === 'engine_start') {
         $r = apiPost('/api/copytrading/start', []);
-        echo json_encode(['ok' => !isset($r['error']), 'msg' => $r['message'] ?? $r['error'] ?? 'done']);
+        $ok = !isset($r['error']);
+        if ($ok) {
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'copytrading.engine_start','entity_type'=>'copytrading_engine','entity_id'=>'0',
+                'after_state'=>['running'=>true],
+            ]);
+        }
+        echo json_encode(['ok' => $ok, 'msg' => $r['message'] ?? $r['error'] ?? 'done']);
         exit;
     }
     if ($act === 'engine_stop') {
         $r = apiPost('/api/copytrading/stop', []);
-        echo json_encode(['ok' => !isset($r['error']), 'msg' => $r['message'] ?? $r['error'] ?? 'done']);
+        $ok = !isset($r['error']);
+        if ($ok) {
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'copytrading.engine_stop','entity_type'=>'copytrading_engine','entity_id'=>'0',
+                'after_state'=>['running'=>false],
+            ]);
+        }
+        echo json_encode(['ok' => $ok, 'msg' => $r['message'] ?? $r['error'] ?? 'done']);
         exit;
     }
     if ($act === 'pause_sub') {
         $id = (int)($_POST['id'] ?? 0);
         $r = apiPost("/api/copytrading/subscriptions/$id/pause", []);
-        echo json_encode(['ok' => !isset($r['error']), 'msg' => $r['message'] ?? $r['error'] ?? 'paused']);
+        $ok = !isset($r['error']);
+        if ($ok) {
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'copytrading.pause','entity_type'=>'copytrading_subscription','entity_id'=>$id,
+                'after_state'=>['isActive'=>false],
+            ]);
+        }
+        echo json_encode(['ok' => $ok, 'msg' => $r['message'] ?? $r['error'] ?? 'paused']);
         exit;
     }
     if ($act === 'resume_sub') {
         $id = (int)($_POST['id'] ?? 0);
         $r = apiPost("/api/copytrading/subscriptions/$id/resume", []);
-        echo json_encode(['ok' => !isset($r['error']), 'msg' => $r['message'] ?? $r['error'] ?? 'resumed']);
+        $ok = !isset($r['error']);
+        if ($ok) {
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'copytrading.resume','entity_type'=>'copytrading_subscription','entity_id'=>$id,
+                'after_state'=>['isActive'=>true],
+            ]);
+        }
+        echo json_encode(['ok' => $ok, 'msg' => $r['message'] ?? $r['error'] ?? 'resumed']);
         exit;
     }
     if ($act === 'delete_sub') {
         $id = (int)($_POST['id'] ?? 0);
+        // Capture subscription details before deleting so the deletion can be undone (best-effort recreate)
+        $beforeState = null;
+        try {
+            $all = apiGet('/api/copytrading/subscriptions');
+            foreach (($all['subscriptions'] ?? []) as $sub) {
+                if ((int)($sub['id'] ?? 0) === $id) { $beforeState = $sub; break; }
+            }
+        } catch(\Throwable $e) { /* best-effort */ }
         // DELETE method — use apiReq custom call
         $ch = curl_init(API_URL . "/api/copytrading/subscriptions/$id");
         curl_setopt_array($ch, [
@@ -82,7 +123,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
         ]);
         $body = curl_exec($ch); curl_close($ch);
         $r = json_decode($body, true) ?? [];
-        echo json_encode(['ok' => !isset($r['error']), 'msg' => $r['message'] ?? $r['error'] ?? 'deleted']);
+        $ok = !isset($r['error']);
+        if ($ok) {
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'copytrading.delete','entity_type'=>'copytrading_subscription','entity_id'=>$id,
+                'mt5_login'=>$beforeState['followerLogin'] ?? null,
+                'before_state'=>$beforeState,
+                'after_state'=>['deleted'=>true],
+                'reversible'=>$beforeState !== null,
+            ]);
+        }
+        echo json_encode(['ok' => $ok, 'msg' => $r['message'] ?? $r['error'] ?? 'deleted']);
         exit;
     }
     if ($act === 'subscribe') {
@@ -124,6 +176,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
         }
         if (!$ok && !$errMsg && isset($r['title'])) $errMsg = $r['title'];
         $errMsg = $errMsg ?: ($ok ? 'Subscribed successfully' : 'Subscription failed — check Manager API logs');
+        if ($ok) {
+            $sub = $r['subscription'] ?? [];
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'copytrading.subscribe','entity_type'=>'copytrading_subscription','entity_id'=>$sub['id'] ?? '',
+                'mt5_login'=>$payload['followerLogin'],
+                'after_state'=>$sub,
+                'reversible'=>isset($sub['id']),
+            ]);
+        }
         echo json_encode(['ok' => $ok, 'msg' => $errMsg, 'sub' => $r['subscription'] ?? null]);
         exit;
     }
@@ -171,6 +233,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
         audit($admin->id,$admin->name,'register_master','client',$clientId,"Registered MT5 #{$mt5Login} as copy master (fee:{$feePct}%, name:{$masterName})");
         if ($clientId) notify('client',$clientId,'Copy Trading Master Account',
             'You have been registered as a copy trading master. Followers can now copy your trades.','copy_status.php');
+        record_action([
+            'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+            'action_type'=>'copytrading.register_master','entity_type'=>'master_account','entity_id'=>$id,
+            'mt5_login'=>$mt5Login,
+            'after_state'=>['client_id'=>$clientId,'mt5_login'=>$mt5Login,'display_name'=>$masterName,'performance_fee_pct'=>$feePct,'management_fee_monthly'=>$mgmtFee,'bio'=>$bio],
+            'reversible'=>true,
+        ]);
         echo json_encode(['ok'=>true,'msg'=>'Master registered successfully','id'=>$id]);
         exit;
     }
@@ -391,7 +460,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
         foreach ($crmRows as $cl) $crmByLogin[(int)$cl->mt5_login] = $cl;
 
         // ── Get ALL MT5 accounts in this group from the Manager API ───────────
-        $mt5AccountsRes = apiGet('/api/User/group/' . rawurlencode($mt5Group));
+        $mt5AccountsRes = apiGet('/api/group/' . rawurlencode($mt5Group) . '/accounts?limit=0');
         $mt5Logins = parseMt5GroupLogins($mt5AccountsRes);
         // Fallback: if the API call didn't return any logins, seed from CRM (primary + secondary)
         if (empty($mt5Logins)) {
@@ -461,7 +530,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
         }
         echo json_encode(['ok'=>true, 'accounts'=>$accounts, 'group'=>$mt5Group, 'type'=>$type,
             '_debug'=>[
-                'api_url_tried'  => API_URL . '/api/User/group/' . rawurlencode($mt5Group),
+                'api_url_tried'  => API_URL . '/api/group/' . rawurlencode($mt5Group) . '/accounts?limit=0',
                 'api_resp_keys'  => array_keys($mt5AccountsRes),
                 'api_logins_cnt' => count(parseMt5GroupLogins($mt5AccountsRes)),
                 'crm_clients_in_group'   => (int)dbVal("SELECT COUNT(*) FROM crm_clients WHERE mt5_group=?",[$mt5Group]),
@@ -525,7 +594,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_ajax'])) {
         $selectedRaw    = $_POST['selected_logins'] ?? [];
         $selectedLogins = array_map('intval', is_array($selectedRaw) ? $selectedRaw : []);
         // Build group login list from MT5 API first, fall back to CRM
-        $mt5AccountsRes = apiGet('/api/User/group/' . rawurlencode($mt5Group));
+        $mt5AccountsRes = apiGet('/api/group/' . rawurlencode($mt5Group) . '/accounts?limit=0');
         $groupLogins = parseMt5GroupLogins($mt5AccountsRes);
         // Fallback: CRM clients in this group
         if (empty($groupLogins)) {

@@ -1,14 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Field, Button, Loader } from '../../components/ui';
 import { api, uuid } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Open a new live or demo MT5 account from the configured account groups. */
 export default function CreateAccountScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data: groups, loading } = useFetch('/client/account-groups');
   const [sel, setSel] = useState(null);
   const [leverage, setLeverage] = useState('100');
@@ -92,7 +95,7 @@ export default function CreateAccountScreen({ navigation }) {
           {[50, 100, 200, 500].filter((l) => !chosen || l <= chosen.leverage_max).map((l) => (
             <TouchableOpacity key={l} onPress={() => setLeverage(String(l))} activeOpacity={0.85}
               style={[st.lev, String(l) === leverage ? st.levOn : st.levOff]}>
-              <Text style={[st.levTxt, { color: String(l) === leverage ? '#fff' : colors.fg }]}>1:{l}</Text>
+              <Text style={[st.levTxt, { color: String(l) === leverage ? '#04140F' : colors.fg }]}>1:{l}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -111,10 +114,10 @@ export default function CreateAccountScreen({ navigation }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   cap: { color: colors.fg2, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: space.lg, marginBottom: space.sm },
-  group: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.sm },
+  group: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.sm },
   groupOn: { borderColor: colors.primary, backgroundColor: colors.primaryDim },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.borderIn, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: colors.primary },
@@ -126,7 +129,7 @@ const st = StyleSheet.create({
   levRow: { flexDirection: 'row', gap: 8 },
   lev: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.md, borderWidth: 1 },
   levOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  levOff: { backgroundColor: '#fff', borderColor: colors.border },
+  levOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   levTxt: { fontWeight: '800', fontSize: 14 },
   error: { color: colors.red, fontSize: 13, marginBottom: space.sm, fontWeight: '600' },
   muted: { color: colors.fg2, fontSize: 13, marginBottom: space.md },

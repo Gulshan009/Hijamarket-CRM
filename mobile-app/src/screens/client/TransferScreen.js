@@ -3,10 +3,12 @@ import { View, Text, TouchableOpacity, Alert, Platform } from 'react-native';
 import { Screen, Card, Title, Subtle, Field, Button, Loader } from '../../components/ui';
 import { useFetch } from '../../hooks';
 import { api, uuid } from '../../api';
-import { colors, money, radius, space } from '../../theme';
+import { money, radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Internal transfer between two of the client's own MT5 accounts. */
 export default function TransferScreen({ navigation }) {
+  const { colors } = useTheme();
   const { data: accounts, loading } = useFetch('/client/accounts');
   const [from, setFrom] = useState(null);
   const [to, setTo] = useState(null);
@@ -42,7 +44,7 @@ export default function TransferScreen({ navigation }) {
             <TouchableOpacity key={a.id} activeOpacity={0.85} onPress={() => onPick(a.login)}
               style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
                 padding: 14, borderRadius: radius.md, borderWidth: 1,
-                borderColor: on ? colors.accent : colors.border, backgroundColor: on ? colors.accentDim : '#fff' }}>
+                borderColor: on ? colors.accent : colors.border, backgroundColor: on ? colors.accentDim : colors.cardSolid }}>
               <View>
                 <Text style={{ color: colors.fg, fontWeight: '700' }}>{a.label}</Text>
                 <Subtle>#{a.login}</Subtle>

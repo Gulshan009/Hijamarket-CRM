@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Loader, Empty, ErrorState } from '../../components/ui';
 import { useFetch } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
-const IMPACT = { high: colors.red, medium: colors.orange, low: colors.green };
 const FILTERS = [
   { key: '', label: 'All' },
   { key: 'high', label: 'High' },
@@ -23,6 +23,9 @@ const timeLabel = (d) => {
 
 /** Economic calendar grouped by day, filterable by impact. */
 export default function CalendarScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
+  const IMPACT = { high: colors.red, medium: colors.orange, low: colors.green };
   const [impact, setImpact] = useState('');
   const { data, loading, error, refreshing, refetch } = useFetch('/client/calendar', { days: 7, impact });
   const list = data || [];
@@ -42,7 +45,7 @@ export default function CalendarScreen() {
           return (
             <TouchableOpacity key={f.key} onPress={() => setImpact(f.key)} activeOpacity={0.85}
               style={[st.filter, on ? st.filterOn : st.filterOff]}>
-              <Text style={[st.filterTxt, { color: on ? '#fff' : colors.fg }]}>{f.label}</Text>
+              <Text style={[st.filterTxt, { color: on ? '#04140F' : colors.fg }]}>{f.label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -85,19 +88,21 @@ export default function CalendarScreen() {
 
 function Fig({ label, v, tone }) {
   if (v == null || v === '') return null;
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return <Text style={[st.fig, { color: tone }]}>{label}:{v}</Text>;
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   filters: { flexDirection: 'row', gap: 8, padding: space.lg, paddingBottom: 0 },
   filter: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1 },
   filterOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  filterOff: { backgroundColor: '#fff', borderColor: colors.border },
+  filterOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   filterTxt: { fontWeight: '700', fontSize: 13 },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
   day: { color: colors.fg2, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: space.lg, marginBottom: space.sm },
-  card: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
+  card: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   impact: { width: 6, height: 36, borderRadius: 3 },

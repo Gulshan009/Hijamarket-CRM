@@ -21,6 +21,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $email=trim($_POST['email']??''); $role=$_POST['role']??'support';
         $pw=trim($_POST['password']??'');
         if (!$name||!$uname||!$pw) { $msg='Name, username, password required.'; $msgType='danger'; }
+        elseif (passwordPolicyError($pw)) { $msg=passwordPolicyError($pw); $msgType='danger'; }
         elseif (dbRow("SELECT id FROM crm_admins WHERE username=?",[$uname])) { $msg='Username already taken.'; $msgType='danger'; }
         else {
             $hash=password_hash($pw,PASSWORD_BCRYPT);
@@ -38,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         }
     } elseif ($act==='change_password') {
         $mid=(int)$_POST['manager_id']; $np=trim($_POST['new_password']??'');
-        if (strlen($np)<8) { $msg='Password must be at least 8 characters.'; $msgType='danger'; }
+        if (passwordPolicyError($np)) { $msg=passwordPolicyError($np); $msgType='danger'; }
         else {
             dbAffect("UPDATE crm_admins SET password=? WHERE id=?", [password_hash($np,PASSWORD_BCRYPT),$mid]);
             audit($admin->id,$admin->name,'manager_pw_changed','admin',$mid);
@@ -114,7 +115,7 @@ $allNavKeys = [
     'CLIENT CONFIG' => ['client_types'=>'Client Types','jurisdictions'=>'Jurisdictions','event_notifications'=>'Event Notifications','email_templates'=>'Email Templates','sms_providers'=>'SMS Providers'],
     'AuroMarket'    => ['mlm_dashboard'=>'MLM Dashboard','mlm_overview'=>'Business Overview','mlm_users'=>'MLM Users','mlm_transactions'=>'MLM Transactions','mlm_commissions'=>'Commissions','mlm_withdrawals'=>'MLM Withdrawals','mlm_ct_masters'=>'CT Masters','mlm_ct_profit'=>'Profit Deduction','mlm_investments'=>'Service Investments','mlm_svc_config'=>'Services & Packages','mlm_levels'=>'Level Config','mlm_rates'=>'Income Rates','mlm_cashback'=>'Cashback Release','mlm_matching'=>'Matching Income','mlm_reparent'=>'Re-parent User','mlm_reports'=>'MLM Reports','mlm_audit'=>'MLM Audit Log','mlm_income_guide'=>'Income Guide'],
     'PrimeX'        => ['px_dashboard'=>'PrimeX Dashboard','px_users'=>'PrimeX Users','px_dist'=>'Distributions','px_withdrawals'=>'PX Withdrawals','px_deposits'=>'PX Deposits','px_pay_methods'=>'PX Pay Methods','px_links'=>'Referral Links','px_masters'=>'PX Masters','px_ct_profit'=>'PX Profit Deduction','px_reports'=>'PrimeX Reports','px_settings'=>'PrimeX Settings','px_audit'=>'PX Audit Log'],
-    'ADMIN'         => ['login_as'=>'Login As User','managers'=>'Managers','notifications'=>'Notifications','audit_log'=>'Audit Log','settings'=>'Settings'],
+    'ADMIN'         => ['login_as'=>'Login As User','managers'=>'Managers','notifications'=>'Notifications','audit_log'=>'Audit Log','action_journal'=>'Action Journal','settings'=>'Settings'],
 ];
 if (!$_mgrMlmEnabled) unset($allNavKeys['AuroMarket']);
 if (!$_mgrPxEnabled)  unset($allNavKeys['PrimeX']);
@@ -192,7 +193,7 @@ ob_start(); ?>
             <div class="modal-body">
               <form method="POST">
                 <?= csrf_field() ?><input type="hidden" name="action" value="change_password"><input type="hidden" name="manager_id" value="<?= $m->id ?>">
-                <div class="form-group"><label>New Password</label><input type="password" name="new_password" class="form-control" required minlength="6"></div>
+                <div class="form-group"><label>New Password</label><input type="password" name="new_password" class="form-control" required minlength="8"></div>
                 <div class="modal-footer"><button class="btn btn-primary" type="submit">Set Password</button></div>
               </form>
             </div>
@@ -226,7 +227,7 @@ ob_start(); ?>
             <option value="superadmin">Superadmin</option>
           </select>
         </div>
-        <div class="form-group"><label class="form-label">Password *</label><input type="password" name="password" class="form-control" required minlength="6" placeholder="Min. 6 characters"></div>
+        <div class="form-group"><label class="form-label">Password *</label><input type="password" name="password" class="form-control" required minlength="8" placeholder="Min. 8 characters, letters & numbers"></div>
       </div>
 
       <!-- Permissions section — hidden when role=superadmin -->

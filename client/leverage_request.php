@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $msg='You already have a pending leverage request.'; $msgType='warning';
     } else {
         $req = (int)($_POST['requested_leverage']??0);
-        $validLeverages = [1,2,5,10,20,25,50,100,200,400,500,1000];
+        $validLeverages = [100,200,500,1000,2000];
         if (!in_array($req, $validLeverages)) {
             $msg='Invalid leverage value selected.'; $msgType='danger';
         } elseif ($req === $currentLev) {
@@ -115,7 +115,7 @@ ob_start(); ?>
       <label class="form-label">New Leverage</label>
       <select name="requested_leverage" class="form-control" required>
         <option value="">— Select leverage —</option>
-        <?php foreach([1,2,5,10,20,25,50,100,200,400,500,1000] as $lv): ?>
+        <?php foreach([100,200,500,1000,2000] as $lv): ?>
         <option value="<?= $lv ?>" <?= $lv===$currentLev?'disabled':'' ?>>
           1:<?= $lv ?><?= $lv===$currentLev?' (current)':'' ?>
         </option>

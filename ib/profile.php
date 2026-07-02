@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
         $new2 = $_POST['confirm_password']??'';
         $row  = dbRow("SELECT password FROM crm_ibs WHERE id=?",[$ib->id]);
         if (!password_verify($cur,$row->password??'')) { $msg='Current password is incorrect.'; $msgType='danger'; }
-        elseif (strlen($new1)<6) { $msg='New password must be at least 6 characters.'; $msgType='danger'; }
+        elseif (passwordPolicyError($new1)) { $msg=passwordPolicyError($new1); $msgType='danger'; }
         elseif ($new1!==$new2) { $msg='Passwords do not match.'; $msgType='danger'; }
         else { dbAffect("UPDATE crm_ibs SET password=? WHERE id=?",[password_hash($new1,PASSWORD_BCRYPT),$ib->id]); $msg='Password changed.'; $msgType='success'; }
     }
@@ -68,8 +68,8 @@ ob_start(); ?>
   <form method="post">
     <?= csrf_field() ?><input type="hidden" name="action" value="change_password">
     <div class="form-group"><label class="form-label">Current Password</label><input type="password" name="current_password" class="form-control" required></div>
-    <div class="form-group"><label class="form-label">New Password</label><input type="password" name="new_password" class="form-control" required minlength="6"></div>
-    <div class="form-group"><label class="form-label">Confirm New Password</label><input type="password" name="confirm_password" class="form-control" required minlength="6"></div>
+    <div class="form-group"><label class="form-label">New Password</label><input type="password" name="new_password" class="form-control" required minlength="8"></div>
+    <div class="form-group"><label class="form-label">Confirm New Password</label><input type="password" name="confirm_password" class="form-control" required minlength="8"></div>
     <button type="submit" class="btn btn-warning btn-block"><i class="fa-solid fa-key"></i> Change Password</button>
   </form>
 </div>

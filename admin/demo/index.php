@@ -1,8 +1,12 @@
 <?php
 require_once __DIR__.'/../../config.php';
 
+// Demo mode requires a configured HMAC key; without one, refuse to run
+// rather than fall back to a guessable shared secret.
+$hmacKey = $_ENV['DEMO_HMAC_KEY'] ?? '';
+
 // Check global demo toggle — default on (1) if setting not yet saved
-if (setting('demo_mode_enabled', '1') !== '1') {
+if ($hmacKey === '' || setting('demo_mode_enabled', '1') !== '1') {
     $brand = defined('CRM_BRAND') ? CRM_BRAND : 'CRM';
     http_response_code(503);
     ?><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
@@ -17,8 +21,7 @@ if (setting('demo_mode_enabled', '1') !== '1') {
     <?php exit;
 }
 
-$hmacKey = $_ENV['DEMO_HMAC_KEY'] ?? 'demo-fallback-key-change-in-env';
-$ts      = time();
+$ts = time();
 function demoToken(string $portal, int $ts, string $key): string {
     return $ts.'|'.hash_hmac('sha256', $portal.'|'.$ts, $key);
 }

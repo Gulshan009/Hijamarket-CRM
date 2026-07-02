@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
-import { colors } from '../theme';
+import { useTheme } from '../ThemeContext';
 
 /**
  * Thin banner shown when the device loses connectivity. Uses NetInfo on native;
  * navigator.onLine on web. Safe no-op if NetInfo isn't available.
  */
 export default function OfflineBanner() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export default function OfflineBanner() {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   bar: { backgroundColor: colors.red, paddingTop: Platform.OS === 'ios' ? 50 : 8, paddingBottom: 8, alignItems: 'center', zIndex: 100 },
   txt: { color: '#fff', fontWeight: '700', fontSize: 12 },
 });

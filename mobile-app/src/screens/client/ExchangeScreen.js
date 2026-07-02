@@ -1,14 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Field, Button, Loader } from '../../components/ui';
 import { api, uuid } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Currency exchange between the client's own trading accounts. */
 export default function ExchangeScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data: accounts, loading } = useFetch('/client/accounts');
   const [from, setFrom] = useState(null);
   const [to, setTo] = useState(null);
@@ -86,6 +89,8 @@ export default function ExchangeScreen({ navigation }) {
 }
 
 function Picker({ label, accounts, value, onChange }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={{ marginBottom: space.md }}>
       <Text style={st.cap}>{label}</Text>
@@ -95,7 +100,7 @@ function Picker({ label, accounts, value, onChange }) {
           return (
             <TouchableOpacity key={a.login} onPress={() => onChange(a.login)} activeOpacity={0.85}
               style={[st.chip, on ? st.chipOn : st.chipOff]}>
-              <Text style={[st.chipTxt, { color: on ? '#fff' : colors.fg }]}>#{a.login}</Text>
+              <Text style={[st.chipTxt, { color: on ? '#04140F' : colors.fg }]}>#{a.login}</Text>
               <Text style={[st.chipCur, { color: on ? '#dbe5fb' : colors.fg2 }]}>{a.currency || 'USD'}</Text>
             </TouchableOpacity>
           );
@@ -105,13 +110,13 @@ function Picker({ label, accounts, value, onChange }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   cap: { color: colors.fg2, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: space.sm },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.md, borderWidth: 1, alignItems: 'center' },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipOff: { backgroundColor: '#fff', borderColor: colors.border },
+  chipOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   chipTxt: { fontWeight: '700', fontSize: 13 },
   chipCur: { fontSize: 10, marginTop: 1 },
   swap: { alignItems: 'center', marginVertical: 2 },

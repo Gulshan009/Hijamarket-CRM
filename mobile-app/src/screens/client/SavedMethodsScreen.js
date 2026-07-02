@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Modal, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Field, Button, Loader, Empty, ErrorState } from '../../components/ui';
 import { api } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const TYPES = [
   { k: 'bank', l: 'Bank', icon: 'home' },
@@ -15,6 +16,8 @@ const TYPES = [
 
 /** Saved payout methods for faster withdrawals. */
 export default function SavedMethodsScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, error, refreshing, refetch } = useFetch('/client/saved-methods');
   const [open, setOpen] = useState(false);
   const list = data || [];
@@ -55,6 +58,8 @@ export default function SavedMethodsScreen() {
 }
 
 function AddMethod({ visible, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [type, setType] = useState('bank');
   const [label, setLabel] = useState('');
   const [f1, setF1] = useState(''); // iban / wallet id / address
@@ -82,8 +87,8 @@ function AddMethod({ visible, onClose, onDone }) {
             return (
               <TouchableOpacity key={t.k} onPress={() => setType(t.k)} activeOpacity={0.85}
                 style={[st.type, on ? st.typeOn : st.typeOff]}>
-                <Feather name={t.icon} size={16} color={on ? '#fff' : colors.fg2} />
-                <Text style={[st.typeTxt, { color: on ? '#fff' : colors.fg }]}>{t.l}</Text>
+                <Feather name={t.icon} size={16} color={on ? '#04140F' : colors.fg2} />
+                <Text style={[st.typeTxt, { color: on ? '#04140F' : colors.fg }]}>{t.l}</Text>
               </TouchableOpacity>
             );
           })}
@@ -100,20 +105,20 @@ function AddMethod({ visible, onClose, onDone }) {
 
 function msg(m) { Platform.OS === 'web' ? window.alert(m) : Alert.alert('Saved Methods', m); }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', marginTop: space.md },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.md },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', marginTop: space.md },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.md },
   icon: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
   label: { color: colors.fg, fontWeight: '800', fontSize: 15 },
   sub: { color: colors.fg2, fontSize: 12, marginTop: 3 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 18, fontWeight: '800', marginBottom: space.md },
   typeRow: { flexDirection: 'row', gap: 8, marginBottom: space.md },
   type: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: radius.md, borderWidth: 1 },
   typeOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  typeOff: { backgroundColor: '#fff', borderColor: colors.border },
+  typeOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   typeTxt: { fontWeight: '700', fontSize: 13 },
   err: { color: colors.red, fontSize: 13, marginBottom: 8, fontWeight: '600' },
 });

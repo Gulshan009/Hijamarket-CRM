@@ -3,10 +3,12 @@ import { View, Text, Modal } from 'react-native';
 import { Screen, Card, Title, Subtle, Loader, Badge, Empty, Button, Field, SectionHeader } from '../../components/ui';
 import { useFetch } from '../../hooks';
 import { api } from '../../api';
-import { colors, money, space, radius } from '../../theme';
+import { money, space, radius } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Combined commissions ledger + wallet + withdrawal request. */
 export default function IbEarningsScreen() {
+  const { colors } = useTheme();
   const commissions = useFetch('/ib/commissions');
   const wallet = useFetch('/ib/wallet');
   const [open, setOpen] = useState(false);
@@ -57,6 +59,7 @@ export default function IbEarningsScreen() {
 }
 
 function WithdrawModal({ visible, balance, onClose, onDone }) {
+  const { colors } = useTheme();
   const [amount, setAmount] = useState('');
   const [bank, setBank] = useState('');
   const [acct, setAcct] = useState('');

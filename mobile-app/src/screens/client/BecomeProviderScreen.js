@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Field, Button, Loader, Badge } from '../../components/ui';
 import { api } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Apply to become a copy-trading strategy provider with one of your accounts. */
 export default function BecomeProviderScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data: prov, loading, refetch } = useFetch('/client/copytrading/provider');
   const { data: accounts } = useFetch('/client/accounts');
   const [login, setLogin] = useState(null);
@@ -67,7 +70,7 @@ export default function BecomeProviderScreen({ navigation }) {
                 return (
                   <TouchableOpacity key={a.login} onPress={() => setLogin(a.login)} activeOpacity={0.85}
                     style={[st.acct, on ? st.acctOn : st.acctOff]}>
-                    <Text style={[st.acctTxt, { color: on ? '#fff' : colors.fg }]}>#{a.login}</Text>
+                    <Text style={[st.acctTxt, { color: on ? '#04140F' : colors.fg }]}>#{a.login}</Text>
                     <Text style={[st.acctBal, { color: on ? '#dbe5fb' : colors.fg2 }]}>{money(a.balance, a.currency)}</Text>
                   </TouchableOpacity>
                 );
@@ -88,9 +91,9 @@ export default function BecomeProviderScreen({ navigation }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  hero: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.lg },
+  hero: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.lg },
   heroTitle: { color: colors.fg, fontSize: 18, fontWeight: '800', marginTop: 10 },
   heroSub: { color: colors.fg2, fontSize: 13, marginTop: 6, lineHeight: 19 },
   statusCard: { backgroundColor: colors.cardAlt, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.lg },
@@ -101,7 +104,7 @@ const st = StyleSheet.create({
   acctRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: space.md },
   acct: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, alignItems: 'center' },
   acctOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  acctOff: { backgroundColor: '#fff', borderColor: colors.border },
+  acctOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   acctTxt: { fontWeight: '700', fontSize: 13 },
   acctBal: { fontSize: 11, marginTop: 2 },
   error: { color: colors.red, fontSize: 13, marginBottom: space.sm, fontWeight: '600' },

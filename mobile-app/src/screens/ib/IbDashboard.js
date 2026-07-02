@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Share, Platform } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFetch } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { StatCard } from '../../components/celestial';
 import { Loader } from '../../components/ui';
 
 export default function IbDashboard({ navigation, onWithdraw }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const dash = useFetch('/ib/dashboard');
   const links = useFetch('/ib/links');
   if (dash.loading) return <Loader text="Loading partner dashboard…" />;
@@ -67,7 +70,7 @@ export default function IbDashboard({ navigation, onWithdraw }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   scroll: { padding: space.lg, paddingBottom: 120 },
   welcome: { color: colors.fg, fontSize: 22, fontWeight: '800', marginTop: 4 },
   welcomeSub: { color: colors.fg2, fontSize: 14, marginTop: 4, marginBottom: space.lg },
@@ -84,7 +87,7 @@ const st = StyleSheet.create({
   grid: { marginHorizontal: -space.xs, marginTop: space.sm },
   gridRow: { flexDirection: 'row' },
   section: { color: colors.fg, fontSize: 17, fontWeight: '800', marginTop: space.xl, marginBottom: space.sm },
-  linkCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md },
+  linkCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md },
   linkIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   linkCode: { color: colors.green, fontWeight: '800', fontSize: 15 },
   linkUrl: { color: colors.fg2, fontSize: 12, marginTop: 2 },

@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Modal, Platform, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Button, Loader, Empty, ErrorState, Badge } from '../../components/ui';
 import { api } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const TYPE_LABEL = { profit_percent: 'Profit %', profit_absolute: 'Profit', lots_traded: 'Lots traded', win_rate: 'Win rate' };
 
 /** Trading contests: browse, join with an account, and view the leaderboard. */
 export default function ContestsScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, error, refreshing, refetch } = useFetch('/client/contests');
   const { data: accounts } = useFetch('/client/accounts');
   const [board, setBoard] = useState(null); // { contest, rows }
@@ -117,10 +120,10 @@ export default function ContestsScreen() {
 
 function msg(m) { Platform.OS === 'web' ? window.alert(m) : Alert.alert('Contests', m); }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
-  card: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
+  card: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
   cardTop: { flexDirection: 'row', alignItems: 'center' },
   trophy: { width: 42, height: 42, borderRadius: 10, backgroundColor: colors.orange + '1f', alignItems: 'center', justifyContent: 'center' },
   name: { color: colors.fg, fontWeight: '800', fontSize: 16 },
@@ -130,15 +133,15 @@ const st = StyleSheet.create({
   prize: { color: colors.fg, fontWeight: '700', fontSize: 13 },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: space.md },
   btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: radius.md },
-  btnGhost: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  btnGhost: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardSolid },
   btnGhostTxt: { color: colors.fg, fontWeight: '700', fontSize: 13 },
   btnJoin: { backgroundColor: colors.primary },
-  btnJoinTxt: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  btnJoinTxt: { color: '#04140F', fontWeight: '700', fontSize: 13 },
   btnJoined: { backgroundColor: colors.greenDim },
   btnJoinedTxt: { color: colors.green, fontWeight: '700', fontSize: 13 },
   btnClosed: { backgroundColor: colors.cardAlt },
   btnClosedTxt: { color: colors.fg3, fontWeight: '700', fontSize: 13 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 18, fontWeight: '800', marginBottom: space.md },
   note: { color: colors.fg2, fontSize: 13, marginBottom: space.md },

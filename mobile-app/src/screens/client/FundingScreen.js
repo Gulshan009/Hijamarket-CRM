@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, Linking, Platform, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Field, Button, Loader } from '../../components/ui';
 import { api, uuid } from '../../api';
 import { useFetch } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Lazy clipboard copy — uses expo-clipboard if present, else web clipboard, else no-op. */
 async function copyToClipboard(text) {
@@ -19,6 +20,8 @@ async function copyToClipboard(text) {
 
 /** Funding hub: choose how to deposit — card/online, crypto, or manual transfer. */
 export default function FundingScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data: methods, loading } = useFetch('/client/payment-methods');
   const { data: accounts } = useFetch('/client/accounts');
   const [login, setLogin] = useState(null);
@@ -39,7 +42,7 @@ export default function FundingScreen({ navigation }) {
             return (
               <TouchableOpacity key={a.login} onPress={() => setLogin(a.login)} activeOpacity={0.85}
                 style={[st.acctChip, on ? st.acctOn : st.acctOff]}>
-                <Text style={[st.acctTxt, { color: on ? '#fff' : colors.fg }]}>#{a.login}</Text>
+                <Text style={[st.acctTxt, { color: on ? '#04140F' : colors.fg }]}>#{a.login}</Text>
               </TouchableOpacity>
             );
           })}
@@ -65,6 +68,8 @@ export default function FundingScreen({ navigation }) {
 }
 
 function Method({ icon, title, sub, onPress, disabled }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity disabled={disabled} onPress={onPress} activeOpacity={0.85} style={[st.method, disabled && { opacity: 0.55 }]}>
       <View style={st.mIcon}><Feather name={icon} size={20} color={colors.accent} /></View>
@@ -78,6 +83,8 @@ function Method({ icon, title, sub, onPress, disabled }) {
 }
 
 function OnlineSheet({ visible, login, onClose }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -103,6 +110,8 @@ function OnlineSheet({ visible, login, onClose }) {
 }
 
 function CryptoSheet({ visible, login, networks, onClose }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [network, setNetwork] = useState(null);
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
@@ -146,7 +155,7 @@ function CryptoSheet({ visible, login, networks, onClose }) {
               return (
                 <TouchableOpacity key={n.network} onPress={() => setNetwork(n.network)} activeOpacity={0.85}
                   style={[st.net, on ? st.netOn : st.netOff]}>
-                  <Text style={[st.netTxt, { color: on ? '#fff' : colors.fg }]}>{n.network}</Text>
+                  <Text style={[st.netTxt, { color: on ? '#04140F' : colors.fg }]}>{n.network}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -162,6 +171,8 @@ function CryptoSheet({ visible, login, networks, onClose }) {
 }
 
 function Sheet({ visible, title, onClose, children }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={st.backdrop} />
@@ -173,21 +184,21 @@ function Sheet({ visible, title, onClose, children }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   cap: { color: colors.fg2, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: space.sm },
   acctRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   acctChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1 },
   acctOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  acctOff: { backgroundColor: '#fff', borderColor: colors.border },
+  acctOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   acctTxt: { fontWeight: '700', fontSize: 13 },
   bal: { color: colors.fg2, fontSize: 12, marginTop: 8 },
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginTop: space.xl, marginBottom: space.sm },
-  method: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
+  method: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
   mIcon: { width: 44, height: 44, borderRadius: 10, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
   mTitle: { color: colors.fg, fontWeight: '800', fontSize: 15 },
   mSub: { color: colors.fg2, fontSize: 12, marginTop: 3 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 18, fontWeight: '800', marginBottom: space.md },
   err: { color: colors.red, fontSize: 13, marginBottom: 8, fontWeight: '600' },
@@ -200,6 +211,6 @@ const st = StyleSheet.create({
   netRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: space.md },
   net: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.md, borderWidth: 1 },
   netOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  netOff: { backgroundColor: '#fff', borderColor: colors.border },
+  netOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   netTxt: { fontWeight: '700', fontSize: 13 },
 });

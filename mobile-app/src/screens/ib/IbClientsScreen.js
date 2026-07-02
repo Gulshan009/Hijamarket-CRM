@@ -2,9 +2,11 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import { Screen, Card, Title, Subtle, Loader, Badge, Empty } from '../../components/ui';
 import { useFetch } from '../../hooks';
-import { colors, money, space } from '../../theme';
+import { money, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 export default function IbClientsScreen() {
+  const { colors } = useTheme();
   const { data, loading, refreshing, refetch } = useFetch('/ib/clients');
   if (loading) return <Loader />;
   const list = data || [];

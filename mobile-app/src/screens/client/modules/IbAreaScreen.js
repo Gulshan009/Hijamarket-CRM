@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Share, Platform, Modal, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFetch, invalidate } from '../../../hooks';
 import { api, uuid } from '../../../api';
-import { colors, radius, space, money, statusColor } from '../../../theme';
+import { radius, space, money, statusColor } from '../../../theme';
+import { useTheme } from '../../../ThemeContext';
 import { StatCard } from '../../../components/celestial';
-import { Loader, Empty, Button, Field } from '../../../components/ui';
+import { Loader, Empty, Button, Field, Badge } from '../../../components/ui';
 
 const TOOLS = [
   { route: 'IbCommissions', icon: 'dollar-sign', label: 'Commissions' },
@@ -19,15 +20,35 @@ const TOOLS = [
 
 /** IB Dashboard, folded into the client app (visible when the client is an IB). */
 export default function IbAreaScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const ib = useFetch('/client/ib');
   const net = useFetch('/client/ib/network');
   const [wd, setWd] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState('');
   if (ib.loading) return <Loader text="Loading partner dashboard…" />;
+
+  async function applyForIb() {
+    setApplyError('');
+    setApplying(true);
+    try {
+      await api.post('/client/ib/apply', {});
+      invalidate('/client/ib');
+      ib.refetch();
+    } catch (e) { setApplyError(e.message); } finally { setApplying(false); }
+  }
 
   if (!ib.data?.is_ib) {
     return (
       <ScrollView contentContainerStyle={st.scroll}>
-        <Empty icon="🤝" text="You're not an Introducing Broker yet. Contact support to become a partner." />
+        <View style={st.hero}>
+          <Feather name="users" size={26} color={colors.green} />
+          <Text style={st.heroTitle}>Become an Introducing Broker</Text>
+          <Text style={st.heroSub}>Refer clients with your unique link and earn commission on their trading volume.</Text>
+        </View>
+        {applyError ? <Text style={{ color: colors.red, fontWeight: '600', marginBottom: space.sm }}>{applyError}</Text> : null}
+        <Button title="Apply to Become an IB" loading={applying} onPress={applyForIb} style={{ backgroundColor: colors.green }} />
       </ScrollView>
     );
   }
@@ -35,6 +56,7 @@ export default function IbAreaScreen({ navigation }) {
   const t = ib.data.totals || {};
   const clients = net.data?.clients || [];
   const subs = net.data?.sub_ibs || [];
+  const pending = ib.data.status === 'pending';
 
   async function shareLink() {
     const url = ib.data.referral_url;
@@ -46,6 +68,13 @@ export default function IbAreaScreen({ navigation }) {
   return (
     <ScrollView contentContainerStyle={st.scroll}
       refreshControl={<RefreshControl refreshing={ib.refreshing} onRefresh={() => { ib.refetch(); net.refetch(); }} tintColor={colors.green} />}>
+      {pending ? (
+        <View style={st.pendingBanner}>
+          <Feather name="clock" size={16} color={colors.orange} />
+          <Text style={st.pendingTxt}>Your IB application is pending review. Some figures may not be active yet.</Text>
+        </View>
+      ) : null}
+
       <View style={st.hero}>
         <Text style={st.heroLabel}>Commission balance</Text>
         <Text style={st.heroValue}>{money(t.comm_balance)}</Text>
@@ -126,6 +155,8 @@ export default function IbAreaScreen({ navigation }) {
 }
 
 function IbWithdrawModal({ visible, balance, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [amount, setAmount] = useState('');
   const [bank, setBank] = useState(''); const [acct, setAcct] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -158,15 +189,20 @@ function IbWithdrawModal({ visible, balance, onClose, onDone }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   scroll: { padding: space.lg, paddingBottom: 40 },
   hero: { backgroundColor: colors.greenDim, borderRadius: radius.md, borderWidth: 1, borderColor: colors.green + '40', padding: space.lg },
+  heroTitle: { color: colors.fg, fontSize: 18, fontWeight: '800', marginTop: 10 },
+  heroSub: { color: colors.fg2, fontSize: 13, marginTop: 6, lineHeight: 19 },
+  pendingBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.orange + '1f',
+    borderWidth: 1, borderColor: colors.orange + '40', borderRadius: radius.md, padding: space.md, marginBottom: space.md },
+  pendingTxt: { color: colors.fg, fontSize: 12.5, flex: 1, lineHeight: 17 },
   wdBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.green, borderRadius: radius.md, paddingVertical: 12, marginTop: space.md },
   tools: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 },
   tool: { width: '25%', alignItems: 'center', paddingVertical: 10 },
   toolIcon: { width: 52, height: 52, borderRadius: 16, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   toolLabel: { color: colors.fg2, fontSize: 11, fontWeight: '600', textAlign: 'center' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 20, fontWeight: '800', marginBottom: 4 },
   heroLabel: { color: colors.fg2, fontSize: 13, fontWeight: '600' },
@@ -175,13 +211,13 @@ const st = StyleSheet.create({
   grid: { marginHorizontal: -space.xs, marginTop: space.sm },
   row: { flexDirection: 'row' },
   section: { color: colors.fg, fontSize: 17, fontWeight: '800', marginTop: space.xl, marginBottom: space.sm },
-  linkCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md },
+  linkCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md },
   linkIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   linkCode: { color: colors.green, fontWeight: '800', fontSize: 15 },
   linkUrl: { color: colors.fg2, fontSize: 12, marginTop: 2 },
-  shareBtn: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.green, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 8 },
+  shareBtn: { backgroundColor: colors.cardSolid, borderWidth: 1, borderColor: colors.green, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 8 },
   shareTxt: { color: colors.green, fontWeight: '700' },
-  netRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
+  netRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
   netName: { color: colors.fg, fontWeight: '700', fontSize: 14 },
   netSub: { color: colors.fg2, fontSize: 12, marginTop: 2 },
   netDep: { color: colors.green, fontWeight: '800', fontSize: 13, marginTop: 4 },

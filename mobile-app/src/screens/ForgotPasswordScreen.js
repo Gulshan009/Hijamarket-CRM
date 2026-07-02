@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
 import { Field, Button, Title, Subtle } from '../components/ui';
 import { API_BASE } from '../config';
-import { colors, space } from '../theme';
+import { space } from '../theme';
+import { useTheme } from '../ThemeContext';
 
 /** Two-step password reset: request a code by email, then set a new password. */
 export default function ForgotPasswordScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [step, setStep] = useState('request'); // request | reset
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -78,7 +81,7 @@ export default function ForgotPasswordScreen({ navigation }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg },
   body: { flex: 1, justifyContent: 'center', padding: space.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
   err: { color: colors.red, fontSize: 13, marginBottom: space.sm, textAlign: 'center' },

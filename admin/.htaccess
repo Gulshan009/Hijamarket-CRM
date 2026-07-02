@@ -2,8 +2,21 @@
 # Enables clean URLs: /login  →  login.php
 #                     /clients  →  clients.php  etc.
 
-Options -MultiViews
+Options -Indexes -MultiViews
 RewriteEngine On
+
+# ── Security headers ───────────────────────────────────────────────────────
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-XSS-Protection "1; mode=block"
+</IfModule>
+
+# ── Block raw data & documentation files ─────────────────────────────────
+<FilesMatch "\.(sql|md|log|txt|sh|bat|db|dat)$">
+    Require all denied
+</FilesMatch>
 
 # Skip rewrite for real files and directories
 RewriteCond %{REQUEST_FILENAME} !-f

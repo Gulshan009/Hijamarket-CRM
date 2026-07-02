@@ -31,6 +31,145 @@ public class TradeController : ControllerBase
         }
     }
 
+    /// <summary>Set or update stop loss / take profit on an open position</summary>
+    [HttpPost("modify/sltp")]
+    public IActionResult ModifySlTp([FromBody] ModifySlTpRequest request)
+    {
+        try
+        {
+            _mt5.ModifyPositionSLTP(request.Login, request.Ticket, request.Symbol, request.Sl, request.Tp);
+            return Ok(new { success = true, message = "SL/TP updated", login = request.Login, ticket = request.Ticket, sl = request.Sl, tp = request.Tp });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Close part of an open position's volume, leaving the remainder open</summary>
+    [HttpPost("partial-close")]
+    public IActionResult PartialClose([FromBody] PartialCloseRequest request)
+    {
+        if (request.Volume <= 0)
+            return BadRequest(new { error = "Volume must be greater than 0" });
+
+        try
+        {
+            var id = _mt5.ClosePositionAtPrice(request.Login, request.Ticket, 0, "", request.Volume);
+            return Ok(new { success = true, message = "Position partially closed", dealId = id, login = request.Login, ticket = request.Ticket, volume = request.Volume });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Close every open position for an account at market price</summary>
+    [HttpPost("close-all/{login}")]
+    public IActionResult CloseAll(ulong login)
+    {
+        try
+        {
+            var positions = _mt5.GetPositions(login);
+            var results = new List<object>();
+            int success = 0, failed = 0;
+
+            foreach (var pos in positions)
+            {
+                try
+                {
+                    var dealId = _mt5.ClosePosition(login, pos.Ticket);
+                    results.Add(new { ticket = pos.Ticket, symbol = pos.Symbol, ok = true, dealId, msg = "Closed" });
+                    success++;
+                }
+                catch (Exception ex)
+                {
+                    results.Add(new { ticket = pos.Ticket, symbol = pos.Symbol, ok = false, msg = ex.Message });
+                    failed++;
+                }
+            }
+
+            return Ok(new
+            {
+                login,
+                totalPositions = positions.Count,
+                successCount = success,
+                failedCount = failed,
+                closed = success,
+                failed,
+                results
+            });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Close every open position for multiple accounts, sequentially per account</summary>
+    [HttpPost("bulk-close-all")]
+    public IActionResult BulkCloseAll([FromBody] BulkCloseAllRequest request)
+    {
+        if (request.Logins == null || request.Logins.Length == 0)
+            return BadRequest(new { error = "No logins provided" });
+        if (request.Logins.Length > 1000)
+            return BadRequest(new { error = "Maximum 1,000 accounts per batch" });
+
+        var accounts = new List<object>();
+        int totalClosed = 0, totalFailed = 0;
+
+        foreach (var login in request.Logins)
+        {
+            try
+            {
+                var positions = _mt5.GetPositions(login);
+                int success = 0, failed = 0;
+
+                foreach (var pos in positions)
+                {
+                    try
+                    {
+                        _mt5.ClosePosition(login, pos.Ticket);
+                        success++;
+                    }
+                    catch
+                    {
+                        failed++;
+                    }
+                }
+
+                accounts.Add(new
+                {
+                    login,
+                    positionsFound = positions.Count,
+                    closed = success,
+                    failed,
+                    msg = positions.Count == 0 ? "No open positions" : $"Closed {success}/{positions.Count}"
+                });
+                totalClosed += success;
+                totalFailed += failed;
+            }
+            catch (Exception ex)
+            {
+                accounts.Add(new { login, positionsFound = 0, closed = 0, failed = 0, msg = ex.Message });
+            }
+        }
+
+        return Ok(new { accounts, totalClosed, totalFailed });
+    }
+
     /// <summary>Execute a market Buy order</summary>
     [HttpPost("buy")]
     public IActionResult Buy([FromBody] MarketOrderRequest request)

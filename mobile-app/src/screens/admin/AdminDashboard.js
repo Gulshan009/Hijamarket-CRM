@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { useFetch } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { StatCard } from '../../components/celestial';
 import { Loader } from '../../components/ui';
 
 export default function AdminDashboard({ onGoApprovals }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/admin/overview');
   if (loading) return <Loader text="Loading overview…" />;
   const c = data?.counts || {};
@@ -57,7 +60,7 @@ export default function AdminDashboard({ onGoApprovals }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   scroll: { padding: space.lg, paddingBottom: 120 },
   welcome: { color: colors.fg, fontSize: 22, fontWeight: '800', marginTop: 4 },
   welcomeSub: { color: colors.fg2, fontSize: 14, marginTop: 4, marginBottom: space.lg },

@@ -5,6 +5,7 @@
  */
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
+require_once __DIR__.'/../includes/action_journal.php';
 $admin = require_admin();
 
 $msg = $msgType = '';
@@ -34,6 +35,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             notify('ib', (int)$w->ib_id, 'Withdrawal Approved', 'Your withdrawal of '.money($w->amount).' has been approved.');
             audit($admin->id, $admin->name, 'ib_withdrawal_approve', 'ib_withdrawal', $wid,
                 "Approved IB #{$w->ib_id} withdrawal of ".money($w->amount));
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'ib_withdrawal.approve','entity_type'=>'ib_withdrawal','entity_id'=>$wid,
+                'after_state'=>['amount'=>(float)$w->amount,'ib_id'=>(int)$w->ib_id,'status'=>'approved'],
+            ]);
             $msg = "Withdrawal #{$wid} approved."; $msgType = 'success';
         }
 
@@ -59,6 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
                 'Your withdrawal of '.money($w->amount).' was rejected.'.($reason ? " Reason: $reason" : ''));
             audit($admin->id, $admin->name, 'ib_withdrawal_reject', 'ib_withdrawal', $wid,
                 "Rejected IB #{$w->ib_id} withdrawal of ".money($w->amount));
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'ib_withdrawal.reject','entity_type'=>'ib_withdrawal','entity_id'=>$wid,
+                'after_state'=>['amount'=>(float)$w->amount,'ib_id'=>(int)$w->ib_id,'status'=>'rejected','reason'=>$reason],
+                'reversible'=>false,
+            ]);
             $msg = "Withdrawal #{$wid} rejected."; $msgType = 'warning';
         }
 
@@ -70,6 +82,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             if (!$w) continue;
             dbAffect("UPDATE crm_ib_withdrawals SET status='approved', processed_at=NOW(), processed_by=? WHERE id=?", [$admin->id, $id]);
             notify('ib', (int)$w->ib_id, 'Withdrawal Approved', 'Your withdrawal of '.money($w->amount).' has been approved.');
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'ib_withdrawal.approve','entity_type'=>'ib_withdrawal','entity_id'=>$id,
+                'after_state'=>['amount'=>(float)$w->amount,'ib_id'=>(int)$w->ib_id,'status'=>'approved'],
+            ]);
             $approved++;
         }
         $msg = "$approved withdrawal(s) approved."; $msgType = 'success';

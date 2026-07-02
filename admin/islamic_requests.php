@@ -4,6 +4,7 @@
  */
 require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
+require_once __DIR__.'/../includes/action_journal.php';
 $admin = require_admin();
 
 $msg = $msgType = '';
@@ -20,11 +21,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             dbAffect("UPDATE crm_islamic_requests SET status=?, admin_note=?, updated_at=NOW() WHERE id=?",
                 [$status, $note, $rid]);
 
+            $oldGroup = null;
             if ($status === 'approved') {
-                // Attempt to update MT5 group via API (swap-free groups typically end with _islamic or similar)
+                // Capture current group so the decision can be undone via the Action Journal
                 try {
-                    apiPost('/api/account/update', ['login'=>(int)$r->mt5_login, 'swapFree'=>true]);
-                } catch(\Throwable $e){}
+                    $userInfo = apiGet("/api/User/{$r->mt5_login}");
+                    $oldGroup = $userInfo['group'] ?? $userInfo['Group'] ?? null;
+                } catch(\Throwable $e) { /* best-effort */ }
+
+                // Move the account to the configured Islamic/swap-free MT5 group, if one exists
+                $islamicGroup = dbVal("SELECT mt5_group FROM crm_account_groups
+                    WHERE is_active=1 AND mt5_group<>'' AND (name LIKE '%islamic%' OR label LIKE '%islamic%' OR name LIKE '%swap%' OR label LIKE '%swap%')
+                    LIMIT 1");
+                if ($islamicGroup) {
+                    try {
+                        $gr = apiPut("/api/account/{$r->mt5_login}/group", ['group'=>$islamicGroup]);
+                        if (!($gr['success'] ?? false)) {
+                            audit($admin->id, $admin->name, 'islamic_group_change_failed', 'islamic_request', $rid,
+                                'Failed to move MT5 #'.$r->mt5_login.' to swap-free group "'.$islamicGroup.'": '.($gr['error'] ?? 'unknown error'));
+                        }
+                    } catch(\Throwable $e) {
+                        audit($admin->id, $admin->name, 'islamic_group_change_failed', 'islamic_request', $rid,
+                            'Failed to move MT5 #'.$r->mt5_login.' to swap-free group "'.$islamicGroup.'": '.$e->getMessage());
+                    }
+                } else {
+                    audit($admin->id, $admin->name, 'islamic_group_missing_config', 'islamic_request', $rid,
+                        'No Islamic/swap-free MT5 group configured — MT5 #'.$r->mt5_login.' was approved but not moved automatically.');
+                }
                 notify('client', (int)$r->client_id, 'Islamic Account Approved',
                     'Your MT5 #'.$r->mt5_login.' has been converted to a swap-free account.');
             } else {
@@ -33,6 +56,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             }
             audit($admin->id, $admin->name, 'islamic_'.$act, 'islamic_request', $rid,
                 ucfirst($status).' Islamic request for MT5 #'.$r->mt5_login.' (client #'.$r->client_id.')');
+            record_action([
+                'actor_type'=>'admin','actor_id'=>$admin->id,'actor_name'=>$admin->name,
+                'action_type'=>'islamic.'.$act,'entity_type'=>'islamic_request','entity_id'=>$rid,
+                'mt5_login'=>(int)$r->mt5_login,
+                'before_state'=>$oldGroup!==null?['group'=>$oldGroup]:null,
+                'after_state'=>['status'=>$status],
+            ]);
             $msg = "Request #$rid ".ucfirst($status).'.'; $msgType = 'success';
         }
     }

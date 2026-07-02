@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { api } from '../../api';
 import { useFetch } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const TF = [
   { key: '1d', label: '1D', days: 1, count: 96 },
@@ -17,6 +18,8 @@ const barVal = (b, ...k) => { for (const x of k) if (b && b[x] != null) return N
 
 /** Instrument detail: live quote, candlestick chart, contract specs, quick trade. */
 export default function InstrumentDetailScreen({ route, navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const symbol = (route.params?.symbol || 'EURUSD').toUpperCase();
   const { data: detail } = useFetch(`/client/symbols/${encodeURIComponent(symbol)}`);
   const [tf, setTf] = useState('1m');
@@ -69,7 +72,7 @@ export default function InstrumentDetailScreen({ route, navigation }) {
             return (
               <TouchableOpacity key={t.key} onPress={() => setTf(t.key)} activeOpacity={0.85}
                 style={[st.tf, on ? st.tfOn : st.tfOff]}>
-                <Text style={[st.tfTxt, { color: on ? '#fff' : colors.fg2 }]}>{t.label}</Text>
+                <Text style={[st.tfTxt, { color: on ? '#04140F' : colors.fg2 }]}>{t.label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -161,6 +164,8 @@ function ema(closes, period) {
 
 /** Pure-View candlestick renderer with MA dot overlays + tap-to-inspect. No SVG dep. */
 function Candles({ bars, digits, indicators = {}, onSelect }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const H = 200;
   const data = bars.slice(-60);
   const highs = data.map((b) => barVal(b, 'high', 'High'));
@@ -211,9 +216,11 @@ function Candles({ bars, digits, indicators = {}, onSelect }) {
 }
 
 function IndChip({ label, color, on, onPress }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.8}
-      style={[st.indChip, { borderColor: on ? color : colors.border, backgroundColor: on ? color + '14' : '#fff' }]}>
+      style={[st.indChip, { borderColor: on ? color : colors.border, backgroundColor: on ? color + '14' : colors.cardSolid }]}>
       <View style={[st.indDot, { backgroundColor: on ? color : colors.fg3 }]} />
       <Text style={[st.indTxt, { color: on ? color : colors.fg2 }]}>{label}</Text>
     </TouchableOpacity>
@@ -221,6 +228,8 @@ function IndChip({ label, color, on, onPress }) {
 }
 
 function Spec({ k, v, last }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[st.spec, !last && { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
       <Text style={st.specK}>{k}</Text>
@@ -230,6 +239,8 @@ function Spec({ k, v, last }) {
 }
 
 function Action({ icon, label, onPress }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity style={st.action} onPress={onPress} activeOpacity={0.8}>
       <Feather name={icon} size={18} color={colors.accent} />
@@ -238,7 +249,7 @@ function Action({ icon, label, onPress }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   sym: { color: colors.fg, fontSize: 24, fontWeight: '900', letterSpacing: 0.5 },
@@ -249,10 +260,10 @@ const st = StyleSheet.create({
   tfRow: { flexDirection: 'row', gap: 8, marginTop: space.lg },
   tf: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1 },
   tfOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  tfOff: { backgroundColor: '#fff', borderColor: colors.border },
+  tfOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   tfTxt: { fontWeight: '700', fontSize: 13 },
 
-  chartCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginTop: space.md },
+  chartCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginTop: space.md },
   chartEmpty: { height: 200, alignItems: 'center', justifyContent: 'center' },
   emptyTxt: { color: colors.fg2, fontSize: 13, fontWeight: '600', marginTop: 8 },
   emptyHint: { color: colors.fg3, fontSize: 11, marginTop: 4 },
@@ -271,11 +282,11 @@ const st = StyleSheet.create({
   tradePx: { color: '#fff', fontSize: 13, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
 
   actRow: { flexDirection: 'row', gap: 12, marginTop: space.md },
-  action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardSolid },
   actionTxt: { color: colors.accent, fontWeight: '700', fontSize: 13 },
 
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginTop: space.xl, marginBottom: space.sm },
-  specCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.lg },
+  specCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.lg },
   spec: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12 },
   specK: { color: colors.fg2, fontSize: 13 },
   specV: { color: colors.fg, fontSize: 13, fontWeight: '700', maxWidth: '60%' },

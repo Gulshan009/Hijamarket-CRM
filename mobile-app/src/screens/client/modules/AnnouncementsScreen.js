@@ -2,11 +2,13 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import { Screen, Card, Title, Subtle, Loader, Empty } from '../../../components/ui';
 import { useFetch } from '../../../hooks';
-import { colors, space } from '../../../theme';
+import { space } from '../../../theme';
+import { useTheme } from '../../../ThemeContext';
 
 const clean = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 export default function AnnouncementsScreen() {
+  const { colors } = useTheme();
   const { data, loading, refreshing, refetch } = useFetch('/client/announcements');
   if (loading) return <Loader />;
   const items = data || [];

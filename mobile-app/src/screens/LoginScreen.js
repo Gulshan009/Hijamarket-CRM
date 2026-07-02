@@ -1,16 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, ScrollView, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import { Field, Button } from '../components/ui';
-import { colors, radius, space } from '../theme';
+import { gradients, radius, space } from '../theme';
+import { useTheme } from '../ThemeContext';
 import { APP_NAME, apiHost } from '../config';
 
 export default function LoginScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { login, submit2fa, bioLogin, isBiometricEnabled } = useAuth();
   const { t } = useI18n();
   const [email, setEmail] = useState('');
@@ -57,7 +61,9 @@ export default function LoginScreen({ navigation }) {
     <SafeAreaView style={st.wrap}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled">
-          <View style={st.logoCircle}><Feather name="trending-up" size={34} color="#fff" /></View>
+          <LinearGradient colors={gradients.primary} style={st.logoCircle}>
+            <Feather name="trending-up" size={34} color="#04140F" />
+          </LinearGradient>
           <Text style={st.welcome}>{t('login.welcome')}</Text>
           <Text style={st.sub}>{t('login.signin', { app: APP_NAME })}</Text>
 
@@ -112,12 +118,12 @@ export default function LoginScreen({ navigation }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: space.xl },
   logoCircle: {
-    width: 84, height: 84, borderRadius: 42, backgroundColor: colors.fg, alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#1f2a44', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4,
+    width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center',
+    shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3,
   },
   welcome: { color: colors.fg, fontSize: 26, fontWeight: '800', marginTop: 20, letterSpacing: -0.4 },
   sub: { color: colors.fg2, fontSize: 14, marginTop: 6, textAlign: 'center' },
@@ -129,10 +135,10 @@ const st = StyleSheet.create({
   line: { flex: 1, height: 1, backgroundColor: colors.border },
   or: { color: colors.fg3, marginHorizontal: 12, fontSize: 13 },
   googleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 50,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderIn, backgroundColor: '#fff' },
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderIn, backgroundColor: colors.cardSolid },
   googleG: { color: '#4285F4', fontWeight: '900', fontSize: 18 },
   googleTxt: { color: colors.fg, fontWeight: '600', fontSize: 15 },
-  bioBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: space.md, paddingVertical: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  bioBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: space.md, paddingVertical: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardSolid },
   bioTxt: { color: colors.accent, fontWeight: '700', fontSize: 14 },
   signupRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: space.xl },
   muted: { color: colors.fg2, fontSize: 14 },

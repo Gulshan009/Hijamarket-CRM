@@ -58,7 +58,7 @@ function require_admin(?string $requiredSection = null): object {
             'account_rights','account_cleanup','group_management','instruments','bulk_operations',
             'tickets','broadcast','banners','reports',
             'client_types','jurisdictions','event_notifications','email_templates','sms_providers',
-            'login_as','managers','notifications','audit_log','two_factor','demo_toggle','settings',
+            'login_as','managers','notifications','audit_log','action_journal','two_factor','demo_toggle','settings',
             'mlm_dashboard','mlm_overview','mlm_users','mlm_transactions','mlm_commissions',
             'mlm_withdrawals','mlm_ct_masters','mlm_ct_profit','mlm_investments',
             'mlm_svc_config','mlm_levels','mlm_rates','mlm_cashback','mlm_matching',

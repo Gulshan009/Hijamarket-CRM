@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { api } from '../../api';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { useAuth } from '../../auth/AuthContext';
 
 const SUBJECT = 'Live Chat';
@@ -16,6 +17,8 @@ const SUBJECT = 'Live Chat';
  * replies every few seconds. No extra infrastructure — reuses tickets.
  */
 export default function LiveChatScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { user } = useAuth();
   const [tid, setTid] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -93,8 +96,8 @@ export default function LiveChatScreen() {
               return (
                 <View key={m.id} style={[st.bubbleRow, { justifyContent: mine ? 'flex-end' : 'flex-start' }]}>
                   <View style={[st.bubble, mine ? st.mine : st.theirs]}>
-                    <Text style={[st.msg, mine && { color: '#fff' }]}>{m.message}</Text>
-                    <Text style={[st.time, mine && { color: '#dbe5fb' }]}>
+                    <Text style={[st.msg, mine && { color: '#04140F' }]}>{m.message}</Text>
+                    <Text style={[st.time, mine && { color: 'rgba(4,20,15,0.65)' }]}>
                       {m._failed ? 'Failed to send' : m._pending ? 'Sending…' : new Date(String(m.created_at).replace(' ', 'T')).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
                     </Text>
                   </View>
@@ -123,7 +126,7 @@ export default function LiveChatScreen() {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.greenDim, paddingHorizontal: space.lg, paddingVertical: 10 },
@@ -134,10 +137,10 @@ const st = StyleSheet.create({
   bubbleRow: { flexDirection: 'row', marginBottom: space.sm },
   bubble: { maxWidth: '80%', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 9 },
   mine: { backgroundColor: colors.primary, borderBottomRightRadius: 4 },
-  theirs: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 4 },
+  theirs: { backgroundColor: colors.cardSolid, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 4 },
   msg: { color: colors.fg, fontSize: 14, lineHeight: 19 },
   time: { color: colors.fg3, fontSize: 10, marginTop: 4, alignSelf: 'flex-end' },
-  inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: space.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: '#fff' },
+  inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: space.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.cardSolid },
   input: { flex: 1, maxHeight: 120, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.borderIn, borderRadius: radius.lg, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, color: colors.fg, fontSize: 15 },
   sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
 });

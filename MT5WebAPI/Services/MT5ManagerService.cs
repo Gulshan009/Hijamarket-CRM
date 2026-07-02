@@ -32,6 +32,10 @@ public partial class MT5ManagerService : IDisposable
     private ulong _lastLogin;
     private string? _lastPassword;
 
+    // Optional deal sink registered by CopyTradingService for exact close price capture.
+    // Stored here so Connect() can re-subscribe it automatically after reconnect.
+    private CIMTDealSink? _registeredDealSink;
+
     public MT5ManagerService(ILogger<MT5ManagerService> logger)
     {
         _logger = logger;
@@ -53,6 +57,12 @@ public partial class MT5ManagerService : IDisposable
     {
         lock (_lock)
         {
+            // Remember credentials up front (even if the connect attempt below fails)
+            // so the auto-reconnect watchdog can keep retrying after a failed first connect.
+            _lastServer = server;
+            _lastLogin = login;
+            _lastPassword = password;
+
             // Dispose any previous manager instance before creating a new one,
             // so its background pump thread doesn't linger.
             try { _manager?.Disconnect(); } catch { /* best-effort */ }
@@ -66,12 +76,35 @@ public partial class MT5ManagerService : IDisposable
             // The connection can drop ~1s after an initial successful authorization
             // and immediately re-establish itself (observed on flaky network paths).
             // Retry a few times with a short delay before giving up.
+            //
+            // The native Connect() call has no enforced timeout against a fully
+            // black-holed address/port (as opposed to one that actively refuses —
+            // those return MT_RET_ERR_NETWORK quickly). Without a bound here, a single
+            // bad override (wrong IP/port) can block this call indefinitely while it
+            // holds _lock — and _lock guards every trading/balance/position method in
+            // this class, so one bad address freezes the whole API, not just reconnect.
+            // Run each attempt on its own thread and cap how long we'll wait for it.
             const int maxAttempts = 4;
+            var perAttemptTimeout = TimeSpan.FromSeconds(10);
             MTRetCode connectRes = MTRetCode.MT_RET_OK;
+            var mgr = _manager;
             for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                connectRes = _manager.Connect(server, login, password, null,
-                    CIMTManagerAPI.EnPumpModes.PUMP_MODE_FULL, 500000);
+                var connectTask = Task.Run(() => mgr.Connect(server, login, password, null,
+                    CIMTManagerAPI.EnPumpModes.PUMP_MODE_FULL, 500000));
+
+                if (connectTask.Wait(perAttemptTimeout))
+                {
+                    connectRes = connectTask.Result;
+                }
+                else
+                {
+                    // Give up waiting on this attempt; the abandoned task may still resolve
+                    // on its own thread later, but we no longer block on it.
+                    connectRes = MTRetCode.MT_RET_ERR_NETWORK;
+                    _logger.LogWarning("MT5 Connect attempt {Attempt}/{Max} did not respond within {Timeout}s — treating as network failure",
+                        attempt, maxAttempts, perAttemptTimeout.TotalSeconds);
+                }
 
                 if (connectRes == MTRetCode.MT_RET_OK)
                     break;
@@ -88,14 +121,35 @@ public partial class MT5ManagerService : IDisposable
             ManuallyDisconnected = false; // clear manual-disconnect flag on successful connect
             ConnectedServer = server;
             ConnectedLogin = login;
-            _lastServer = server;
-            _lastLogin = login;
-            _lastPassword = password;
             _logger.LogInformation("Connected to MT5 server {Server} with login {Login}", server, login);
 
             // Start dealer module so we can process trading requests
             var dealerRes = _manager.DealerStart();
             _logger.LogInformation("DealerStart: {RetCode}", dealerRes);
+
+            // Re-subscribe the deal sink so exact close prices are captured even after reconnect
+            if (_registeredDealSink != null)
+            {
+                var sinkRes = _manager.DealSubscribe(_registeredDealSink);
+                _logger.LogInformation("DealSubscribe (auto): {RetCode}", sinkRes);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Register a deal sink that receives OnDealAdd callbacks for every deal on the server.
+    /// Called once by CopyTradingService; automatically re-subscribed on reconnect via Connect().
+    /// </summary>
+    public void RegisterDealSink(CIMTDealSink sink)
+    {
+        lock (_lock)
+        {
+            _registeredDealSink = sink;
+            if (IsConnected && _manager != null)
+            {
+                var res = _manager.DealSubscribe(sink);
+                _logger.LogInformation("DealSubscribe (manual): {RetCode}", res);
+            }
         }
     }
 
@@ -240,6 +294,11 @@ public partial class MT5ManagerService : IDisposable
         string? email = null, string? phone = null, string? country = null)
     {
         EnsureConnected();
+
+        // When login=0 (auto-assign), find an available 6- or 7-digit login
+        if (login == 0)
+            login = FindAvailableLogin();
+
         var user = _manager!.UserCreate();
         user.Login(login);
         user.Name(name);
@@ -254,8 +313,24 @@ public partial class MT5ManagerService : IDisposable
         if (res != MTRetCode.MT_RET_OK)
             throw new MT5Exception($"UserAdd failed: {res}", res);
 
-        _logger.LogInformation("User {Login} created in group {Group}", login, group);
+        _logger.LogInformation("User {Login} created in group {Group}", user.Login(), group);
         return MapUser(user);
+    }
+
+    // Returns an available 7-digit login in range 1000000–9999999.
+    private ulong FindAvailableLogin()
+    {
+        var rng = new Random();
+
+        for (int i = 0; i < 100; i++)
+        {
+            ulong candidate = (ulong)rng.Next(1000000, 10000000);
+            var probe = _manager!.UserCreate();
+            if (_manager.UserRequest(candidate, probe) != MTRetCode.MT_RET_OK)
+                return candidate;
+        }
+
+        throw new InvalidOperationException("Could not find an available 7-digit MT5 login after 100 attempts.");
     }
 
     public void UserUpdate(ulong login, string? name = null, string? group = null,
@@ -682,8 +757,8 @@ public partial class MT5ManagerService : IDisposable
     public uint ClosePosition(ulong login, ulong ticket)
         => ClosePositionAtPrice(login, ticket, 0);
 
-    /// <summary>Close a position by ticket at a specific price (0 = use current market price)</summary>
-    public uint ClosePositionAtPrice(ulong login, ulong ticket, double atPrice, string comment = "")
+    /// <summary>Close a position by ticket at a specific price (0 = use current market price). Pass volume to close only part of the position (0 = close in full).</summary>
+    public uint ClosePositionAtPrice(ulong login, ulong ticket, double atPrice, string comment = "", double volume = 0)
     {
         EnsureConnected();
         lock (_lock)
@@ -693,6 +768,15 @@ public partial class MT5ManagerService : IDisposable
             var targetPos = positions.FirstOrDefault(p => p.Ticket == ticket);
             if (targetPos == null)
                 throw new MT5Exception($"Position {ticket} not found for login {login}", MTRetCode.MT_RET_ERR_NOTFOUND);
+
+            // Validate and resolve the close volume (0 / >= full position volume => close in full)
+            double closeVolume = targetPos.Volume;
+            if (volume > 0)
+            {
+                if (volume > targetPos.Volume + 0.0000001)
+                    throw new MT5Exception($"Close volume {volume} exceeds position volume {targetPos.Volume}", MTRetCode.MT_RET_REQUEST_INVALID_VOLUME);
+                closeVolume = volume;
+            }
 
             var symbol = targetPos.Symbol;
             var isBuy = targetPos.Action == "BUY";
@@ -736,14 +820,14 @@ public partial class MT5ManagerService : IDisposable
                 request.TypeFill(CIMTOrder.EnOrderFilling.ORDER_FILL_FOK);
                 request.DigitsSet(digits);
                 request.PriceOrder(closePrice);
-                request.Volume(SMTMath.VolumeToInt(targetPos.Volume));
+                request.Volume(SMTMath.VolumeToInt(closeVolume));
 
                 // Set comment on the close trade (visible in MT5 terminal)
                 if (!string.IsNullOrEmpty(comment))
                     request.Comment(comment);
 
-                _logger.LogInformation("ClosePosition: Closing ticket {Ticket} {Type} {Vol} {Symbol} at {Price} comment={Comment}",
-                    ticket, closeType, targetPos.Volume, symbol, closePrice, comment);
+                _logger.LogInformation("ClosePosition: Closing ticket {Ticket} {Type} {Vol}/{TotalVol} {Symbol} at {Price} comment={Comment}",
+                    ticket, closeType, closeVolume, targetPos.Volume, symbol, closePrice, comment);
 
                 var sendRes = _manager.DealerSend(request, null, out uint id);
                 _logger.LogInformation("ClosePosition: DealerSend={RetCode}, id={Id}", sendRes, id);
@@ -751,7 +835,6 @@ public partial class MT5ManagerService : IDisposable
                 if (sendRes != MTRetCode.MT_RET_OK)
                     throw new MT5Exception($"DealerSend failed: {sendRes}", sendRes);
 
-                Thread.Sleep(500);
                 return id;
             }
             finally
@@ -1067,6 +1150,50 @@ public partial class MT5ManagerService : IDisposable
         var from = new DateTimeOffset(DateTime.UtcNow.AddDays(-days)).ToUnixTimeSeconds();
         var to = new DateTimeOffset(DateTime.UtcNow.AddDays(1)).ToUnixTimeSeconds();
         return GetDeals(login, from, to);
+    }
+
+    /// <summary>
+    /// Fetch the exact execution price of a position's closing deal directly from the MT5 server.
+    /// Searches the last 5 minutes of deal history for ENTRY_OUT (1) or ENTRY_OUT_BY (3) deals
+    /// matching the given positionTicket. Returns 0 if no closing deal is found.
+    /// This is the reliable fallback when the pump deal sink fires after close detection.
+    /// </summary>
+    public double GetMasterClosePrice(ulong masterLogin, ulong positionTicket)
+    {
+        EnsureConnected();
+        lock (_lock)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var from = now - 300; // search last 5 minutes
+
+            var histOrders = _manager!.OrderCreateArray();
+            _manager.HistoryRequest(masterLogin, from, now + 60, histOrders);
+
+            var arr = _manager.DealCreateArray();
+            var res = _manager.DealRequest(masterLogin, from, now + 60, arr);
+            if (res != MTRetCode.MT_RET_OK && res != MTRetCode.MT_RET_ERR_NOTFOUND)
+            {
+                _logger.LogWarning("GetMasterClosePrice: DealRequest failed {Res} for login {Login}", res, masterLogin);
+                return 0;
+            }
+
+            for (uint i = 0; i < arr.Total(); i++)
+            {
+                var d = arr.Next(i);
+                var entry = d.Entry();
+                if ((entry == 1 || entry == 3) && d.PositionID() == positionTicket && d.Price() > 0)
+                {
+                    var price = d.Price();
+                    _logger.LogInformation(
+                        "◎ DEAL HISTORY master={Login} posId={PosId} exactClosePrice={Price} (fallback query)",
+                        masterLogin, positionTicket, price);
+                    return price;
+                }
+            }
+
+            _logger.LogWarning("GetMasterClosePrice: no closing deal found for login={Login} posId={PosId}", masterLogin, positionTicket);
+            return 0;
+        }
     }
 
     /// <summary>Delete a single deal from MT5 by ticket number. Throws MT5Exception on failure.</summary>

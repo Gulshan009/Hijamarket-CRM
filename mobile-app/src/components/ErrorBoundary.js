@@ -42,5 +42,5 @@ const s = StyleSheet.create({
   title: { color: colors.fg, fontSize: 20, fontWeight: '800' },
   msg: { color: colors.fg2, fontSize: 14, textAlign: 'center', marginTop: 8 },
   btn: { backgroundColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 28, paddingVertical: 14, marginTop: 22 },
-  btnTxt: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  btnTxt: { color: '#04140F', fontWeight: '700', fontSize: 15 },
 });

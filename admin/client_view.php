@@ -1812,8 +1812,8 @@ if ($_pxRankProfile): ?>
   <div class="form-group" style="margin-top:16px">
     <label class="form-label">Select New Leverage</label>
     <div class="cv-lev-grid">
-      <?php foreach([10,25,50,100,200,300,400,500,1000] as $lv): ?>
-      <button type="button" class="cv-lev-btn <?= ($mt5['leverage']??0)==$lv?'active':'' ?>" data-val="<?= $lv ?>" onclick="selectLev(this)"><?= $lv>=1000?'1k':$lv ?></button>
+      <?php foreach([100,200,500,1000,2000] as $lv): ?>
+      <button type="button" class="cv-lev-btn <?= ($mt5['leverage']??0)==$lv?'active':'' ?>" data-val="<?= $lv ?>" onclick="selectLev(this)"><?= $lv>=1000?($lv==2000?'2k':'1k'):$lv ?></button>
       <?php endforeach; ?>
     </div>
     <input type="hidden" id="lev-val" value="<?= (int)($mt5['leverage']??100) ?>">

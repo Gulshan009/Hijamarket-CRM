@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Platform, Alert, TouchableOpacity } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Screen, Card, Title, Subtle, Field, Button, Loader, Badge } from '../../../components/ui';
 import { useFetch } from '../../../hooks';
 import { api } from '../../../api';
-import { colors, radius, space } from '../../../theme';
+import { radius, space } from '../../../theme';
+import { useTheme } from '../../../ThemeContext';
 
 export default function SecurityScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refetch } = useFetch('/client/security');
   const [step, setStep] = useState(null);     // setup | verify | disable
   const [secret, setSecret] = useState('');
@@ -129,7 +132,7 @@ export default function SecurityScreen() {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginTop: space.xl, marginBottom: space.sm },
   secret: { color: colors.primary, fontWeight: '800', fontSize: 18, letterSpacing: 2, textAlign: 'center', paddingVertical: 12, backgroundColor: colors.primaryDim, borderRadius: radius.sm, marginVertical: 10 },
   backups: { marginTop: space.md, backgroundColor: colors.greenDim, borderRadius: radius.md, padding: space.md },

@@ -72,6 +72,59 @@ public class SymbolController : ControllerBase
         }
     }
 
+    /// <summary>Get current bid/ask and computed spread (points & pips) for a symbol</summary>
+    [HttpGet("{name}/spread")]
+    public IActionResult GetSpread(string name)
+    {
+        try
+        {
+            var symbol = _mt5.GetSymbol(name);
+            var (bid, ask) = _mt5.GetTickPrice(name);
+
+            double point = Math.Pow(10, -symbol.Digits);
+            double spreadPoints = point > 0 ? Math.Round((ask - bid) / point, 1) : 0;
+            // Pips are points/10 for 5/3-digit symbols, equal to points for 4/2-digit symbols
+            double spreadPips = (symbol.Digits == 5 || symbol.Digits == 3) ? spreadPoints / 10.0 : spreadPoints;
+
+            return Ok(new
+            {
+                symbol = name,
+                bid,
+                ask,
+                digits = symbol.Digits,
+                spreadPoints,
+                spreadPips = Math.Round(spreadPips, 1)
+            });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Get trading session / quoting configuration fields for a symbol</summary>
+    [HttpGet("{name}/sessions")]
+    public IActionResult GetSessions(string name)
+    {
+        try
+        {
+            var config = _mt5.GetSymbolConfig(name);
+            return Ok(new { symbol = name, config });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
     /// <summary>Total number of symbols configured on the server</summary>
     [HttpGet("total")]
     public IActionResult GetTotal()

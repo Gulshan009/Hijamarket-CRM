@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Screen, Card, Title, Loader, Empty } from '../../components/ui';
 import { StatCard } from '../../components/celestial';
 import { useFetch } from '../../hooks';
-import { colors, space, money } from '../../theme';
+import { space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const pct = (v) => `${Number(v || 0).toFixed(1)}%`;
 
 export default function PerformanceScreen({ route }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const login = route.params?.login;
   const { data, loading, refreshing, refetch } = useFetch(`/client/accounts/${login}/performance`, { days: 90 });
   if (loading) return <Loader text="Crunching your stats…" />;
@@ -56,6 +59,6 @@ export default function PerformanceScreen({ route }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   spark: { flexDirection: 'row', alignItems: 'flex-end', height: 68 },
 });

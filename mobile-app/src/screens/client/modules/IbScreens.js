@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Share, Platform, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Screen, Card, Title, Subtle, Field, Button, Loader, Empty, Badge } from '../../../components/ui';
 import { useFetch, invalidate } from '../../../hooks';
 import { api } from '../../../api';
-import { colors, radius, space, money, statusColor } from '../../../theme';
+import { radius, space, money, statusColor } from '../../../theme';
+import { useTheme } from '../../../ThemeContext';
 
 const fmtDate = (d) => (d ? String(d).slice(0, 10) : '—');
 
 /* ── Commissions ledger ─────────────────────────────────────────────────────── */
 export function IbCommissionsScreen() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/client/ib/commissions');
   if (loading) return <Loader />;
   const rows = data || [];
@@ -38,6 +41,8 @@ export function IbCommissionsScreen() {
 
 /* ── Commission calculator ──────────────────────────────────────────────────── */
 export function IbCalculatorScreen() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading } = useFetch('/client/ib/rates');
   const [lots, setLots] = useState('1');
   if (loading) return <Loader />;
@@ -74,6 +79,8 @@ export function IbCalculatorScreen() {
 
 /* ── Client activity ────────────────────────────────────────────────────────── */
 export function IbActivityScreen() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/client/ib/activity');
   if (loading) return <Loader />;
   const rows = data || [];
@@ -99,6 +106,8 @@ export function IbActivityScreen() {
 
 /* ── Referral links manager ─────────────────────────────────────────────────── */
 export function IbLinksScreen() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/client/ib/links');
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
@@ -124,7 +133,7 @@ export function IbLinksScreen() {
       <Card style={{ marginBottom: space.lg, backgroundColor: colors.accentDim, borderColor: colors.accent + '44' }}>
         <Subtle>Default link</Subtle>
         <Text style={{ color: colors.accent, fontWeight: '800', marginTop: 4 }}>{data?.default_code}</Text>
-        <TouchableOpacity onPress={() => share(data?.default_url)} style={s.shareSm}><Feather name="share-2" size={14} color="#fff" /><Text style={s.shareTxt}>Share</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => share(data?.default_url)} style={s.shareSm}><Feather name="share-2" size={14} color="#04140F" /><Text style={s.shareTxt}>Share</Text></TouchableOpacity>
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: space.lg }}>
@@ -146,7 +155,7 @@ export function IbLinksScreen() {
           <View style={{ flexDirection: 'row', marginTop: 10, alignItems: 'center' }}>
             <Mini label="Clicks" value={String(l.clicks || 0)} />
             <Mini label="Signups" value={String(l.registrations || 0)} />
-            <TouchableOpacity onPress={() => share(l.url)} style={s.shareSm}><Feather name="share-2" size={14} color="#fff" /><Text style={s.shareTxt}>Share</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => share(l.url)} style={s.shareSm}><Feather name="share-2" size={14} color="#04140F" /><Text style={s.shareTxt}>Share</Text></TouchableOpacity>
           </View>
         </Card>
       ))}
@@ -156,6 +165,8 @@ export function IbLinksScreen() {
 
 /* ── Marketing materials ────────────────────────────────────────────────────── */
 export function IbMaterialsScreen() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/client/ib/materials');
   if (loading) return <Loader />;
   const rows = data || [];
@@ -181,6 +192,8 @@ export function IbMaterialsScreen() {
 
 /* ── Reports ────────────────────────────────────────────────────────────────── */
 export function IbReportsScreen() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/client/ib/reports');
   if (loading) return <Loader />;
   const months = data?.by_month || [];
@@ -218,6 +231,8 @@ export function IbReportsScreen() {
 
 /* ── Withdrawal history ─────────────────────────────────────────────────────── */
 export function IbWithdrawalsScreen() {
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/client/ib/withdrawals');
   if (loading) return <Loader />;
   const rows = data || [];
@@ -238,10 +253,11 @@ export function IbWithdrawalsScreen() {
 }
 
 function Mini({ label, value }) {
+  const { colors } = useTheme();
   return (<View style={{ flex: 1 }}><Text style={{ color: colors.fg3, fontSize: 11 }}>{label}</Text><Text style={{ color: colors.fg, fontWeight: '700', fontSize: 13, marginTop: 2 }}>{value}</Text></View>);
 }
 
-const s = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
   div: { borderBottomWidth: 1, borderBottomColor: colors.border },
   name: { color: colors.fg, fontWeight: '700', fontSize: 14 },
@@ -250,6 +266,6 @@ const s = StyleSheet.create({
   calcRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
   calcVal: { color: colors.fg, fontWeight: '700' },
   shareSm: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7, alignSelf: 'flex-start' },
-  shareTxt: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  shareTxt: { color: '#04140F', fontWeight: '700', fontSize: 12 },
   matIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' },
 });

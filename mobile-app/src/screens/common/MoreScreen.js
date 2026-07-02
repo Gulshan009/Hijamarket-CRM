@@ -4,13 +4,15 @@ import { Screen, Card, Title, Subtle, Button, Field } from '../../components/ui'
 import { useAuth } from '../../auth/AuthContext';
 import { useI18n, LANGUAGES } from '../../i18n';
 import { api } from '../../api';
-import { colors, radius, space, roleAccent } from '../../theme';
+import { radius, space, roleAccent } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /**
  * Account hub shown on the last tab for every role: profile summary, change
  * password, and logout. `menu` lets each role add extra navigation links.
  */
 export default function MoreScreen({ navigation, menu = [] }) {
+  const { colors } = useTheme();
   const { user, role, logout, enableBio, disableBio, isBiometricEnabled } = useAuth();
   const { t, lang, setLang } = useI18n();
   const [pwOpen, setPwOpen] = useState(false);
@@ -103,6 +105,7 @@ export default function MoreScreen({ navigation, menu = [] }) {
 }
 
 function MenuItem({ icon, label, onPress }) {
+  const { colors } = useTheme();
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7}
       style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16,
@@ -115,6 +118,7 @@ function MenuItem({ icon, label, onPress }) {
 }
 
 function ChangePasswordModal({ visible, onClose }) {
+  const { colors } = useTheme();
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
   const [busy, setBusy] = useState(false);

@@ -1,14 +1,17 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Loader, Empty, ErrorState, Badge } from '../../components/ui';
 import { api } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Loyalty points, tier progress, and a redeemable rewards catalog. */
 export default function RewardsScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data: loyalty, loading, error, refreshing, refetch } = useFetch('/client/loyalty');
   const { data: rewards, refetch: refetchRewards } = useFetch('/client/rewards');
 
@@ -58,7 +61,7 @@ export default function RewardsScreen() {
               </View>
               <TouchableOpacity disabled={!can} onPress={() => redeem(r)} activeOpacity={0.85}
                 style={[st.redeem, { backgroundColor: can ? colors.primary : colors.cardAlt }]}>
-                <Text style={[st.redeemTxt, { color: can ? '#fff' : colors.fg3 }]}>{can ? 'Redeem' : 'Locked'}</Text>
+                <Text style={[st.redeemTxt, { color: can ? '#04140F' : colors.fg3 }]}>{can ? 'Redeem' : 'Locked'}</Text>
               </TouchableOpacity>
             </View>
           );
@@ -84,7 +87,7 @@ export default function RewardsScreen() {
 
 function msg(m) { Platform.OS === 'web' ? window.alert(m) : Alert.alert('Rewards', m); }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   hero: { backgroundColor: colors.navy, borderRadius: radius.lg, padding: space.lg },
   heroLbl: { color: '#9fb0cc', fontSize: 12, fontWeight: '600' },
@@ -94,14 +97,14 @@ const st = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: '#ffffff22', marginTop: 12, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4, backgroundColor: colors.green },
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginTop: space.xl, marginBottom: space.sm },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
-  reward: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
+  reward: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
   rTitle: { color: colors.fg, fontWeight: '800', fontSize: 15 },
   rDesc: { color: colors.fg2, fontSize: 12, marginTop: 3 },
   rCost: { color: colors.accent, fontWeight: '800', fontSize: 13, marginTop: 6 },
   redeem: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: radius.md },
   redeemTxt: { fontWeight: '700', fontSize: 13 },
-  card: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.lg },
+  card: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.lg },
   histRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   histTitle: { color: colors.fg, fontSize: 14, fontWeight: '600' },

@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFetch } from '../../hooks';
 import { useAuth } from '../../auth/AuthContext';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { StatCard, NavyIcon } from '../../components/celestial';
 import { Loader, ErrorState } from '../../components/ui';
 
 export default function ClientDashboard({ navigation, onGoAccounts }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { user } = useAuth();
   const dash = useFetch('/client/dashboard');
   const accts = useFetch('/client/accounts');
@@ -100,6 +103,8 @@ export default function ClientDashboard({ navigation, onGoAccounts }) {
 }
 
 function SectionHeader({ title, actionLabel, onAction }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={st.sectionHead}>
       <Text style={st.sectionTitle}>{title}</Text>
@@ -111,6 +116,8 @@ function SectionHeader({ title, actionLabel, onAction }) {
 }
 
 function EmptyCard({ icon, title, text }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={st.empty}>
       <Feather name={icon} size={30} color={colors.fg3} />
@@ -120,10 +127,10 @@ function EmptyCard({ icon, title, text }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   scroll: { padding: space.lg, paddingBottom: 120 },
   kyc: {
-    backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
     padding: space.xl, alignItems: 'center', marginBottom: space.lg,
     shadowColor: '#1f2a44', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1,
   },
@@ -131,7 +138,7 @@ const st = StyleSheet.create({
   kycTitle: { color: colors.fg, fontSize: 18, fontWeight: '800', textAlign: 'center' },
   kycSub: { color: colors.fg2, fontSize: 13, textAlign: 'center', marginTop: 6, lineHeight: 19 },
   kycBtn: { backgroundColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 28, paddingVertical: 14, marginTop: 18 },
-  kycBtnTxt: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  kycBtnTxt: { color: '#04140F', fontWeight: '700', fontSize: 14 },
 
   welcome: { color: colors.fg, fontSize: 22, fontWeight: '800', marginTop: 4 },
   welcomeSub: { color: colors.fg2, fontSize: 14, marginTop: 4, marginBottom: space.lg },
@@ -144,14 +151,14 @@ const st = StyleSheet.create({
   sectionAction: { color: colors.accent, fontSize: 13, fontWeight: '700' },
 
   acctCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm,
   },
   acctLabel: { color: colors.fg, fontWeight: '700', fontSize: 15 },
   acctSub: { color: colors.fg2, fontSize: 12, marginTop: 2 },
   acctBal: { color: colors.fg, fontWeight: '800', fontSize: 15 },
 
-  txCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
+  txCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
   txRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
   txDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   txType: { color: colors.fg, fontWeight: '700', textTransform: 'capitalize' },
@@ -159,7 +166,7 @@ const st = StyleSheet.create({
   txAmt: { fontWeight: '800', fontSize: 15 },
 
   empty: {
-    backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
     borderStyle: 'dashed', padding: space.xl, alignItems: 'center',
   },
   emptyTitle: { color: colors.fg, fontSize: 16, fontWeight: '700', marginTop: 12 },

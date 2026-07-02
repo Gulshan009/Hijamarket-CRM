@@ -36,6 +36,51 @@ public class PositionController : ControllerBase
         }
     }
 
+    /// <summary>Get all open positions across every account on the server (admin aggregate view)</summary>
+    [HttpGet("/api/positions/all")]
+    public IActionResult GetAllPositions()
+    {
+        try
+        {
+            var users = _mt5.GetUsersByGroup("*");
+            var logins = users.Select(u => u.Login).ToList();
+            var byLogin = _mt5.GetAllPositionsBulk(logins);
+
+            var positions = new List<object>();
+            foreach (var (login, list) in byLogin)
+            {
+                foreach (var p in list)
+                {
+                    positions.Add(new
+                    {
+                        ticket = p.Ticket,
+                        login,
+                        symbol = p.Symbol,
+                        type = p.Action,
+                        volume = p.Volume,
+                        openPrice = p.PriceOpen,
+                        currentPrice = p.PriceCurrent,
+                        stopLoss = p.PriceSL,
+                        takeProfit = p.PriceTP,
+                        profit = p.Profit,
+                        swap = p.Swap,
+                        openTime = p.OpenTime
+                    });
+                }
+            }
+
+            return Ok(new { count = positions.Count, positions });
+        }
+        catch (MT5Exception ex)
+        {
+            return StatusCode(500, new { error = $"MT5 Error: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
     /// <summary>Get a specific position by ticket number</summary>
     [HttpGet("ticket/{ticket}")]
     public IActionResult GetPositionByTicket(ulong ticket)

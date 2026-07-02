@@ -3,9 +3,11 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { Screen, Card, Title, Loader, Empty } from '../../components/ui';
 import { useFetch } from '../../hooks';
 import { api } from '../../api';
-import { colors, space } from '../../theme';
+import { space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 export default function NotificationsScreen() {
+  const { colors } = useTheme();
   const { data, loading, refreshing, refetch } = useFetch('/client/notifications');
   if (loading) return <Loader />;
   const items = data || [];

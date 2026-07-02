@@ -47,6 +47,27 @@ public class ClosePositionRequest
     [Required] public ulong Ticket { get; set; }
 }
 
+public class BulkCloseAllRequest
+{
+    [Required] public ulong[] Logins { get; set; } = Array.Empty<ulong>();
+}
+
+public class ModifySlTpRequest
+{
+    [Required] public ulong Login { get; set; }
+    [Required] public ulong Ticket { get; set; }
+    [Required] public string Symbol { get; set; } = "";
+    public double Sl { get; set; }
+    public double Tp { get; set; }
+}
+
+public class PartialCloseRequest
+{
+    [Required] public ulong Login { get; set; }
+    [Required] public ulong Ticket { get; set; }
+    [Required] public double Volume { get; set; }
+}
+
 public class PendingOrderRequest
 {
     [Required] public ulong Login { get; set; }

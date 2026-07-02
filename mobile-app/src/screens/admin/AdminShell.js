@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthContext';
 import { useFetch } from '../../hooks';
-import { colors } from '../../theme';
-import { AppBar, FloatingNav, Sheet, SheetRow } from '../../components/celestial';
+import { useTheme } from '../../ThemeContext';
+import { AppBar, FloatingNav, Sheet, SheetRow, ThemeToggleRow } from '../../components/celestial';
 import AdminDashboard from './AdminDashboard';
 import AdminApprovalsScreen from './AdminApprovalsScreen';
 import AdminClientsScreen from './AdminClientsScreen';
@@ -19,6 +19,8 @@ const TABS = [
 
 export default function AdminShell({ navigation }) {
   const { user, logout } = useAuth();
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [tab, setTab] = useState('overview');
   const [sheet, setSheet] = useState(null);
   const initials = (user?.name || user?.username || 'AD').trim().slice(0, 2).toUpperCase();
@@ -46,10 +48,11 @@ export default function AdminShell({ navigation }) {
       <Sheet visible={sheet === 'more'} title="Menu" onClose={() => setSheet(null)}>
         <SheetRow icon="briefcase" label="IBs / Partners" chevron onPress={() => { setSheet(null); setTab('ibs'); }} />
         <SheetRow icon="user" label="Profile & Security" chevron onPress={() => { setSheet(null); navigation.navigate('Profile'); }} />
+        <ThemeToggleRow />
         <SheetRow icon="log-out" label="Logout" danger onPress={confirmLogout} last />
       </Sheet>
     </SafeAreaView>
   );
 }
 
-const st = StyleSheet.create({ wrap: { flex: 1, backgroundColor: colors.bg }, body: { flex: 1 } });
+const makeStyles = (colors) => StyleSheet.create({ wrap: { flex: 1, backgroundColor: colors.bg }, body: { flex: 1 } });

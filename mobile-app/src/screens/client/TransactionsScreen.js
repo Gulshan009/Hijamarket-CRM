@@ -2,12 +2,14 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import { Screen, Card, Title, Loader, Badge, Empty } from '../../components/ui';
 import { useFetch } from '../../hooks';
-import { colors, money, space } from '../../theme';
+import { money, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const ICON = { deposit: '⬇', withdrawal: '⬆', transfer: '↔' };
-const TONE = { deposit: colors.green, withdrawal: colors.orange, transfer: colors.primary };
 
 export default function TransactionsScreen() {
+  const { colors } = useTheme();
+  const TONE = { deposit: colors.green, withdrawal: colors.orange, transfer: colors.primary };
   const { data, loading, refreshing, refetch } = useFetch('/client/transactions');
   if (loading) return <Loader text="Loading transactions…" />;
   const items = data || [];

@@ -1,15 +1,18 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Loader, Empty, ErrorState } from '../../components/ui';
 import { useFetch } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const WATCH = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD'];
 
 /** Trade ideas (admin-curated) + technical bias bars per major instrument. */
 export default function SignalsScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, error, refreshing, refetch } = useFetch('/client/signals');
   const { data: sentiment } = useFetch('/client/sentiment', { symbols: WATCH.join(',') });
   const list = data || [];
@@ -61,7 +64,7 @@ export default function SignalsScreen({ navigation }) {
             </View>
             <TouchableOpacity style={st.trade} activeOpacity={0.8}
               onPress={() => navigation.navigate('TradeTerminal', { symbol: s.symbol })}>
-              <Feather name="zap" size={14} color="#fff" />
+              <Feather name="zap" size={14} color="#04140F" />
               <Text style={st.tradeTxt}>Trade {s.symbol}</Text>
             </TouchableOpacity>
           </View>
@@ -72,6 +75,8 @@ export default function SignalsScreen({ navigation }) {
 }
 
 function Lvl({ label, v, tone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={{ flex: 1 }}>
       <Text style={st.lvlLbl}>{label}</Text>
@@ -80,10 +85,10 @@ function Lvl({ label, v, tone }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginTop: space.lg, marginBottom: space.sm },
-  card: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
+  card: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
   sentRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 10 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   sentSym: { color: colors.fg, fontWeight: '700', fontSize: 13, width: 64 },
@@ -92,8 +97,8 @@ const st = StyleSheet.create({
   bias: { fontSize: 12, fontWeight: '800', width: 38, textAlign: 'right' },
   muted: { color: colors.fg2, fontSize: 13, paddingVertical: 16, textAlign: 'center' },
   disclaimer: { color: colors.fg3, fontSize: 11, marginTop: 6, lineHeight: 15 },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
-  signal: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
+  signal: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.md },
   sigTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dir: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
   dirTxt: { fontWeight: '900', fontSize: 12 },
@@ -104,5 +109,5 @@ const st = StyleSheet.create({
   lvlLbl: { color: colors.fg3, fontSize: 11 },
   lvlVal: { color: colors.fg, fontSize: 14, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
   trade: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 11, marginTop: space.md },
-  tradeTxt: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  tradeTxt: { color: '#04140F', fontWeight: '700', fontSize: 14 },
 });

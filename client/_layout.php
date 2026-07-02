@@ -26,6 +26,7 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
 
     <div class="section-title">Funds</div>
     <a href="<?= USER_BASE ?>/deposit"           class="nav-item <?= ($pageSection??'')==='deposit'?'active':'' ?>" title="Deposit"><i class="fa-solid fa-download"></i><span class="nav-label">Deposit</span></a>
+    <a href="<?= USER_BASE ?>/wallet"            class="nav-item <?= ($pageSection??'')==='wallet'?'active':'' ?>" title="My Wallet"><?php try { $_wBal=(float)(dbVal("SELECT balance FROM crm_client_wallets WHERE client_id=?",[$client->id??0])??0); } catch(\Throwable $_e){$_wBal=0;} ?><i class="fa-solid fa-wallet"></i><span class="nav-label">My Wallet<?php if($_wBal>0): ?> <span class="nav-badge" style="background:#10b981">$<?= number_format($_wBal,2) ?></span><?php endif; ?></span></a>
     <a href="<?= USER_BASE ?>/withdrawal"        class="nav-item <?= ($pageSection??'')==='withdrawal'?'active':'' ?>" title="Withdraw"><i class="fa-solid fa-upload"></i><span class="nav-label">Withdraw</span></a>
     <a href="<?= USER_BASE ?>/internal_transfer" class="nav-item <?= ($pageSection??'')==='internal_transfer'?'active':'' ?>" title="Internal Transfer"><i class="fa-solid fa-arrows-left-right"></i><span class="nav-label">Internal Transfer</span></a>
     <a href="<?= USER_BASE ?>/transactions"      class="nav-item <?= ($pageSection??'')==='transactions'?'active':'' ?>" title="Transactions"><i class="fa-solid fa-clock-rotate-left"></i><span class="nav-label">Transactions</span></a>
@@ -128,23 +129,24 @@ $brand  = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: 
   </header>
   <main class="page-content">
     <?php
-    $_banners = getActiveBanners('clients');
+    // Banners only show on the dashboard
+    $_banners = ($pageSection ?? '') === 'home' ? getActiveBanners('clients') : [];
     if ($_banners): ?>
-    <div id="promo-banners" style="margin-bottom:16px">
+    <div id="promo-banners" style="margin-bottom:12px">
       <?php foreach($_banners as $_b): ?>
       <div class="promo-banner-wrap" id="promo-<?= (int)$_b->id ?>"
-        style="position:relative;border-radius:10px;overflow:hidden;margin-bottom:10px;box-shadow:0 2px 12px rgba(0,0,0,.18)">
+        style="position:relative;border-radius:8px;overflow:hidden;margin-bottom:6px;box-shadow:0 2px 8px rgba(0,0,0,.18)">
         <?php if($_b->link_url && preg_match('#^https?://#i',$_b->link_url)): ?>
           <a href="<?= e($_b->link_url) ?>" target="_blank" rel="noopener noreferrer">
             <img src="<?= e($_b->image_url) ?>" alt="<?= e($_b->title) ?>" loading="lazy"
-              style="width:100%;display:block;max-height:200px;object-fit:cover">
+              style="width:100%;display:block;max-height:70px;object-fit:cover">
           </a>
         <?php else: ?>
           <img src="<?= e($_b->image_url) ?>" alt="<?= e($_b->title) ?>" loading="lazy"
-            style="width:100%;display:block;max-height:200px;object-fit:cover">
+            style="width:100%;display:block;max-height:70px;object-fit:cover">
         <?php endif; ?>
         <button onclick="dismissBanner(<?= (int)$_b->id ?>)"
-          style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:50%;width:26px;height:26px;cursor:pointer;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center"
+          style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:50%;width:22px;height:22px;cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center"
           title="Dismiss">&times;</button>
       </div>
       <?php endforeach; ?>

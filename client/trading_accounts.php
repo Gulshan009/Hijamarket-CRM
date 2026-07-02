@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
             $msgType = 'danger';
         } else {
             $selectedGroup = trim($_POST['mt5_group'] ?? '');
-            $lev      = max(1, min(3000, (int)($_POST['leverage'] ?? 100)));
+            $lev      = max(1, min(3000, (int)($_POST['leverage'] ?? 500)));
             $label    = trim($_POST['account_label'] ?? '');
             // Validate against CRM account groups first, fall back to MT5 API list
             $_cagRows = dbRows("SELECT mt5_group FROM crm_account_groups WHERE is_active=1");
@@ -398,8 +398,8 @@ ob_start();
       <div class="form-group" style="max-width:200px">
         <label class="form-label"><i class="fa-solid fa-sliders"></i> Leverage</label>
         <select name="leverage" class="form-control">
-          <?php foreach ([10,25,50,100,200,500,1000] as $lv): ?>
-          <option value="<?= $lv ?>" <?= $lv===100?'selected':'' ?>>1:<?= $lv ?></option>
+          <?php foreach ([100,200,500,1000,2000] as $lv): ?>
+          <option value="<?= $lv ?>" <?= $lv===500?'selected':'' ?>>1:<?= $lv ?></option>
           <?php endforeach; ?>
         </select>
       </div>

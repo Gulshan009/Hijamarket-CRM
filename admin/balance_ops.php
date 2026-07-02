@@ -1447,4 +1447,240 @@ document.getElementById('form-balop').addEventListener('submit', function(e) {
 })();
 </script>
 
+<!-- ━━━━ Daily Profit Snapshot ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+<div class="card" id="dps-card" style="margin-top:24px">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">
+        <i class="fa-solid fa-calendar-day" style="color:var(--green,#34d399);margin-right:8px"></i>
+        Daily Profit Snapshot
+        <span class="badge badge-info" style="font-size:10px;margin-left:6px;vertical-align:middle">Live MT5</span>
+      </h3>
+      <p class="card-subtitle">
+        See the exact trading profit and profit % (relative to balance) for one or more MT5 accounts on a single date or date range.
+      </p>
+    </div>
+  </div>
+
+  <div style="padding:16px 18px 0">
+    <div class="form-group">
+      <label class="form-label">
+        MT5 Account Number(s)
+        <small style="font-weight:400;color:var(--muted)">— comma, space, or newline separated (max 1000)</small>
+      </label>
+      <textarea id="dps-logins" class="form-control" rows="2"
+                placeholder="e.g.  100001, 100002  or  100001 100002"
+                style="resize:vertical;font-family:monospace;font-size:13px"></textarea>
+      <div id="dps-count" style="font-size:11px;color:var(--muted);margin-top:5px;display:none">
+        Detected: <strong id="dps-count-val">0</strong> unique accounts
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+      <div class="form-group" style="margin:0;min-width:150px">
+        <label class="form-label">Date From</label>
+        <input type="date" id="dps-from" class="form-control" value="<?= date('Y-m-d') ?>">
+      </div>
+      <div class="form-group" style="margin:0;min-width:150px">
+        <label class="form-label">Date To <small style="font-weight:400;color:var(--muted)">— same as From for a single day</small></label>
+        <input type="date" id="dps-to" class="form-control" value="<?= date('Y-m-d') ?>">
+      </div>
+      <div style="padding-bottom:1px">
+        <button type="button" class="btn btn-primary" id="dps-fetch-btn" onclick="dpsFetch()">
+          <i class="fa-solid fa-magnifying-glass-chart"></i> Get Profit
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick ranges -->
+    <div style="margin-bottom:14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <span style="font-size:11px;color:var(--muted)">Quick:</span>
+      <button type="button" class="btn btn-xs btn-outline"
+              onclick="document.getElementById('dps-from').value='<?= date('Y-m-d', strtotime('-1 day')) ?>';document.getElementById('dps-to').value='<?= date('Y-m-d', strtotime('-1 day')) ?>'">Yesterday</button>
+      <?php foreach ($mt5lu_ranges as $rl => [$rf, $rt]): ?>
+      <button type="button" class="btn btn-xs btn-outline"
+              onclick="document.getElementById('dps-from').value='<?= $rf ?>';document.getElementById('dps-to').value='<?= $rt ?>'">
+        <?= e($rl) ?>
+      </button>
+      <?php endforeach; ?>
+    </div>
+  </div>
+
+  <!-- Spinner -->
+  <div id="dps-status" style="display:none;padding:10px 18px;font-size:13px;color:var(--muted);gap:8px;align-items:center">
+    <i class="fa-solid fa-circle-notch fa-spin" style="color:var(--green,#34d399)"></i>
+    <span id="dps-status-text">Fetching profit data…</span>
+  </div>
+
+  <!-- Results -->
+  <div id="dps-results" style="display:none;padding:0 18px 18px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+      <div id="dps-summary" style="font-size:13px;color:var(--muted)"></div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn btn-outline" onclick="dpsDownload('xlsx')" title="Download Excel">
+          <i class="fa-solid fa-file-excel"></i> XLSX
+        </button>
+        <button type="button" class="btn btn-outline" onclick="dpsDownload('pdf')" title="Print / Save as PDF">
+          <i class="fa-solid fa-file-pdf"></i> PDF
+        </button>
+        <button type="button" class="btn btn-outline" onclick="dpsDownload('csv')" title="Download CSV">
+          <i class="fa-solid fa-file-csv"></i> CSV
+        </button>
+        <select id="dps-theme" class="form-control" style="width:120px;font-size:13px">
+          <option value="dark">🌙 Dark Theme</option>
+          <option value="light">☀️ Light Theme</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="dps-tiles" class="stats-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-bottom:14px"></div>
+
+    <div class="table-wrap">
+      <table class="data-table" id="dps-table" style="min-width:680px">
+        <thead>
+          <tr>
+            <th>MT5 Login</th><th>Name / Group</th>
+            <th class="text-right">Balance</th>
+            <th class="text-right" title="Sum of BUY/SELL deal profits on the selected date">Profit</th>
+            <th class="text-right" title="Profit as a percentage of account balance">Profit %</th>
+            <th class="text-right">Trades</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="dps-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE,ENT_QUOTES) : '' ?>">
+(function(){
+  'use strict';
+  let dpsData = [];
+
+  const dpsLoginsEl = document.getElementById('dps-logins');
+  if (dpsLoginsEl) {
+    dpsLoginsEl.addEventListener('input', function(){
+      const v = this.value.trim();
+      if (!v) { document.getElementById('dps-count').style.display='none'; return; }
+      const u = [...new Set(v.split(/[\s,;]+/).filter(l => l && !isNaN(l)))];
+      document.getElementById('dps-count-val').textContent = u.length;
+      document.getElementById('dps-count').style.display = 'block';
+    });
+  }
+
+  function fmtMoney(n){
+    if(n===null||n===undefined)return '<span class="text-muted">—</span>';
+    return '$'+parseFloat(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  }
+  function fmtPlain(n){ return n===null?'—':'$'+parseFloat(n).toFixed(2); }
+  function fmtPct(n){ return (n>0?'+':'')+n.toFixed(2)+'%'; }
+
+  window.dpsFetch = function(){
+    const logins = document.getElementById('dps-logins').value.trim();
+    const df     = document.getElementById('dps-from').value;
+    const dt     = document.getElementById('dps-to').value;
+    if(!logins){alert('Please enter at least one MT5 account number.');return;}
+    if(!df||!dt){alert('Please select a date range.');return;}
+
+    const arr = [...new Set(logins.split(/[\s,;]+/).filter(l=>l&&!isNaN(l)))];
+    if(!arr.length){alert('No valid MT5 account numbers found.');return;}
+    if(arr.length>1000){alert('Maximum 1000 accounts per request. You entered: '+arr.length);return;}
+
+    const btn    = document.getElementById('dps-fetch-btn');
+    const status = document.getElementById('dps-status');
+    const results= document.getElementById('dps-results');
+    btn.disabled=true; status.style.display='flex'; results.style.display='none';
+    document.getElementById('dps-status-text').textContent='Fetching profit data from MT5…';
+
+    const body = new URLSearchParams({
+      _ajax_profit:'1', action:'fetch_profit', _csrf: csrf,
+      logins: logins, date_from: df, date_to: dt
+    });
+
+    fetch('balance_ops',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()})
+      .then(r=>r.json())
+      .then(data=>{
+        btn.disabled=false; status.style.display='none';
+        if(!data.ok){alert('Error: '+(data.msg||'Unknown error'));return;}
+        dpsData = data.results||[];
+        dpsRender(data.date_from, data.date_to);
+      })
+      .catch(e=>{btn.disabled=false;status.style.display='none';alert('Request failed: '+e.message);});
+  };
+
+  window.dpsDownload = function(format){
+    const logins = document.getElementById('dps-logins').value.trim();
+    const df     = document.getElementById('dps-from').value;
+    const dt     = document.getElementById('dps-to').value;
+    if(!logins){alert('Please enter at least one MT5 account number.');return;}
+    if(!df||!dt){alert('Please select a date range.');return;}
+
+    const theme = document.getElementById('dps-theme').value;
+    const form  = document.createElement('form');
+    form.method='POST'; form.action='/ajax_profit_report'; form.target='_blank';
+    [['logins',logins],['date_from',df],['date_to',dt],['format',format],['theme',theme]].forEach(([k,v])=>{
+      const i=document.createElement('input'); i.type='hidden'; i.name=k; i.value=v; form.appendChild(i);
+    });
+    document.body.appendChild(form); form.submit(); document.body.removeChild(form);
+  };
+
+  function dpsRender(dateFrom, dateTo){
+    const tbody   = document.getElementById('dps-tbody');
+    const results = document.getElementById('dps-results');
+    const tilesEl = document.getElementById('dps-tiles');
+    const summary = document.getElementById('dps-summary');
+    const period  = dateFrom===dateTo ? dateFrom : (dateFrom+' → '+dateTo);
+
+    let totBal=0,totProfit=0,totTrades=0,errCount=0;
+    dpsData.forEach(r=>{
+      totBal+=r.balance||0; totProfit+=r.profit||0; totTrades+=r.trade_count||0;
+      if(!r.account_ok||!r.deals_ok) errCount++;
+    });
+    const totPct = totBal>0 ? (totProfit/totBal*100) : 0;
+
+    summary.innerHTML='<strong>'+dpsData.length+'</strong> account'+(dpsData.length!==1?'s':'')+
+      ' &nbsp;·&nbsp; <strong>'+period+'</strong>'+
+      (errCount?' &nbsp;·&nbsp;<span class="text-red"><i class="fa-solid fa-triangle-exclamation"></i> '+errCount+' error(s)</span>':'');
+
+    tilesEl.innerHTML=[
+      {label:'Accounts',      raw:dpsData.length,                              color:'var(--blue,#6c8cff)',  icon:'fa-users'},
+      {label:'Total Balance', v:totBal,                                        color:'var(--blue,#6c8cff)',  icon:'fa-wallet'},
+      {label:'Total Profit',  v:totProfit, signed:true,                        color: totProfit>=0?'var(--green,#34d399)':'var(--red,#f87171)', icon:'fa-sack-dollar'},
+      {label:'Profit %',      raw:(totPct>=0?'+':'')+totPct.toFixed(2)+'%',    color: totPct>=0?'var(--green,#34d399)':'var(--red,#f87171)',     icon:'fa-percent'},
+      {label:'Period',        raw:period,                                      color:'var(--muted)',         icon:'fa-calendar-days'},
+    ].map(t=>{
+      const disp = t.raw!==undefined ? t.raw
+        : (t.signed ? (t.v>=0?'+':'')+fmtPlain(t.v) : fmtPlain(t.v));
+      return '<div class="stat-card"><div class="val" style="color:'+t.color+';font-size:18px">'+disp+'</div>'+
+             '<div class="lbl"><i class="fa-solid '+t.icon+'" style="color:'+t.color+';margin-right:4px"></i>'+t.label+'</div></div>';
+    }).join('');
+
+    tbody.innerHTML = dpsData.map(r=>{
+      const pct = (r.balance>0) ? (r.profit/r.balance*100) : null;
+      const profitClass = r.profit>0?'pdt-profit-pos': r.profit<0?'pdt-profit-neg':'pdt-profit-zero';
+      const pctClass    = pct===null ? 'pdt-profit-zero' : (pct>0?'pdt-profit-pos':pct<0?'pdt-profit-neg':'pdt-profit-zero');
+      const profitStr   = (r.profit>0?'+':'')+fmtPlain(r.profit);
+      const pctStr      = pct===null ? '—' : fmtPct(pct);
+      const st = (!r.account_ok||!r.deals_ok)
+        ? '<span class="badge badge-red" title="'+(r.error||'').replace(/"/g,"'")+'"><i class="fa-solid fa-triangle-exclamation"></i> Error</span>'
+        : '<span class="badge badge-green"><i class="fa-solid fa-check"></i> OK</span>';
+      return `<tr>
+        <td><code>${r.login}</code></td>
+        <td>
+          <div style="font-weight:600;font-size:13px">${r.name||'<span class="text-muted">—</span>'}</div>
+          <div style="font-size:11px;color:var(--muted)">${r.group||''}</div>
+        </td>
+        <td class="text-right fw-600">${fmtMoney(r.balance)}</td>
+        <td class="text-right ${profitClass}">${profitStr}</td>
+        <td class="text-right ${pctClass}">${pctStr}</td>
+        <td class="text-right text-muted text-xs">${(r.trade_count||0).toLocaleString()}</td>
+        <td>${st}</td>
+      </tr>`;
+    }).join('');
+
+    results.style.display='block';
+  }
+})();
+</script>
+
 <?php $content = ob_get_clean(); include __DIR__.'/_layout.php';

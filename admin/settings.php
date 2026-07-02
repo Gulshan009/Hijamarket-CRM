@@ -402,6 +402,10 @@ ob_start(); ?>
 <div class="card">
   <div class="card-header"><h2><i class="fa-solid fa-plug"></i>MT5 Manager Connection</h2></div>
 
+  <div id="mt5-mismatch-banner" style="display:none;margin-bottom:14px;padding:12px 14px;border-radius:10px;font-size:13px;background:rgba(239,68,68,.1);border:1.5px solid rgba(239,68,68,.4);color:#ef4444;font-weight:600">
+    <i class="fa-solid fa-triangle-exclamation"></i> This service is connected to a <u>different</u> broker than the one configured in <code>appsettings.json</code> — likely left over from a reconnect test. Click <strong>Reconnect</strong> below to restore the configured broker.
+  </div>
+
   <div id="mt5-status-box" style="padding:18px 14px;border-radius:10px;border:1px solid var(--bor);margin-bottom:18px;background:rgba(0,0,0,.03);min-height:110px">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
       <span id="mt5-dot" style="width:14px;height:14px;border-radius:50%;background:#6b7280;flex-shrink:0;display:inline-block;transition:background .3s"></span>
@@ -437,6 +441,10 @@ ob_start(); ?>
 <div class="card">
   <div class="card-header"><h2><i class="fa-solid fa-sliders"></i>Override MT5 Credentials</h2></div>
   <p style="color:var(--fg2);font-size:13px;margin-bottom:16px">Reconnect to a different MT5 server without editing <code>appsettings.json</code>. Leave blank to use the configured defaults.</p>
+  <div id="mt5-override-badge" style="display:none;margin-bottom:14px;padding:8px 12px;border-radius:8px;font-size:12px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);color:#10b981">
+    <i class="fa-solid fa-thumbtack"></i> A persisted override is currently active — it will survive a service restart.
+    <button type="button" class="btn btn-xs btn-outline" id="btn-mt5-clear-override" style="margin-left:8px" onclick="mt5ClearOverride()">Revert to defaults</button>
+  </div>
   <div class="form-group">
     <label class="form-label">MT5 Server (IP:Port)</label>
     <input type="text" id="mt5-server" class="form-control" placeholder="e.g. 194.163.188.207:1950">
@@ -449,12 +457,18 @@ ob_start(); ?>
     <label class="form-label">Manager Password</label>
     <input type="password" id="mt5-password" class="form-control" placeholder="Leave blank to use appsettings.json">
   </div>
-  <button class="btn btn-primary btn-block" onclick="mt5ConnectCustom()">
+  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;margin-bottom:14px">
+    <input type="checkbox" id="mt5-persist"> Persist this override (survive service restart / app pool recycle)
+  </label>
+  <button class="btn btn-primary btn-block" id="btn-mt5-connect-custom" onclick="mt5ConnectCustom()">
     <i class="fa-solid fa-plug-circle-check"></i> Connect with These Credentials
   </button>
+  <div id="mt5-connecting-msg" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;border:1px solid rgba(245,158,11,.3);background:rgba(245,158,11,.08);font-size:12px;color:#f59e0b">
+    <i class="fa-solid fa-spinner fa-spin"></i> Connecting… a bad address can take up to ~50s to time out, please wait.
+  </div>
   <div style="margin-top:16px;padding:12px 14px;border-radius:8px;border:1px solid rgba(239,68,68,.2);background:rgba(239,68,68,.04);font-size:12px;color:var(--fg2)">
     <i class="fa-solid fa-triangle-exclamation" style="color:#ef4444"></i>
-    Custom credentials apply for this session only. To make permanent, update <code>appsettings.json</code> and restart the MT5WebAPI service.
+    Unless "Persist" is checked, custom credentials apply for this session only and revert to <code>appsettings.json</code> on the next restart.
   </div>
 </div>
 
@@ -535,8 +549,15 @@ ob_start(); ?>
       label.textContent='MT5 Disconnected';
     }
     var html='';
-    if(d.server)  html+='<span style="color:var(--fg2)">Server:</span> <strong>'+d.server+'</strong><br>';
-    if(d.login)   html+='<span style="color:var(--fg2)">Login:</span> <strong>'+d.login+'</strong><br>';
+    if(d.configMismatch){
+      html+='<span style="color:var(--fg2)">Server:</span> <strong style="color:#ef4444">'+d.server+' &#9888; unexpected</strong><br>';
+      html+='<span style="color:var(--fg2)">Login:</span> <strong style="color:#ef4444">'+d.login+' &#9888; unexpected</strong><br>';
+      html+='<span style="color:var(--fg2)">Configured Server:</span> <strong>'+(d.configuredServer||'—')+'</strong><br>';
+      html+='<span style="color:var(--fg2)">Configured Login:</span> <strong>'+(d.configuredLogin||'—')+'</strong><br>';
+    } else {
+      if(d.server)  html+='<span style="color:var(--fg2)">Server:</span> <strong>'+d.server+'</strong><br>';
+      if(d.login)   html+='<span style="color:var(--fg2)">Login:</span> <strong>'+d.login+'</strong><br>';
+    }
     if(d.copyEngine){
       var ce=d.copyEngine;
       html+='<span style="color:var(--fg2)">Copy Engine:</span> <strong>'+(ce.running?'Running':'Stopped')+'</strong><br>';
@@ -545,18 +566,26 @@ ob_start(); ?>
       if(ce.lastPoll)            html+='<span style="color:var(--fg2)">Last Poll:</span> <strong>'+ce.lastPoll+'</strong><br>';
     }
     det.innerHTML=html||'(no details)';
+    var badge=document.getElementById('mt5-override-badge');
+    if(badge) badge.style.display=d.persistedOverride?'':'none';
+    var mismatchBanner=document.getElementById('mt5-mismatch-banner');
+    if(mismatchBanner) mismatchBanner.style.display=d.configMismatch?'':'none';
   }
   // ── All MT5 calls go through the PHP proxy (browser can't reach localhost:5199) ──
   var PROXY='ajax_mt5_proxy.php';
-  function proxyPost(params,cb){
+  function proxyPost(params,cb,timeoutMs){
     var fd=new FormData();
     Object.keys(params).forEach(function(k){fd.append(k,params[k]);});
     fd.append('_csrf','<?= csrf_token() ?>');
-    fetch(PROXY,{method:'POST',body:fd,signal:AbortSignal.timeout(30000)})
+    fetch(PROXY,{method:'POST',body:fd,signal:AbortSignal.timeout(timeoutMs||30000)})
       .then(function(r){return r.json();})
       .then(cb)
       .catch(function(e){cb({ok:false,error:'Proxy error: '+e.message});});
   }
+  // reconnect/clear_override can legitimately take up to ~46s server-side (4 retry
+  // attempts x 10s each against a bad address) — give the browser fetch enough room
+  // that it reflects the real result instead of aborting first.
+  var RECONNECT_TIMEOUT_MS=70000;
   window.mt5RefreshStatus=function(){
     document.getElementById('mt5-dot').style.background='#f59e0b';
     proxyPost({action:'status'},function(d){
@@ -573,21 +602,40 @@ ob_start(); ?>
       setBtn(false);
     });
   };
+  function setOverrideBtns(disabled){
+    var connectBtn=document.getElementById('btn-mt5-connect-custom');
+    var clearBtn=document.getElementById('btn-mt5-clear-override');
+    if(connectBtn) connectBtn.disabled=disabled;
+    if(clearBtn) clearBtn.disabled=disabled;
+    var connecting=document.getElementById('mt5-connecting-msg');
+    if(connecting) connecting.style.display=disabled?'block':'none';
+  }
   window.mt5ConnectCustom=function(){
     var params={action:'reconnect'};
     var s=document.getElementById('mt5-server').value.trim();
     var l=document.getElementById('mt5-login').value.trim();
     var p=document.getElementById('mt5-password').value;
+    var persist=document.getElementById('mt5-persist').checked;
     if(s) params.server=s;
     if(l) params.login=l;
     if(p) params.password=p;
-    setBtn(true);
+    if(persist) params.persist='1';
+    setBtn(true); setOverrideBtns(true);
     var el=document.getElementById('mt5-action-msg'); if(el) el.style.display='none';
     proxyPost(params,function(res){
       showMsg(res.message||res.error||'Done',res.ok?'ok':'err');
       setTimeout(mt5RefreshStatus,1200);
-      setBtn(false);
-    });
+      setBtn(false); setOverrideBtns(false);
+    },RECONNECT_TIMEOUT_MS);
+  };
+  window.mt5ClearOverride=function(){
+    setBtn(true); setOverrideBtns(true);
+    var el=document.getElementById('mt5-action-msg'); if(el) el.style.display='none';
+    proxyPost({action:'clear_override'},function(res){
+      showMsg(res.message||res.error||'Done',res.ok?'ok':'err');
+      setTimeout(mt5RefreshStatus,1200);
+      setBtn(false); setOverrideBtns(false);
+    },RECONNECT_TIMEOUT_MS);
   };
   mt5RefreshStatus();
 })();

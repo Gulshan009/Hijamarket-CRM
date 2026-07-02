@@ -3,10 +3,12 @@ import { View, Text, TouchableOpacity, Alert, Platform } from 'react-native';
 import { Screen, Card, Title, Subtle, Loader, Empty, Button } from '../../components/ui';
 import { useFetch } from '../../hooks';
 import { api } from '../../api';
-import { colors, money, space, radius } from '../../theme';
+import { money, space, radius } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Approve / reject pending deposits and withdrawals. Approve posts to MT5. */
 export default function AdminApprovalsScreen() {
+  const { colors } = useTheme();
   const [tab, setTab] = useState('deposits');
   const dep = useFetch('/admin/deposits', { status: 'pending' });
   const wd = useFetch('/admin/withdrawals', { status: 'pending' });
@@ -39,7 +41,7 @@ export default function AdminApprovalsScreen() {
         {[['deposits', `Deposits (${(dep.data || []).length})`], ['withdrawals', `Withdrawals (${(wd.data || []).length})`]].map(([k, label]) => (
           <TouchableOpacity key={k} onPress={() => setTab(k)} style={{ flex: 1, paddingVertical: 10, borderRadius: radius.sm,
             backgroundColor: tab === k ? colors.primary : 'transparent', alignItems: 'center' }}>
-            <Text style={{ color: tab === k ? '#fff' : colors.fg2, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+            <Text style={{ color: tab === k ? '#04140F' : colors.fg2, fontWeight: '700', fontSize: 13 }}>{label}</Text>
           </TouchableOpacity>
         ))}
       </View>

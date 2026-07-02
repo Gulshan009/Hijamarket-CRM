@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
     $agreeRisk  = !empty($_POST['agree_risk']);
     if (!$firstName||!$lastName||!$email||!$password) { $err='Please fill in all required fields.'; }
     elseif (!filter_var($email,FILTER_VALIDATE_EMAIL)) { $err='Please enter a valid email address.'; }
-    elseif (strlen($password)<6) { $err='Password must be at least 6 characters.'; }
+    elseif (passwordPolicyError($password)) { $err=passwordPolicyError($password); }
     elseif ($password!==$confirm) { $err='Passwords do not match.'; }
     elseif (!$agreeTerms) { $err='You must agree to the Terms &amp; Conditions and Privacy Policy.'; }
     elseif (!$agreeRisk)  { $err='You must acknowledge the Risk Disclosure.'; }
@@ -209,8 +209,8 @@ $brand = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: '
         </select>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Password *</label><input type="password" name="password" class="form-control" required minlength="6"></div>
-        <div class="form-group"><label class="form-label">Confirm Password *</label><input type="password" name="confirm_password" class="form-control" required minlength="6"></div>
+        <div class="form-group"><label class="form-label">Password *</label><input type="password" name="password" class="form-control" required minlength="8"></div>
+        <div class="form-group"><label class="form-label">Confirm Password *</label><input type="password" name="confirm_password" class="form-control" required minlength="8"></div>
       </div>
       <div class="form-group"><label class="form-label">Referral Code <span style="color:var(--fg2);font-weight:normal">(optional)</span></label>
         <input type="text" name="referral_code" class="form-control" placeholder="Enter IB referral code if you have one" value="<?= e($_GET['ref']??$_POST['referral_code']??'') ?>">

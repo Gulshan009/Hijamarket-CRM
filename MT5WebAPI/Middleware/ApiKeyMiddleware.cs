@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace MT5WebAPI.Middleware;
 
 /// <summary>
@@ -40,9 +43,9 @@ public class ApiKeyMiddleware
             return;
         }
 
-        // Check X-Api-Key header
+        // Check X-Api-Key header (constant-time comparison to avoid timing attacks)
         if (!context.Request.Headers.TryGetValue("X-Api-Key", out var providedKey)
-            || providedKey.ToString() != _apiKey)
+            || !FixedTimeEquals(providedKey.ToString(), _apiKey))
         {
             _logger.LogWarning("Unauthorized API request to {Path} from {IP}",
                 path, context.Connection.RemoteIpAddress);
@@ -53,6 +56,16 @@ public class ApiKeyMiddleware
         }
 
         await _next(context);
+    }
+
+    private static bool FixedTimeEquals(string a, string b)
+    {
+        var aBytes = Encoding.UTF8.GetBytes(a);
+        var bBytes = Encoding.UTF8.GetBytes(b);
+        // Hash both to a fixed length first so length differences don't leak via timing
+        var aHash = SHA256.HashData(aBytes);
+        var bHash = SHA256.HashData(bBytes);
+        return CryptographicOperations.FixedTimeEquals(aHash, bHash) && a.Length == b.Length;
     }
 }
 

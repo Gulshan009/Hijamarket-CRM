@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Field, Button } from '../components/ui';
-import { colors, space } from '../theme';
+import { gradients, space } from '../theme';
+import { useTheme } from '../ThemeContext';
 import { APP_NAME } from '../config';
 import axios from 'axios';
 import { API_BASE } from '../config';
 
 /** Self-service registration. On success it routes to email verification. */
 export default function RegisterScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [f, setF] = useState({ first_name: '', last_name: '', email: '', phone: '', country: '', password: '', confirm: '', referral_code: '' });
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,7 +45,9 @@ export default function RegisterScreen({ navigation }) {
     <SafeAreaView style={st.wrap}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled">
-          <View style={st.logoCircle}><Feather name="user-plus" size={28} color="#fff" /></View>
+          <LinearGradient colors={gradients.primary} style={st.logoCircle}>
+            <Feather name="user-plus" size={28} color="#04140F" />
+          </LinearGradient>
           <Text style={st.title}>Open an Account</Text>
           <Text style={st.sub}>Join {APP_NAME} in a minute</Text>
 
@@ -60,7 +66,7 @@ export default function RegisterScreen({ navigation }) {
             <Field label="Referral code (optional)" autoCapitalize="characters" value={f.referral_code} onChangeText={set('referral_code')} />
 
             <TouchableOpacity style={st.agree} activeOpacity={0.7} onPress={() => setAgree((a) => !a)}>
-              <View style={[st.box, agree && st.boxOn]}>{agree ? <Feather name="check" size={14} color="#fff" /> : null}</View>
+              <View style={[st.box, agree && st.boxOn]}>{agree ? <Feather name="check" size={14} color="#04140F" /> : null}</View>
               <Text style={st.agreeTxt}>I agree to the Terms & Conditions and acknowledge the Risk Disclosure — trading involves substantial risk of loss.</Text>
             </TouchableOpacity>
 
@@ -77,10 +83,10 @@ export default function RegisterScreen({ navigation }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: space.xl },
-  logoCircle: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.fg, alignItems: 'center', justifyContent: 'center' },
+  logoCircle: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
   title: { color: colors.fg, fontSize: 24, fontWeight: '800', marginTop: 16 },
   sub: { color: colors.fg2, fontSize: 14, marginTop: 6 },
   form: { width: '100%', maxWidth: 460, marginTop: space.xl },

@@ -84,20 +84,20 @@ html:not([data-theme]) .nav-item.active,html:not([data-theme]) .sidebar-nav a.ac
   </header>
   <main class="page-content">
     <?php
-    $_banners = getActiveBanners('ibs');
+    $_banners = ($pageSection ?? '') === 'home' ? getActiveBanners('ibs') : [];
     if ($_banners): ?>
-    <div id="promo-banners" style="margin-bottom:16px">
+    <div id="promo-banners" style="margin-bottom:12px">
       <?php foreach($_banners as $_b): ?>
       <div class="promo-banner-wrap" id="promo-<?= (int)$_b->id ?>"
-        style="position:relative;border-radius:10px;overflow:hidden;margin-bottom:10px;box-shadow:0 2px 12px rgba(0,0,0,.18)">
+        style="position:relative;border-radius:8px;overflow:hidden;margin-bottom:6px;box-shadow:0 2px 8px rgba(0,0,0,.18)">
         <?php if($_b->link_url && preg_match('#^https?://#i',$_b->link_url)): ?>
           <a href="<?= e($_b->link_url) ?>" target="_blank" rel="noopener noreferrer">
             <img src="<?= e($_b->image_url) ?>" alt="<?= e($_b->title) ?>" loading="lazy"
-              style="width:100%;display:block;max-height:200px;object-fit:cover">
+              style="width:100%;display:block;max-height:70px;object-fit:cover">
           </a>
         <?php else: ?>
           <img src="<?= e($_b->image_url) ?>" alt="<?= e($_b->title) ?>" loading="lazy"
-            style="width:100%;display:block;max-height:200px;object-fit:cover">
+            style="width:100%;display:block;max-height:70px;object-fit:cover">
         <?php endif; ?>
         <button onclick="dismissBanner(<?= (int)$_b->id ?>)"
           style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:50%;width:26px;height:26px;cursor:pointer;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center"

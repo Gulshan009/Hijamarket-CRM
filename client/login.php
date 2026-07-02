@@ -222,7 +222,13 @@ $brand = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: C
     <form method="post">
       <?= csrf_field() ?>
       <div class="form-group"><label class="form-label">Email Address</label><input type="email" name="email" class="form-control" required autofocus value="<?= e($_POST['email']??'') ?>"></div>
-      <div class="form-group"><label class="form-label">Password</label><input type="password" name="password" class="form-control" required></div>
+      <div class="form-group">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <label class="form-label">Password</label>
+          <a href="forgot_password" style="font-size:12px;color:var(--fg2)">Forgot password?</a>
+        </div>
+        <input type="password" name="password" class="form-control" required>
+      </div>
       <button type="submit" class="btn btn-primary" style="width:100%;margin-top:8px">Sign In</button>
     </form>
     <p class="auth-footer">Don't have an account? <a href="register">Register here</a></p>

@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Field, Button } from '../components/ui';
-import { colors, space } from '../theme';
+import { space } from '../theme';
+import { useTheme } from '../ThemeContext';
 import axios from 'axios';
 import { API_BASE } from '../config';
 
 /** Email verification: confirm the 6-digit code sent at registration. */
 export default function VerifyEmailScreen({ route, navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const email = route.params?.email || '';
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,7 +76,7 @@ export default function VerifyEmailScreen({ route, navigation }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: space.xl },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: space.xl },

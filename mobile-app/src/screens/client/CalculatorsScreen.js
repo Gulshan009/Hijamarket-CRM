@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Field } from '../../components/ui';
 import { api } from '../../api';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const TABS = [
   { key: 'margin', label: 'Margin' },
@@ -17,6 +18,8 @@ const TABS = [
  * the quote currency is USD; cross-currency conversion isn't applied.
  */
 export default function CalculatorsScreen({ route }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [symbol, setSymbol] = useState((route.params?.symbol || 'EURUSD').toUpperCase());
   const [spec, setSpec] = useState(null);
   const [tab, setTab] = useState('margin');
@@ -94,7 +97,7 @@ export default function CalculatorsScreen({ route }) {
             <View style={st.sideRow}>
               {[['buy', 'Buy', colors.green], ['sell', 'Sell', colors.red]].map(([k, l, c]) => (
                 <TouchableOpacity key={k} onPress={() => setSide(k)} activeOpacity={0.85}
-                  style={[st.side, { borderColor: side === k ? c : colors.border, backgroundColor: side === k ? c + '14' : '#fff' }]}>
+                  style={[st.side, { borderColor: side === k ? c : colors.border, backgroundColor: side === k ? c + '14' : colors.cardSolid }]}>
                   <Text style={{ color: side === k ? c : colors.fg2, fontWeight: '800' }}>{l}</Text>
                 </TouchableOpacity>
               ))}
@@ -113,6 +116,8 @@ export default function CalculatorsScreen({ route }) {
 }
 
 function Result({ label, value, hint, tone, sub }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[st.result, sub && { backgroundColor: colors.cardAlt }]}>
       <View>
@@ -124,16 +129,16 @@ function Result({ label, value, hint, tone, sub }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   specLine: { color: colors.fg2, fontSize: 12, marginTop: -4, marginBottom: space.md },
   tabs: { flexDirection: 'row', backgroundColor: colors.cardAlt, borderRadius: radius.md, padding: 4, marginBottom: space.lg },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.sm },
-  tabOn: { backgroundColor: '#fff', shadowColor: '#1f2a44', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  tabOn: { backgroundColor: colors.cardSolid, shadowColor: '#1f2a44', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   tabTxt: { fontWeight: '700', fontSize: 14 },
   sideRow: { flexDirection: 'row', gap: 12, marginBottom: space.md },
   side: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.md, borderWidth: 1 },
-  result: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.sm },
+  result: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.sm },
   resLabel: { color: colors.fg2, fontSize: 13, fontWeight: '600' },
   resHint: { color: colors.fg3, fontSize: 11, marginTop: 2 },
   resValue: { color: colors.fg, fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },

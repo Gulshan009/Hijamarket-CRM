@@ -3,12 +3,14 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Screen, Card, Title, Subtle, Loader, Empty } from '../../../components/ui';
 import { useFetch } from '../../../hooks';
-import { colors, space } from '../../../theme';
+import { space } from '../../../theme';
+import { useTheme } from '../../../ThemeContext';
 
 /** Strip simple HTML so article bodies read cleanly in the app. */
 const clean = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 export default function HelpScreen() {
+  const { colors } = useTheme();
   const { data, loading, refreshing, refetch } = useFetch('/meta/help');
   const [open, setOpen] = useState(null);
   if (loading) return <Loader />;

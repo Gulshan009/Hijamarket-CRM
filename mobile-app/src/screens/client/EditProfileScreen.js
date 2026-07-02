@@ -1,14 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Field, Button, Loader } from '../../components/ui';
 import { api } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { useAuth } from '../../auth/AuthContext';
 
 /** Edit personal details (contact fields; name/DOB are locked after KYC). */
 export default function EditProfileScreen({ navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { refreshMe } = useAuth();
   const { data, loading } = useFetch('/client/profile');
   const [f, setF] = useState({ phone: '', city: '', address: '', country: '' });
@@ -57,7 +60,7 @@ export default function EditProfileScreen({ navigation }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   locked: { backgroundColor: colors.cardAlt, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginBottom: space.lg },
   lockedLbl: { color: colors.fg3, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginTop: 6 },

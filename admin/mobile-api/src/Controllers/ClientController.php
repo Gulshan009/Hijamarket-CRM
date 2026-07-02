@@ -287,7 +287,16 @@ final class ClientController
             \Api\Idempotency::finish($idem, 502, $payload);
             Response::json($payload, 502);
         }
-        $payload = ['success' => true, 'data' => ['id' => self::lastId()], 'message' => 'Transfer completed'];
+        $transferId = self::lastId();
+        $client = $req->auth['row'];
+        \record_action([
+            'actor_type'=>'client','actor_id'=>$cid,
+            'actor_name'=>trim(($client->first_name ?? '').' '.($client->last_name ?? '')),
+            'action_type'=>'client.transfer','entity_type'=>'internal_transfer','entity_id'=>$transferId,
+            'mt5_login'=>$from,
+            'after_state'=>['fromLogin'=>$from,'toLogin'=>$to,'amount'=>$amt],
+        ]);
+        $payload = ['success' => true, 'data' => ['id' => $transferId], 'message' => 'Transfer completed'];
         \Api\Idempotency::finish($idem, 200, $payload);
         Response::json($payload, 200);
     }
@@ -528,6 +537,38 @@ final class ClientController
         ]);
     }
 
+    /** GET /v1/client/ib/tree — recursive sub-IB network tree, rooted at the caller's IB profile. */
+    public static function ibTree(Request $req): void
+    {
+        $ib = self::ibFor($req->userId());
+        if (!$ib) Response::ok(['is_ib' => false, 'tree' => null]);
+        Response::ok(['is_ib' => true, 'tree' => self::ibTreeNode($ib, 0)]);
+    }
+
+    private static function ibTreeNode(object $ib, int $depth, int $maxDepth = 5): array
+    {
+        $node = [
+            'id'              => (int)$ib->id,
+            'name'            => $ib->name,
+            'referral_code'   => $ib->referral_code,
+            'status'          => $ib->status,
+            'level'           => $depth,
+            'clients'         => (int)(\dbRow("SELECT COUNT(*) c FROM crm_clients WHERE ib_id=?", [(int)$ib->id])->c ?? 0),
+            'total_commission'=> (float)$ib->total_commission,
+            'children'        => [],
+        ];
+        if ($depth < $maxDepth) {
+            $subs = \dbRows(
+                "SELECT id, name, referral_code, status, total_commission FROM crm_ibs WHERE parent_ib_id=? ORDER BY id DESC LIMIT 50",
+                [(int)$ib->id]
+            );
+            foreach ($subs as $sub) {
+                $node['children'][] = self::ibTreeNode($sub, $depth + 1, $maxDepth);
+            }
+        }
+        return $node;
+    }
+
     // ── Copy Trading ────────────────────────────────────────────────────────────
 
     /** GET /v1/client/copytrading — my subscriptions + public master leaderboard. */
@@ -613,6 +654,14 @@ final class ClientController
         \dbAffect("INSERT INTO crm_notifications (user_type,user_id,title,message,link,created_at)
                    VALUES ('admin',0,'New Copy Trading Request',?, '/admin/ct_subscriptions?status=pending',NOW())",
             ['A client submitted a copy trading subscription request via the mobile app.']);
+        $client = $req->auth['row'];
+        \record_action([
+            'actor_type'=>'client','actor_id'=>$cid,
+            'actor_name'=>trim(($client->first_name ?? '').' '.($client->last_name ?? '')),
+            'action_type'=>'client.copy_subscribe','entity_type'=>'ct_subscription','entity_id'=>$newId,
+            'mt5_login'=>$follower,
+            'after_state'=>['status'=>'pending','master_profile_id'=>$masterId,'follower_mt5_login'=>$follower],
+        ]);
         $payload = ['success' => true, 'data' => ['id' => $newId], 'message' => 'Subscription request submitted for review'];
         \Api\Idempotency::finish($idem, 201, $payload);
         Response::json($payload, 201);
@@ -623,7 +672,7 @@ final class ClientController
     {
         $cid = $req->userId();
         $id  = (int)$req->param('id');
-        $sub = \dbRow("SELECT status FROM ct_user_subscriptions WHERE id=? AND client_id=?", [$id, $cid]);
+        $sub = \dbRow("SELECT status, follower_mt5_login FROM ct_user_subscriptions WHERE id=? AND client_id=?", [$id, $cid]);
         if (!$sub) Response::notFound('Subscription not found');
         if (in_array($sub->status, ['cancelled', 'rejected'], true)) Response::error('Subscription is already closed', 409);
 
@@ -631,6 +680,15 @@ final class ClientController
         \dbAffect("INSERT INTO crm_notifications (user_type,user_id,title,message,link,created_at)
                    VALUES ('admin',0,'Copy Trading Cancelled',?, '/admin/ct_subscriptions',NOW())",
             ['A client cancelled a copy trading subscription via the mobile app.']);
+        $client = $req->auth['row'];
+        \record_action([
+            'actor_type'=>'client','actor_id'=>$cid,
+            'actor_name'=>trim(($client->first_name ?? '').' '.($client->last_name ?? '')),
+            'action_type'=>'client.copy_cancel','entity_type'=>'ct_subscription','entity_id'=>$id,
+            'mt5_login'=>(int)$sub->follower_mt5_login,
+            'before_state'=>['status'=>$sub->status],
+            'after_state'=>['status'=>'cancelled'],
+        ]);
         Response::ok(null, null, 'Subscription cancelled');
     }
 
@@ -757,6 +815,126 @@ final class ClientController
         \dbAffect("INSERT INTO crm_notifications (user_type,user_id,title,message,link,created_at)
                    VALUES ('admin',0,'New IB Application',?, '/admin/ibs',NOW())", ['A client applied to become an IB via the mobile app.']);
         Response::created(['status' => 'pending', 'referral_code' => $code], 'IB application submitted for review');
+    }
+
+    /** GET /v1/client/ib/dashboard */
+    public static function ibDashboard(Request $req): void
+    {
+        $ibRow = self::ibFor($req->userId());
+        if (!$ibRow) Response::error('You are not an Introducing Broker', 403);
+        $ib = (int)$ibRow->id;
+
+        $wallet   = \dbRow("SELECT comm_balance,wallet_balance,total_earned,total_split,updated_at FROM crm_ib_wallets WHERE ib_id=?", [$ib]);
+        $clients  = (int)(\dbRow("SELECT COUNT(*) c FROM crm_clients WHERE ib_id=?", [$ib])->c ?? 0);
+        $subIbs   = (int)(\dbRow("SELECT COUNT(*) c FROM crm_ibs WHERE parent_ib_id=?", [$ib])->c ?? 0);
+        $pendComm = (float)(\dbRow("SELECT COALESCE(SUM(amount),0) s FROM crm_ib_commissions WHERE ib_id=? AND status='pending'", [$ib])->s ?? 0);
+        $paidComm = (float)(\dbRow("SELECT COALESCE(SUM(amount),0) s FROM crm_ib_commissions WHERE ib_id=? AND status='paid'", [$ib])->s ?? 0);
+        $lots     = (float)(\dbRow("SELECT COALESCE(SUM(lots),0) s FROM crm_ib_commissions WHERE ib_id=?", [$ib])->s ?? 0);
+        $clicks   = (int)(\dbRow("SELECT COALESCE(SUM(clicks),0) s FROM crm_ib_referral_links WHERE ib_id=?", [$ib])->s ?? 0);
+
+        Response::ok([
+            'name'             => $ibRow->name,
+            'referral_code'    => $ibRow->referral_code,
+            'status'           => $ibRow->status,
+            'totals' => [
+                'total_commission'     => (float)$ibRow->total_commission,
+                'withdrawn_commission' => (float)$ibRow->withdrawn_commission,
+                'comm_balance'         => (float)($wallet->comm_balance ?? 0),
+                'wallet_balance'       => (float)($wallet->wallet_balance ?? 0),
+                'pending_commission'   => round($pendComm, 2),
+                'paid_commission'      => round($paidComm, 2),
+                'total_lots'           => round($lots, 4),
+                'clients'              => $clients,
+                'sub_ibs'              => $subIbs,
+                'link_clicks'          => $clicks,
+            ],
+        ]);
+    }
+
+    /** GET /v1/client/ib/ib-clients */
+    public static function ibClients(Request $req): void
+    {
+        $ibRow = self::ibFor($req->userId());
+        if (!$ibRow) Response::ok([]);
+        Response::ok(\dbRows(
+            "SELECT id, CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')) AS name,
+                    email, country, status, kyc_status, mt5_login,
+                    total_deposits_amount, last_login, created_at
+             FROM crm_clients WHERE ib_id=? ORDER BY id DESC LIMIT 200", [(int)$ibRow->id]
+        ));
+    }
+
+    /** GET /v1/client/ib/wallet */
+    public static function ibWallet(Request $req): void
+    {
+        $ibRow = self::ibFor($req->userId());
+        if (!$ibRow) Response::ok(['wallet' => ['comm_balance'=>0,'wallet_balance'=>0,'total_earned'=>0,'total_split'=>0], 'transactions' => []]);
+        $ib     = (int)$ibRow->id;
+        $wallet = \dbRow("SELECT comm_balance,wallet_balance,total_earned,total_split,updated_at FROM crm_ib_wallets WHERE ib_id=?", [$ib]);
+        $txns   = \dbRows(
+            "SELECT id,txn_type,amount,balance_after_comm,balance_after_wallet,note,created_at
+             FROM crm_ib_wallet_txns WHERE ib_id=? ORDER BY id DESC LIMIT 100", [$ib]
+        );
+        Response::ok([
+            'wallet'       => $wallet ?: ['comm_balance'=>0,'wallet_balance'=>0,'total_earned'=>0,'total_split'=>0],
+            'transactions' => $txns,
+        ]);
+    }
+
+    /** GET /v1/client/ib/ib-profile */
+    public static function ibProfile(Request $req): void
+    {
+        $r = self::ibFor($req->userId());
+        if (!$r) Response::error('You are not an Introducing Broker', 403);
+        Response::ok([
+            'id'                   => (int)$r->id,
+            'name'                 => $r->name,
+            'email'                => $r->email,
+            'phone'                => $r->phone,
+            'country'              => $r->country,
+            'company'              => $r->company,
+            'referral_code'        => $r->referral_code,
+            'status'               => $r->status,
+            'commission_type'      => $r->commission_type,
+            'commission_rate'      => (float)($r->commission_rate ?? 0),
+            'global_lot_rate'      => (float)($r->global_lot_rate ?? 0),
+            'total_commission'     => (float)$r->total_commission,
+            'withdrawn_commission' => (float)$r->withdrawn_commission,
+            'parent_ib_id'         => $r->parent_ib_id,
+            'created_at'           => $r->created_at,
+        ]);
+    }
+
+    /** PUT /v1/client/ib/ib-profile  { name?, phone?, country?, company? } */
+    public static function ibUpdateProfile(Request $req): void
+    {
+        $ibRow = self::ibFor($req->userId());
+        if (!$ibRow) Response::error('You are not an Introducing Broker', 403);
+        \dbAffect(
+            "UPDATE crm_ibs SET name=?, phone=?, country=?, company=? WHERE id=?",
+            [$req->str('name'), $req->str('phone'), $req->str('country'), $req->str('company'), (int)$ibRow->id]
+        );
+        Response::ok(null, null, 'Profile updated');
+    }
+
+    /** GET /v1/client/ib/ib-notifications */
+    public static function ibNotifications(Request $req): void
+    {
+        $ibRow = self::ibFor($req->userId());
+        if (!$ibRow) Response::ok([]);
+        Response::ok(\dbRows(
+            "SELECT id,title,message,link,is_read,created_at FROM crm_notifications
+             WHERE user_type='ib' AND user_id=? ORDER BY id DESC LIMIT 100", [(int)$ibRow->id]
+        ));
+    }
+
+    /** POST /v1/client/ib/ib-notifications/{id}/read */
+    public static function ibMarkNotification(Request $req): void
+    {
+        $ibRow = self::ibFor($req->userId());
+        if (!$ibRow) Response::error('You are not an Introducing Broker', 403);
+        \dbAffect("UPDATE crm_notifications SET is_read=1 WHERE id=? AND user_type='ib' AND user_id=?", [(int)$req->param('id'), (int)$ibRow->id]);
+        Response::ok(null, null, 'Marked as read');
     }
 
     /** GET /v1/client/profile */
@@ -944,10 +1122,42 @@ final class ClientController
              VALUES (?,?,?,?,?, 'pending', NOW())",
             [$cid, $login, $name, $req->str('description'), $fee]
         );
+        $appId = self::lastId();
         \dbAffect("INSERT INTO crm_notifications (user_type,user_id,title,message,link,created_at)
                    VALUES ('admin',0,'Strategy Provider Application',?, '/admin/copy_trading.php', NOW())",
             ["A client applied to become a strategy provider ('{$name}', account #{$login})."]);
+        $client = $req->auth['row'];
+        \record_action([
+            'actor_type'=>'client','actor_id'=>$cid,
+            'actor_name'=>trim(($client->first_name ?? '').' '.($client->last_name ?? '')),
+            'action_type'=>'client.become_provider','entity_type'=>'master_application','entity_id'=>$appId,
+            'mt5_login'=>$login,
+            'after_state'=>['status'=>'pending','display_name'=>$name,'fee_percent'=>$fee],
+        ]);
         Response::created(['status' => 'pending'], 'Application submitted — we will review your trading account.');
+    }
+
+    /** GET /v1/client/copytrading/followers — clients currently copying this client's strategy (if they are a master). */
+    public static function copyFollowers(Request $req): void
+    {
+        $master = \dbRow(
+            "SELECT id, display_name, mt5_login, status, is_public, followers_count, return_30d_pct
+             FROM ct_master_profiles WHERE client_id=? ORDER BY id DESC LIMIT 1",
+            [$req->userId()]
+        );
+        if (!$master) Response::ok(['is_provider' => false, 'master' => null, 'followers' => []]);
+
+        $followers = \dbRows(
+            "SELECT s.id, s.follower_mt5_login, s.copy_mode, s.lot_multiplier, s.status, s.created_at, s.activated_at,
+                    c.first_name, c.last_name, c.email
+             FROM ct_user_subscriptions s
+             JOIN crm_clients c ON c.id = s.client_id
+             WHERE s.master_profile_id=?
+             ORDER BY s.created_at DESC LIMIT 100",
+            [(int)$master->id]
+        );
+
+        Response::ok(['is_provider' => true, 'master' => $master, 'followers' => $followers]);
     }
 
     private static function lastId(): int

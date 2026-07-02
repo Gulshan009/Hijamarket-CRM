@@ -27,3 +27,15 @@ extra_files/
 
 # Claude settings
 .claude/settings.local.json
+
+# MT5 runtime data & build output (contains live trading data/credentials)
+MT5WebAPI/publish/
+*.db
+*.dat
+
+# Persisted MT5 Manager-API connection override (written by Settings → Override MT5 Credentials)
+MT5WebAPI/mt5-override.json
+
+# Database backups (created by cron/db_backup.ps1)
+/backups/*
+!/backups/.gitkeep

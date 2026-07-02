@@ -1,79 +1,105 @@
-import React from 'react';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import React, { useMemo, Suspense } from 'react';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { useAuth } from '../auth/AuthContext';
-import { colors } from '../theme';
+import { useTheme } from '../ThemeContext';
 import { Loader } from '../components/ui';
 import LoginScreen from '../screens/LoginScreen';
-import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
-import RegisterScreen from '../screens/RegisterScreen';
-import VerifyEmailScreen from '../screens/VerifyEmailScreen';
-import CreateAccountScreen from '../screens/client/CreateAccountScreen';
-import MoreScreen from '../screens/common/MoreScreen';
+
+// Client home — needed immediately after auth, loaded eagerly.
+import ClientShell from '../screens/client/ClientShell';
+
+/**
+ * Wrap a dynamic import in React.lazy + Suspense so secondary screens are
+ * only evaluated when first navigated to, keeping app boot fast.
+ */
+function lazyScreen(factory) {
+  const LazyComponent = React.lazy(factory);
+  return function LazyScreen(props) {
+    return (
+      <Suspense fallback={<Loader />}>
+        <LazyComponent {...props} />
+      </Suspense>
+    );
+  };
+}
+
+// Auth screens (everything after the initial Login screen)
+const ForgotPasswordScreen = lazyScreen(() => import('../screens/ForgotPasswordScreen'));
+const RegisterScreen = lazyScreen(() => import('../screens/RegisterScreen'));
+const VerifyEmailScreen = lazyScreen(() => import('../screens/VerifyEmailScreen'));
 
 // Client app (single role; IB folded in)
-import ClientShell from '../screens/client/ClientShell';
-import TransactionsScreen from '../screens/client/TransactionsScreen';
-import MoneyForm from '../screens/client/MoneyForm';
-import TransferScreen from '../screens/client/TransferScreen';
-import NotificationsScreen from '../screens/client/NotificationsScreen';
-import TicketsScreen from '../screens/client/TicketsScreen';
-import IbAreaScreen from '../screens/client/modules/IbAreaScreen';
-import CopyTradingScreen from '../screens/client/modules/CopyTradingScreen';
-import PammScreen from '../screens/client/modules/PammScreen';
-import TransferHistoryScreen from '../screens/client/modules/TransferHistoryScreen';
-import KycUploadScreen from '../screens/client/modules/KycUploadScreen';
-import AccountDetailScreen from '../screens/client/AccountDetailScreen';
-import TradingHistoryScreen from '../screens/client/TradingHistoryScreen';
-import PerformanceScreen from '../screens/client/PerformanceScreen';
-import TradeTerminalScreen from '../screens/client/TradeTerminalScreen';
-import PositionsScreen from '../screens/client/PositionsScreen';
-import InstrumentDetailScreen from '../screens/client/InstrumentDetailScreen';
-import CalculatorsScreen from '../screens/client/CalculatorsScreen';
-import AlertsScreen from '../screens/client/AlertsScreen';
-import NewsScreen from '../screens/client/NewsScreen';
-import CalendarScreen from '../screens/client/CalendarScreen';
-import SignalsScreen from '../screens/client/SignalsScreen';
-import RewardsScreen from '../screens/client/RewardsScreen';
-import ContestsScreen from '../screens/client/ContestsScreen';
-import AcademyScreen, { AcademyLessonScreen } from '../screens/client/AcademyScreen';
-import BecomeProviderScreen from '../screens/client/BecomeProviderScreen';
-import FundingScreen from '../screens/client/FundingScreen';
-import ExchangeScreen from '../screens/client/ExchangeScreen';
-import SavedMethodsScreen from '../screens/client/SavedMethodsScreen';
-import TradingViewScreen from '../screens/client/TradingViewScreen';
-import EditProfileScreen from '../screens/client/EditProfileScreen';
-import PromotionsScreen from '../screens/client/PromotionsScreen';
-import StatementScreen from '../screens/client/StatementScreen';
-import LiveChatScreen from '../screens/client/LiveChatScreen';
-import SecurityScreen from '../screens/client/modules/SecurityScreen';
-import DocumentsScreen from '../screens/client/modules/DocumentsScreen';
-import ReferralScreen from '../screens/client/modules/ReferralScreen';
-import HelpScreen from '../screens/client/modules/HelpScreen';
-import AnnouncementsScreen from '../screens/client/modules/AnnouncementsScreen';
-import {
-  IbCommissionsScreen, IbCalculatorScreen, IbActivityScreen, IbLinksScreen,
-  IbMaterialsScreen, IbReportsScreen, IbWithdrawalsScreen,
-} from '../screens/client/modules/IbScreens';
+const CreateAccountScreen = lazyScreen(() => import('../screens/client/CreateAccountScreen'));
+const MoreScreen = lazyScreen(() => import('../screens/common/MoreScreen'));
+const TransactionsScreen = lazyScreen(() => import('../screens/client/TransactionsScreen'));
+const MoneyForm = lazyScreen(() => import('../screens/client/MoneyForm'));
+const TransferScreen = lazyScreen(() => import('../screens/client/TransferScreen'));
+const NotificationsScreen = lazyScreen(() => import('../screens/client/NotificationsScreen'));
+const TicketsScreen = lazyScreen(() => import('../screens/client/TicketsScreen'));
+const IbAreaScreen = lazyScreen(() => import('../screens/client/modules/IbAreaScreen'));
+const CopyTradingScreen = lazyScreen(() => import('../screens/client/modules/CopyTradingScreen'));
+const PammScreen = lazyScreen(() => import('../screens/client/modules/PammScreen'));
+const TransferHistoryScreen = lazyScreen(() => import('../screens/client/modules/TransferHistoryScreen'));
+const KycUploadScreen = lazyScreen(() => import('../screens/client/modules/KycUploadScreen'));
+const AccountDetailScreen = lazyScreen(() => import('../screens/client/AccountDetailScreen'));
+const TradingHistoryScreen = lazyScreen(() => import('../screens/client/TradingHistoryScreen'));
+const PerformanceScreen = lazyScreen(() => import('../screens/client/PerformanceScreen'));
+const TradeTerminalScreen = lazyScreen(() => import('../screens/client/TradeTerminalScreen'));
+const PositionsScreen = lazyScreen(() => import('../screens/client/PositionsScreen'));
+const InstrumentDetailScreen = lazyScreen(() => import('../screens/client/InstrumentDetailScreen'));
+const CalculatorsScreen = lazyScreen(() => import('../screens/client/CalculatorsScreen'));
+const AlertsScreen = lazyScreen(() => import('../screens/client/AlertsScreen'));
+const NewsScreen = lazyScreen(() => import('../screens/client/NewsScreen'));
+const CalendarScreen = lazyScreen(() => import('../screens/client/CalendarScreen'));
+const SignalsScreen = lazyScreen(() => import('../screens/client/SignalsScreen'));
+const RewardsScreen = lazyScreen(() => import('../screens/client/RewardsScreen'));
+const ContestsScreen = lazyScreen(() => import('../screens/client/ContestsScreen'));
+const AcademyScreen = lazyScreen(() => import('../screens/client/AcademyScreen'));
+const AcademyLessonScreen = lazyScreen(() => import('../screens/client/AcademyScreen').then((m) => ({ default: m.AcademyLessonScreen })));
+const BecomeProviderScreen = lazyScreen(() => import('../screens/client/BecomeProviderScreen'));
+const FundingScreen = lazyScreen(() => import('../screens/client/FundingScreen'));
+const ExchangeScreen = lazyScreen(() => import('../screens/client/ExchangeScreen'));
+const SavedMethodsScreen = lazyScreen(() => import('../screens/client/SavedMethodsScreen'));
+const TradingViewScreen = lazyScreen(() => import('../screens/client/TradingViewScreen'));
+const EditProfileScreen = lazyScreen(() => import('../screens/client/EditProfileScreen'));
+const PromotionsScreen = lazyScreen(() => import('../screens/client/PromotionsScreen'));
+const StatementScreen = lazyScreen(() => import('../screens/client/StatementScreen'));
+const LiveChatScreen = lazyScreen(() => import('../screens/client/LiveChatScreen'));
+const SecurityScreen = lazyScreen(() => import('../screens/client/modules/SecurityScreen'));
+const DocumentsScreen = lazyScreen(() => import('../screens/client/modules/DocumentsScreen'));
+const ReferralScreen = lazyScreen(() => import('../screens/client/modules/ReferralScreen'));
+const HelpScreen = lazyScreen(() => import('../screens/client/modules/HelpScreen'));
+const AnnouncementsScreen = lazyScreen(() => import('../screens/client/modules/AnnouncementsScreen'));
+const IbCommissionsScreen = lazyScreen(() => import('../screens/client/modules/IbScreens').then((m) => ({ default: m.IbCommissionsScreen })));
+const IbCalculatorScreen = lazyScreen(() => import('../screens/client/modules/IbScreens').then((m) => ({ default: m.IbCalculatorScreen })));
+const IbActivityScreen = lazyScreen(() => import('../screens/client/modules/IbScreens').then((m) => ({ default: m.IbActivityScreen })));
+const IbLinksScreen = lazyScreen(() => import('../screens/client/modules/IbScreens').then((m) => ({ default: m.IbLinksScreen })));
+const IbMaterialsScreen = lazyScreen(() => import('../screens/client/modules/IbScreens').then((m) => ({ default: m.IbMaterialsScreen })));
+const IbReportsScreen = lazyScreen(() => import('../screens/client/modules/IbScreens').then((m) => ({ default: m.IbReportsScreen })));
+const IbWithdrawalsScreen = lazyScreen(() => import('../screens/client/modules/IbScreens').then((m) => ({ default: m.IbWithdrawalsScreen })));
 
 const Stack = createNativeStackNavigator();
 
-const navTheme = {
-  ...DefaultTheme,
-  colors: { ...DefaultTheme.colors, background: colors.bg, card: '#fff', text: colors.fg, border: colors.border, primary: colors.primary },
-};
-
-const screenOpts = {
-  headerStyle: { backgroundColor: '#fff' },
-  headerTitleStyle: { color: colors.fg, fontWeight: '800' },
-  headerShadowVisible: false,
-  headerTintColor: colors.accent,
-  contentStyle: { backgroundColor: colors.bg },
-};
-
 export default function RootNavigator() {
   const { booting, role } = useAuth();
+  const { isLight, colors } = useTheme();
+
+  const navTheme = useMemo(() => ({
+    ...(isLight ? DefaultTheme : DarkTheme),
+    dark: !isLight,
+    colors: { ...(isLight ? DefaultTheme.colors : DarkTheme.colors), background: colors.bg, card: colors.cardSolid, text: colors.fg, border: colors.border, primary: colors.primary },
+  }), [isLight, colors]);
+
+  const screenOpts = useMemo(() => ({
+    headerStyle: { backgroundColor: colors.cardSolid },
+    headerTitleStyle: { color: colors.fg, fontWeight: '800' },
+    headerShadowVisible: false,
+    headerTintColor: colors.accent,
+    contentStyle: { backgroundColor: colors.bg },
+  }), [colors]);
+
   if (booting) return <Loader text="Starting…" />;
   const authed = !!role;
 

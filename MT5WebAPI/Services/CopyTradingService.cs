@@ -14,15 +14,15 @@ namespace MT5WebAPI.Services;
 /// - Task.WhenAll: all followers per master copied concurrently
 /// - SemaphoreSlim: controlled concurrent MT5 order execution
 /// - In-memory config cache: DB hit only every 10 seconds
-/// - 500ms poll interval for sub-second reaction
+/// - 100ms poll interval: _lastMasterPrice staleness <=100ms for close price accuracy
 /// </summary>
 public class CopyTradingService : BackgroundService
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<CopyTradingService> _logger;
 
-    // 500ms poll gives sub-second trade detection
-    private readonly TimeSpan _pollInterval = TimeSpan.FromMilliseconds(500);
+    // 100ms poll: _lastMasterPrice is at most 100ms stale when a close is detected
+    private readonly TimeSpan _pollInterval = TimeSpan.FromMilliseconds(100);
 
     // Config cache: refreshed every 10s — avoids DB hit every 500ms poll
     private readonly TimeSpan _configCacheTimeout = TimeSpan.FromSeconds(10);
@@ -33,9 +33,27 @@ public class CopyTradingService : BackgroundService
     // Lock-free known master tickets (ConcurrentDictionary as a thread-safe HashSet)
     private readonly ConcurrentDictionary<string, byte> _knownMasterKeys = new();
 
+    // Masters that have been baselined (their pre-existing open positions marked
+    // known without copying) — prevents retroactive copying when a master goes
+    // from 0 active subscriptions to 1+.
+    private readonly ConcurrentDictionary<ulong, byte> _baselinedMasters = new();
+
     // In-memory SL/TP cache: masterLogin:masterTicket → (SL, TP)
     // Used to detect SL/TP changes on open positions without DB writes
     private readonly ConcurrentDictionary<string, (double SL, double TP)> _sltpCache = new();
+
+    // Last pump-reported PriceCurrent for every open master position.
+    // PriceCurrent = bid for BUY positions, ask for SELL positions.
+    // Fallback when the deal event hasn't arrived yet (should be rare).
+    private readonly ConcurrentDictionary<string, double> _lastMasterPrice = new();
+
+    // EXACT master close price from CIMTDealSink.OnDealAdd.
+    // Keyed "masterLogin:positionTicket". The deal event fires before the position
+    // disappears from the pump, so this is set before close detection runs.
+    private readonly ConcurrentDictionary<string, double> _exactMasterClosePrice = new();
+
+    // Master logins currently active — shared with MasterDealSink to filter pump deals.
+    private readonly ConcurrentDictionary<ulong, byte> _masterLoginSet = new();
 
     // Max concurrent MT5 order sends — DealerSend is synchronous; cap at 8 to prevent timeouts
     private readonly SemaphoreSlim _orderSemaphore = new(8, 8);
@@ -83,10 +101,18 @@ public class CopyTradingService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("══════ Copy Trading Engine STARTED (High-Performance Mode, poll=500ms) ══════");
+        _logger.LogInformation("══════ Copy Trading Engine STARTED ══════");
         IsRunning = true;
 
         await WarmUpTicketMaps();
+
+        // Register deal sink on the singleton MT5ManagerService.
+        // OnDealAdd fires the moment a deal is added to the pump — before the position
+        // disappears from PositionGet — giving us the master's exact close price.
+        using var sinkScope = _serviceProvider.CreateScope();
+        var mt5Singleton = sinkScope.ServiceProvider.GetRequiredService<MT5ManagerService>();
+        var dealSink = new MasterDealSink(_exactMasterClosePrice, _masterLoginSet, _logger);
+        mt5Singleton.RegisterDealSink(dealSink);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -161,6 +187,11 @@ public class CopyTradingService : BackgroundService
                 .ToListAsync(ct);
             _configCacheTime = DateTime.UtcNow;
             _logger.LogDebug("Config cache refreshed: {Count} active subscriptions", _cachedConfigs.Count);
+
+            // Keep master login set in sync so MasterDealSink knows which deals to capture
+            _masterLoginSet.Clear();
+            foreach (var cfg in _cachedConfigs)
+                _masterLoginSet.TryAdd((ulong)cfg.MasterLogin, 0);
         }
         finally
         {
@@ -225,10 +256,26 @@ public class CopyTradingService : BackgroundService
 
                 var tradeTasks = new List<Task>();
 
+                // ── Baseline: first poll for this master since it gained an active
+                // subscription. Mark its currently-open positions as known WITHOUT
+                // copying — only trades opened AFTER this point get copied.
+                if (_baselinedMasters.TryAdd(masterLogin, 0))
+                {
+                    foreach (var pos in currentPositions)
+                    {
+                        _knownMasterKeys.TryAdd($"{masterLogin}:{pos.Ticket}", 0);
+                        currentTickets.Add($"{masterLogin}:{pos.Ticket}");
+                    }
+                }
+
                 // ── Detect NEW positions ──
                 foreach (var pos in currentPositions)
                 {
                     var key = $"{masterLogin}:{pos.Ticket}";
+                    // Always refresh the pump-reported price so it's ready if this
+                    // position closes before the next poll. PriceCurrent = bid for BUY,
+                    // ask for SELL — exactly the close-side price.
+                    _lastMasterPrice[key] = pos.PriceCurrent;
                     currentTickets.Add(key);
 
                     if (_knownMasterKeys.TryAdd(key, 0))
@@ -288,16 +335,55 @@ public class CopyTradingService : BackgroundService
                 // ── Detect CLOSED positions ──
                 if (mapsByMaster.TryGetValue(masterLogin, out var masterMaps))
                 {
+                    // STEP A: resolve the close price ONCE per master ticket.
+                    // Multiple followers share the same MasterTicket key. Using TryRemove
+                    // inside the per-map loop meant only the first follower got the price;
+                    // all others got 0 and fell back to market. Resolve once, reuse for all.
+                    var closePriceByTicket = new Dictionary<ulong, double>();
+
                     foreach (var map in masterMaps)
                     {
                         var key = $"{masterLogin}:{map.MasterTicket}";
-                        if (!currentTickets.Contains(key))
+                        if (!currentTickets.Contains(key) && !closePriceByTicket.ContainsKey(map.MasterTicket))
                         {
                             _knownMasterKeys.TryRemove(key, out _);
-                            _sltpCache.TryRemove(key, out _); // clean up SL/TP cache for closed position
+                            _sltpCache.TryRemove(key, out _);
+
+                            // 1st: pump deal sink (fires immediately when master's deal is added)
+                            _exactMasterClosePrice.TryRemove(key, out double exactPrice);
+                            _lastMasterPrice.TryRemove(key, out double pumpFallback);
+
+                            double closePrice;
+                            if (exactPrice > 0)
+                            {
+                                closePrice = exactPrice;
+                            }
+                            else
+                            {
+                                // 2nd: query server deal history — reliable because the deal is
+                                // written before PositionGet shows the position as gone.
+                                closePrice = mt5.GetMasterClosePrice(masterLogin, map.MasterTicket);
+                                if (closePrice <= 0)
+                                {
+                                    _logger.LogWarning(
+                                        "ClosePrice: deal history miss for master={Login} ticket={Ticket} — using last polled price {Price}",
+                                        masterLogin, map.MasterTicket, pumpFallback);
+                                    closePrice = pumpFallback; // 3rd: stale last-resort
+                                }
+                            }
+
+                            closePriceByTicket[map.MasterTicket] = closePrice;
+                        }
+                    }
+
+                    // STEP B: spawn a close task for every follower, all using the same price.
+                    foreach (var map in masterMaps)
+                    {
+                        if (closePriceByTicket.TryGetValue(map.MasterTicket, out double closePrice))
+                        {
                             var capturedMap = map;
                             tradeTasks.Add(Task.Run(() =>
-                                ExecuteCopyClose(mt5, capturedMap, innerCt), innerCt));
+                                ExecuteCopyClose(mt5, capturedMap, closePrice, innerCt), innerCt));
                         }
                     }
                 }
@@ -410,10 +496,10 @@ public class CopyTradingService : BackgroundService
                 }
             }
 
-            _logger.LogInformation("✓ OPEN {Action} {Vol} {Symbol} {Master}→{Follower} @{Price} SL={SL} TP={TP} ticket={FTicket}",
+            _logger.LogInformation("✓ OPEN {Action} {Vol} {Symbol} {Master}→{Follower} masterPrice={MasterPrice} fillPrice={FillPrice} SL={SL} TP={TP} ticket={FTicket}",
                 orderType, followerVolume, masterPos.Symbol,
                 config.MasterLogin, config.FollowerLogin,
-                masterPos.PriceOpen, sl, tp, newPos?.Ticket ?? 0);
+                masterPos.PriceOpen, newPos?.PriceOpen ?? 0, sl, tp, newPos?.Ticket ?? 0);
         }
         catch (Exception ex)
         {
@@ -432,14 +518,14 @@ public class CopyTradingService : BackgroundService
     // COPY CLOSE
     // ══════════════════════════════════════════════════════════════
 
-    private async Task ExecuteCopyClose(MT5ManagerService mt5, CopyTradeTicketMap map, CancellationToken ct)
+    private async Task ExecuteCopyClose(MT5ManagerService mt5, CopyTradeTicketMap map, double masterClosePrice, CancellationToken ct)
     {
         await _orderSemaphore.WaitAsync(ct);
-        try { await CopyCloseTrade(mt5, map, ct); }
+        try { await CopyCloseTrade(mt5, map, masterClosePrice, ct); }
         finally { _orderSemaphore.Release(); }
     }
 
-    private async Task CopyCloseTrade(MT5ManagerService mt5, CopyTradeTicketMap map, CancellationToken ct)
+    private async Task CopyCloseTrade(MT5ManagerService mt5, CopyTradeTicketMap map, double masterClosePrice, CancellationToken ct)
     {
         using var scope = _serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -456,40 +542,8 @@ public class CopyTradingService : BackgroundService
             Timestamp = DateTime.UtcNow
         };
 
-        // ── Retry until master's close deal appears in deal history ──
-        double masterClosePrice = 0;
-        const int maxRetries = 5;
-        const int retryDelayMs = 500;
-
-        for (int attempt = 1; attempt <= maxRetries; attempt++)
-        {
-            await Task.Delay(retryDelayMs, ct);
-            try
-            {
-                var recentDeals = mt5.GetDeals(map.MasterLogin, 1);
-                var closeDeal = recentDeals
-                    .Where(d => d.PositionId == map.MasterTicket &&
-                           (d.Entry.Contains("OUT", StringComparison.OrdinalIgnoreCase) || d.Entry == "1"))
-                    .OrderByDescending(d => d.Time)
-                    .FirstOrDefault();
-
-                if (closeDeal != null && closeDeal.Price > 0)
-                {
-                    masterClosePrice = closeDeal.Price;
-                    _logger.LogDebug("Close deal {DealId} found for ticket {Ticket} @{Price} (attempt {A})",
-                        closeDeal.DealId, map.MasterTicket, masterClosePrice, attempt);
-                    break;
-                }
-                if (attempt == maxRetries)
-                    _logger.LogWarning("Close deal not found after {Max} retries for ticket {Ticket}, using market price",
-                        maxRetries, map.MasterTicket);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug("Deal lookup attempt {A} failed for ticket {Ticket}: {Msg}",
-                    attempt, map.MasterTicket, ex.Message);
-            }
-        }
+        // masterClosePrice comes from GetMasterClosePrices (master's actual deal price).
+        // If 0, ClosePositionAtPrice falls back to current bid/ask.
 
         try
         {
@@ -567,7 +621,7 @@ public class CopyTradingService : BackgroundService
 
                 _logger.LogInformation("✓ CLOSE ticket {FTicket} {Symbol} follower {Follower} @{Price} P&L={PnL}",
                     map.FollowerTicket, map.Symbol, map.FollowerLogin,
-                    masterClosePrice > 0 ? masterClosePrice.ToString("F5") : "market",
+                    masterClosePrice > 0 ? masterClosePrice.ToString("F5") : "market(0)",
                     targetPos.Profit + targetPos.Swap);
             }
             else
@@ -624,5 +678,44 @@ public class CopyTradingService : BackgroundService
         if (config.MinLots > 0) volume = Math.Max(volume, config.MinLots);
         if (config.MaxLots > 0) volume = Math.Min(volume, config.MaxLots);
         return Math.Round(Math.Max(volume, 0.01), 2);
+    }
+}
+
+/// <summary>
+/// Pump deal sink that captures the EXACT execution price of every master close deal.
+/// OnDealAdd fires the moment the server adds the deal to the pump — this happens
+/// BEFORE the position is removed from PositionGet, so the price is available when
+/// the 100ms poll next detects the position as gone.
+/// </summary>
+public class MasterDealSink : CIMTDealSink
+{
+    private readonly ConcurrentDictionary<string, double> _exactPrices;
+    private readonly ConcurrentDictionary<ulong, byte> _masterLogins;
+    private readonly ILogger _logger;
+
+    public MasterDealSink(
+        ConcurrentDictionary<string, double> exactPrices,
+        ConcurrentDictionary<ulong, byte> masterLogins,
+        ILogger logger)
+    {
+        _exactPrices = exactPrices;
+        _masterLogins = masterLogins;
+        _logger = logger;
+        // Initialize the native function-pointer table so DealSubscribe can register callbacks
+        RegisterSink();
+    }
+
+    public override void OnDealAdd(CIMTDeal deal)
+    {
+        // ENTRY_OUT=1 (close), ENTRY_OUT_BY=3 (close-by) — both are position-closing deals
+        var entry = deal.Entry();
+        if (entry != 1 && entry != 3) return;
+        if (!_masterLogins.ContainsKey(deal.Login())) return;
+
+        var key = $"{deal.Login()}:{deal.PositionID()}";
+        _exactPrices[key] = deal.Price();
+        _logger.LogInformation(
+            "◉ DEAL master={Login} posId={PosId} exactClosePrice={Price}",
+            deal.Login(), deal.PositionID(), deal.Price());
     }
 }

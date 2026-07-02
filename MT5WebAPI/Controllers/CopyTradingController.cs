@@ -526,4 +526,200 @@ public class CopyTradingController : ControllerBase
             failedTotal = _copyEngine.TotalFailedTrades
         });
     }
+
+    // ══════════════════════════════════════════════════════════════
+    // TRADE CLEANUP (delete trade history + reverse balance)
+    // ══════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// List closed copy trades for a given follower (or all followers) within a date range.
+    /// Used by the cleanup UI to let the user pick which trades to erase.
+    /// </summary>
+    [HttpGet("trades/closed")]
+    public async Task<IActionResult> GetClosedTrades(
+        [FromQuery] ulong? followerLogin = null,
+        [FromQuery] int days = 7)
+    {
+        var since = DateTime.UtcNow.AddDays(-days);
+        var query = _db.CopyTradeTicketMaps
+            .AsNoTracking()
+            .Where(m => m.IsClosed && m.ClosedAt >= since);
+
+        if (followerLogin.HasValue && followerLogin.Value > 0)
+            query = query.Where(m => m.FollowerLogin == followerLogin.Value);
+
+        var maps = await query
+            .OrderByDescending(m => m.ClosedAt)
+            .ToListAsync();
+
+        return Ok(new { success = true, count = maps.Count, trades = maps });
+    }
+
+    /// <summary>
+    /// Preview what will happen when a trade is erased — shows deals that will be deleted
+    /// and the balance adjustment amount. No changes are made.
+    /// </summary>
+    [HttpGet("trades/erase-preview/{mapId:int}")]
+    public async Task<IActionResult> PreviewErase(int mapId)
+    {
+        var map = await _db.CopyTradeTicketMaps.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mapId);
+        if (map == null)
+            return NotFound(new { success = false, message = "Trade map not found" });
+
+        try
+        {
+            var preview = BuildErasePreview(map);
+            return Ok(new { success = true, preview });
+        }
+        catch (Exception ex)
+        {
+            return Ok(new { success = false, message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Erase a closed copy trade completely:
+    ///   1. Delete all MT5 deals for the follower position (open + close deals)
+    ///   2. Reverse the net P&L via a balance correction
+    ///   3. Delete the balance correction deal so no trace remains
+    ///   4. Remove the CopyTradeTicketMap record from the DB
+    /// </summary>
+    [HttpPost("trades/erase")]
+    public async Task<IActionResult> EraseTrade([FromBody] EraseTradeRequest req)
+    {
+        if (req.MapId <= 0)
+            return BadRequest(new { success = false, message = "mapId is required" });
+
+        var map = await _db.CopyTradeTicketMaps.FirstOrDefaultAsync(m => m.Id == req.MapId);
+        if (map == null)
+            return NotFound(new { success = false, message = "Trade map not found" });
+
+        var steps = new List<string>();
+        var errors = new List<string>();
+
+        try
+        {
+            // ── Step 1: Find all deals for this follower position ──
+            // Use a broad 90-day window so we're not tripped up by clock differences
+            // between the .NET server and the MT5 server. Position ID filter is specific enough.
+            var deals  = _mt5.GetDeals(map.FollowerLogin, days: 90);
+            var posDeals = deals.Where(d => d.PositionId == map.FollowerTicket).ToList();
+
+            if (!posDeals.Any())
+                steps.Add($"No deals found for position {map.FollowerTicket} — balance correction only");
+
+            // ── Step 2: Calculate net P&L to reverse (profit + swap + commission) ──
+            double netPnl = posDeals.Sum(d => d.Profit + d.Swap + d.Commission);
+            // Fallback to stored value if deals not found
+            if (!posDeals.Any() && map.CloseProfit.HasValue)
+                netPnl = map.CloseProfit.Value;
+
+            // ── Step 3: Delete the position deals ──
+            foreach (var deal in posDeals)
+            {
+                try
+                {
+                    _mt5.DeleteDeal(deal.DealId);
+                    steps.Add($"Deleted deal {deal.DealId} ({deal.Entry} {deal.Price:F5} P&L={deal.Profit:F2})");
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"DeleteDeal {deal.DealId}: {ex.Message}");
+                }
+            }
+
+            // ── Step 4: Reverse the balance ──
+            if (Math.Abs(netPnl) >= 0.01)
+            {
+                ulong corrDealId = 0;
+                if (netPnl < 0)
+                {
+                    // Loss — deposit the amount back
+                    corrDealId = _mt5.Deposit(map.FollowerLogin, Math.Abs(netPnl), "Correction");
+                    steps.Add($"Deposited {Math.Abs(netPnl):F2} to follower {map.FollowerLogin} (reversal deal {corrDealId})");
+                }
+                else
+                {
+                    // Gain — withdraw the amount
+                    corrDealId = _mt5.Withdraw(map.FollowerLogin, netPnl, "Correction");
+                    steps.Add($"Withdrew {netPnl:F2} from follower {map.FollowerLogin} (reversal deal {corrDealId})");
+                }
+
+                // ── Step 5: Delete the balance correction deal so no trace ──
+                if (corrDealId > 0)
+                {
+                    try
+                    {
+                        _mt5.DeleteDeal(corrDealId);
+                        steps.Add($"Deleted correction deal {corrDealId}");
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add($"DeleteDeal correction {corrDealId}: {ex.Message}");
+                    }
+                }
+            }
+            else
+            {
+                steps.Add("Net P&L ≈ 0 — no balance correction needed");
+            }
+
+            // ── Step 6: Remove from DB ──
+            _db.CopyTradeTicketMaps.Remove(map);
+            await _db.SaveChangesAsync();
+            steps.Add($"Removed ticket map id={map.Id} from database");
+
+            return Ok(new
+            {
+                success = true,
+                followerLogin = map.FollowerLogin,
+                followerTicket = map.FollowerTicket,
+                symbol = map.Symbol,
+                netPnlReversed = Math.Round(netPnl, 2),
+                dealsDeleted = posDeals.Count,
+                steps,
+                errors
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { success = false, message = ex.Message, steps, errors });
+        }
+    }
+
+    private object BuildErasePreview(CopyTradeTicketMap map)
+    {
+        var deals  = _mt5.GetDeals(map.FollowerLogin, days: 90);
+        var posDeals = deals.Where(d => d.PositionId == map.FollowerTicket).ToList();
+
+        double netPnl = posDeals.Any()
+            ? posDeals.Sum(d => d.Profit + d.Swap + d.Commission)
+            : (map.CloseProfit ?? 0);
+
+        return new
+        {
+            mapId         = map.Id,
+            followerLogin = map.FollowerLogin,
+            followerTicket = map.FollowerTicket,
+            masterTicket  = map.MasterTicket,
+            symbol        = map.Symbol,
+            action        = map.Action,
+            openedAt      = map.OpenedAt,
+            closedAt      = map.ClosedAt,
+            storedProfit  = map.CloseProfit,
+            netPnlToReverse = Math.Round(netPnl, 2),
+            balanceAction = netPnl < -0.01 ? $"Deposit {Math.Abs(netPnl):F2} then delete that deal"
+                          : netPnl > 0.01  ? $"Withdraw {netPnl:F2} then delete that deal"
+                          : "No balance change needed",
+            deals = posDeals.Select(d => new {
+                d.DealId, d.Entry, d.Price, d.Volume,
+                profit = d.Profit, swap = d.Swap, commission = d.Commission
+            })
+        };
+    }
+}
+
+public class EraseTradeRequest
+{
+    public int MapId { get; set; }
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Modal, Platform, Alert as RNAlert,
 } from 'react-native';
@@ -7,10 +7,13 @@ import { Feather } from '@expo/vector-icons';
 import { Field, Button, Loader, Empty, ErrorState, Badge } from '../../components/ui';
 import { api } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Price alerts: list active/triggered alerts and create new above/below levels. */
 export default function AlertsScreen({ route }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, error, refreshing, refetch } = useFetch('/client/alerts');
   const [open, setOpen] = useState(false);
   const list = data || [];
@@ -61,6 +64,8 @@ export default function AlertsScreen({ route }) {
 }
 
 function CreateAlert({ visible, initialSymbol, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [symbol, setSymbol] = useState((initialSymbol || 'EURUSD').toUpperCase());
   const [condition, setCondition] = useState('above');
   const [price, setPrice] = useState('');
@@ -88,7 +93,7 @@ function CreateAlert({ visible, initialSymbol, onClose, onDone }) {
         <View style={st.condRow}>
           {[['above', 'Rises to', colors.green], ['below', 'Falls to', colors.red]].map(([k, l, c]) => (
             <TouchableOpacity key={k} onPress={() => setCondition(k)} activeOpacity={0.85}
-              style={[st.condBtn, { borderColor: condition === k ? c : colors.border, backgroundColor: condition === k ? c + '14' : '#fff' }]}>
+              style={[st.condBtn, { borderColor: condition === k ? c : colors.border, backgroundColor: condition === k ? c + '14' : colors.cardSolid }]}>
               <Text style={{ color: condition === k ? c : colors.fg2, fontWeight: '800' }}>{l}</Text>
             </TouchableOpacity>
           ))}
@@ -109,16 +114,16 @@ function confirmRemove(id, remove) {
   else RNAlert.alert('Cancel Alert', 'Cancel this price alert?', [{ text: 'No' }, { text: 'Yes', style: 'destructive', onPress: () => remove(id) }]);
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', marginTop: space.md },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.md },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', marginTop: space.md },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.md },
   icon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   sym: { color: colors.fg, fontWeight: '800', fontSize: 16 },
   cond: { color: colors.fg2, fontSize: 13, marginTop: 2, fontVariant: ['tabular-nums'] },
   note: { color: colors.fg3, fontSize: 12, marginTop: 2 },
 
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 19, fontWeight: '800', marginBottom: space.md },
   lbl: { color: colors.fg2, fontSize: 13, marginBottom: 6, fontWeight: '600' },

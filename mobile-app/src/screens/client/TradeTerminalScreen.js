@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, ActivityIndicator,
 } from 'react-native';
@@ -7,7 +7,8 @@ import { Feather } from '@expo/vector-icons';
 import { Field, Button } from '../../components/ui';
 import { api, uuid } from '../../api';
 import { useFetch, invalidate } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 const KINDS = [
   { key: 'market', label: 'Market' },
@@ -27,6 +28,8 @@ const tickVal = (t, ...keys) => {
  * route.params.login, else the first live account is chosen.
  */
 export default function TradeTerminalScreen({ route, navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data: accounts } = useFetch('/client/accounts');
   const paramLogin = route.params?.login;
   const [login, setLogin] = useState(paramLogin || null);
@@ -146,7 +149,7 @@ export default function TradeTerminalScreen({ route, navigation }) {
             return (
               <TouchableOpacity key={a.login} onPress={() => setLogin(a.login)} activeOpacity={0.85}
                 style={[st.acctChip, on ? st.acctOn : st.acctOff]}>
-                <Text style={[st.acctChipTxt, { color: on ? '#fff' : colors.fg }]}>#{a.login}</Text>
+                <Text style={[st.acctChipTxt, { color: on ? '#04140F' : colors.fg }]}>#{a.login}</Text>
               </TouchableOpacity>
             );
           })}
@@ -259,6 +262,8 @@ export default function TradeTerminalScreen({ route, navigation }) {
 }
 
 function Conf({ k, v, tone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={st.conf}>
       <Text style={st.confK}>{k}</Text>
@@ -270,6 +275,8 @@ function Conf({ k, v, tone }) {
 const FALLBACK_SYMBOLS = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD', 'EURJPY', 'GBPJPY', 'XAUUSD', 'XAGUSD', 'BTCUSD', 'ETHUSD', 'USOIL'];
 
 function SymbolPicker({ visible, current, onClose, onPick }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading } = useFetch('/client/symbols');
   const [q, setQ] = useState('');
   const raw = (data?.symbols || []).map((s) => (typeof s === 'string' ? s : s.symbol || s.name)).filter(Boolean);
@@ -295,17 +302,17 @@ function SymbolPicker({ visible, current, onClose, onPick }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   cap: { color: colors.fg2, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8, marginTop: space.md },
   acctRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   acctChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1 },
   acctOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  acctOff: { backgroundColor: '#fff', borderColor: colors.border },
+  acctOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   acctChipTxt: { fontWeight: '700', fontSize: 13 },
   acctBal: { color: colors.fg2, fontSize: 12, marginTop: 8 },
 
-  symBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.md },
+  symBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.lg, marginTop: space.md },
   symName: { color: colors.fg, fontSize: 20, fontWeight: '900', letterSpacing: 0.5 },
   symHint: { color: colors.fg3, fontSize: 11, marginTop: 2 },
   quote: { flexDirection: 'row', gap: 18 },
@@ -320,13 +327,13 @@ const st = StyleSheet.create({
 
   kindRow: { flexDirection: 'row', backgroundColor: colors.cardAlt, borderRadius: radius.md, padding: 4, marginTop: space.md },
   kindBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.sm },
-  kindOn: { backgroundColor: '#fff', shadowColor: '#1f2a44', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  kindOn: { backgroundColor: colors.cardSolid, shadowColor: '#1f2a44', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   kindOff: {},
   kindTxt: { fontWeight: '700', fontSize: 14 },
 
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  step: { width: 48, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  volBox: { flex: 1, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderIn, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  step: { width: 48, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardSolid, alignItems: 'center', justifyContent: 'center' },
+  volBox: { flex: 1, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderIn, backgroundColor: colors.cardSolid, alignItems: 'center', justifyContent: 'center' },
   volTxt: { color: colors.fg, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
   stepLg: { paddingHorizontal: 12, height: 48, borderRadius: radius.md, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center' },
   stepLgTxt: { color: colors.fg, fontWeight: '800', fontSize: 13 },
@@ -335,7 +342,7 @@ const st = StyleSheet.create({
   posLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: space.lg },
   posLinkTxt: { color: colors.accent, fontWeight: '700', fontSize: 14 },
 
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   sheetTitle: { color: colors.fg, fontSize: 19, fontWeight: '800', marginBottom: space.md },
   conf: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.border },

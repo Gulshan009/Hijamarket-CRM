@@ -193,6 +193,7 @@ $navSections  = [
     ['webhooks',       'fa-code-branch',        'Webhooks',       'webhooks',      0],
     ['notifications',  'fa-bell',               'Notifications',  'notifications', $adminUnread],
     ['audit_log',      'fa-clipboard-check',    'Audit Log',      'audit_log',     0],
+    ['action_journal', 'fa-rotate-left',        'Action Journal', 'action_journal', 0],
     ['two_factor',     'fa-shield-halved',      '2FA Security',   'two_factor',    0],
     ['migrations',     'fa-database',           'DB Migrations',  'migrations',    (function(){ try { $p=glob(__DIR__.'/migration_files/*.sql'); $a=dbRows("SELECT filename FROM crm_migrations WHERE status='ok'"); $done=array_column((array)$a,'filename'); return count(array_filter($p,fn($f)=>!in_array(basename($f),$done))); } catch(\Throwable $e){ return 0; } })()],
     ['demo_toggle',    'fa-flask',              'Demo Mode',      'demo_toggle',   0],

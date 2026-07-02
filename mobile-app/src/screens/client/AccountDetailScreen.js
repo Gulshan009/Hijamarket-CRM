@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, Platform, Alert, Linking } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Card, Title, Subtle, Field, Button } from '../../components/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../api';
-import { colors, radius, space, money } from '../../theme';
+import { gradients, radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 /** Account detail + per-account actions (history, performance, MT5 password, leverage, swap-free). */
 export default function AccountDetailScreen({ route, navigation }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const a = route.params?.account || {};
   const login = a.login;
   const [sheet, setSheet] = useState(null); // password | leverage | islamic
@@ -17,14 +21,15 @@ export default function AccountDetailScreen({ route, navigation }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['left', 'right']}>
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
-        <Card style={{ backgroundColor: colors.primary, borderColor: colors.primary }}>
-          <Text style={{ color: '#9fb0cc', fontSize: 13 }}>{a.label} · #{login}</Text>
-          <Text style={{ color: '#fff', fontSize: 30, fontWeight: '900', marginTop: 4 }}>{money(a.balance, a.currency)}</Text>
+        <LinearGradient colors={gradients.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+          style={{ borderRadius: radius.lg, padding: space.lg, shadowColor: colors.primary, shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+          <Text style={{ color: 'rgba(4,20,15,0.65)', fontSize: 13, fontWeight: '700' }}>{a.label} · #{login}</Text>
+          <Text style={{ color: '#04140F', fontSize: 30, fontWeight: '900', marginTop: 4 }}>{money(a.balance, a.currency)}</Text>
           <View style={{ flexDirection: 'row', gap: 18, marginTop: 8 }}>
-            <Text style={{ color: '#cdd6e6', fontSize: 13 }}>Equity {money(a.equity, a.currency)}</Text>
-            <Text style={{ color: '#cdd6e6', fontSize: 13 }}>Free {money(a.marginFree, a.currency)}</Text>
+            <Text style={{ color: 'rgba(4,20,15,0.7)', fontSize: 13, fontWeight: '600' }}>Equity {money(a.equity, a.currency)}</Text>
+            <Text style={{ color: 'rgba(4,20,15,0.7)', fontSize: 13, fontWeight: '600' }}>Free {money(a.marginFree, a.currency)}</Text>
           </View>
-        </Card>
+        </LinearGradient>
 
         <Text style={st.section}>Trade</Text>
         <Nav icon="plus-circle" label="New Order" onPress={() => navigation.navigate('TradeTerminal', { login })} />
@@ -68,6 +73,8 @@ async function openInMT5() {
 }
 
 function Nav({ icon, label, onPress, last }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7}
       style={[st.nav, !last && { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
@@ -79,6 +86,8 @@ function Nav({ icon, label, onPress, last }) {
 }
 
 function Sheet({ visible, title, onClose, children }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={st.backdrop} />
@@ -92,6 +101,8 @@ function Sheet({ visible, title, onClose, children }) {
 }
 
 function PasswordSheet({ visible, login, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [type, setType] = useState('master');
   const [pw, setPw] = useState(''); const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -108,7 +119,7 @@ function PasswordSheet({ visible, login, onClose, onDone }) {
     <Sheet visible={visible} title="Change Trading Password" onClose={onClose}>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: space.md }}>
         {[['master', 'Master'], ['investor', 'Investor']].map(([k, l]) => (
-          <TouchableOpacity key={k} onPress={() => setType(k)} style={[st.pill, { borderColor: type === k ? colors.primary : colors.border, backgroundColor: type === k ? colors.primaryDim : '#fff' }]}>
+          <TouchableOpacity key={k} onPress={() => setType(k)} style={[st.pill, { borderColor: type === k ? colors.primary : colors.border, backgroundColor: type === k ? colors.primaryDim : colors.cardSolid }]}>
             <Text style={{ color: type === k ? colors.fg : colors.fg2, fontWeight: '700' }}>{l}</Text>
           </TouchableOpacity>
         ))}
@@ -122,6 +133,8 @@ function PasswordSheet({ visible, login, onClose, onDone }) {
 }
 
 function LeverageSheet({ visible, login, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [lev, setLev] = useState('500'); const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function submit() {
@@ -142,6 +155,8 @@ function LeverageSheet({ visible, login, onClose, onDone }) {
 }
 
 function IslamicSheet({ visible, login, onClose, onDone }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function submit() {
@@ -159,10 +174,10 @@ function IslamicSheet({ visible, login, onClose, onDone }) {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginTop: space.xl, marginBottom: space.xs },
-  nav: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, backgroundColor: '#fff', paddingHorizontal: space.md, marginHorizontal: -space.md },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  nav: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, backgroundColor: colors.cardSolid, paddingHorizontal: space.md, marginHorizontal: -space.md },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2,4,10,0.6)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: space.xl },
   pill: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.md, borderWidth: 1 },
   err: { color: colors.red, marginBottom: 8 },

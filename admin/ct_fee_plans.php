@@ -160,8 +160,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax'])) {
             $phds = implode(',', array_fill(0, count($d), '?'));
             $newId = dbExec("INSERT INTO ct_service_plans ($cols) VALUES ($phds)", array_values($d));
             if ($d['is_default'] && $newId) {
-                $where = $d['master_profile_id'] ? "master_profile_id={$d['master_profile_id']}" : "master_profile_id IS NULL";
-                dbAffect("UPDATE ct_service_plans SET is_default=0 WHERE id!=? AND $where", [$newId]);
+                if ($d['master_profile_id']) {
+                    dbAffect("UPDATE ct_service_plans SET is_default=0 WHERE id!=? AND master_profile_id=?", [$newId, $d['master_profile_id']]);
+                } else {
+                    dbAffect("UPDATE ct_service_plans SET is_default=0 WHERE id!=? AND master_profile_id IS NULL", [$newId]);
+                }
             }
             audit($admin->id, $admin->name, 'ct_fee_plan_create', 'ct_fee_plan', $newId, "Created: {$d['plan_name']}");
             $msg = 'Fee plan created.'; $msgType = 'success';
@@ -170,8 +173,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST['_ajax'])) {
             $sets = implode(',', array_map(fn($k) => "$k=?", array_keys($d)));
             dbAffect("UPDATE ct_service_plans SET $sets WHERE id=?", [...array_values($d), $editId]);
             if ($d['is_default']) {
-                $where = $d['master_profile_id'] ? "master_profile_id={$d['master_profile_id']}" : "master_profile_id IS NULL";
-                dbAffect("UPDATE ct_service_plans SET is_default=0 WHERE id!=? AND $where", [$editId]);
+                if ($d['master_profile_id']) {
+                    dbAffect("UPDATE ct_service_plans SET is_default=0 WHERE id!=? AND master_profile_id=?", [$editId, $d['master_profile_id']]);
+                } else {
+                    dbAffect("UPDATE ct_service_plans SET is_default=0 WHERE id!=? AND master_profile_id IS NULL", [$editId]);
+                }
             }
             audit($admin->id, $admin->name, 'ct_fee_plan_edit', 'ct_fee_plan', $editId, "Updated: {$d['plan_name']}");
             $msg = 'Fee plan updated.'; $msgType = 'success';

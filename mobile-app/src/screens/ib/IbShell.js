@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthContext';
 import { useFetch } from '../../hooks';
-import { colors } from '../../theme';
-import { AppBar, FloatingNav, Sheet, SheetRow } from '../../components/celestial';
+import { useTheme } from '../../ThemeContext';
+import { AppBar, FloatingNav, Sheet, SheetRow, ThemeToggleRow } from '../../components/celestial';
 import IbDashboard from './IbDashboard';
 import IbClientsScreen from './IbClientsScreen';
 import IbEarningsScreen from './IbEarningsScreen';
@@ -18,6 +18,8 @@ const TABS = [
 
 export default function IbShell({ navigation }) {
   const { user, logout } = useAuth();
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const [tab, setTab] = useState('dashboard');
   const [sheet, setSheet] = useState(null);
   const summary = useFetch('/ib/dashboard');
@@ -47,10 +49,11 @@ export default function IbShell({ navigation }) {
 
       <Sheet visible={sheet === 'more'} title="Menu" onClose={() => setSheet(null)}>
         <SheetRow icon="user" label="Profile & Security" chevron onPress={() => go('Profile')} />
+        <ThemeToggleRow />
         <SheetRow icon="log-out" label="Logout" danger onPress={confirmLogout} last />
       </Sheet>
     </SafeAreaView>
   );
 }
 
-const st = StyleSheet.create({ wrap: { flex: 1, backgroundColor: colors.bg }, body: { flex: 1 } });
+const makeStyles = (colors) => StyleSheet.create({ wrap: { flex: 1, backgroundColor: colors.bg }, body: { flex: 1 } });

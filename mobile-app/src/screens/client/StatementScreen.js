@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Button, Loader, Empty, ErrorState } from '../../components/ui';
 import { useFetch } from '../../hooks';
-import { colors, radius, space, money } from '../../theme';
+import { radius, space, money } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { printHtml, canPrint } from '../../print';
 import { APP_NAME } from '../../config';
 
@@ -15,6 +16,8 @@ const dVolume = n('volume', 'Volume');
 
 /** Account statement for a period, with optional PDF export. */
 export default function StatementScreen({ route }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const login = route.params?.login;
   const [days, setDays] = useState(30);
   const { data, loading, error, refetch } = useFetch(`/client/accounts/${login}/statement`, { days });
@@ -39,7 +42,7 @@ export default function StatementScreen({ route }) {
           return (
             <TouchableOpacity key={p.d} onPress={() => setDays(p.d)} activeOpacity={0.85}
               style={[st.period, on ? st.periodOn : st.periodOff]}>
-              <Text style={[st.periodTxt, { color: on ? '#fff' : colors.fg }]}>{p.l}</Text>
+              <Text style={[st.periodTxt, { color: on ? '#04140F' : colors.fg }]}>{p.l}</Text>
             </TouchableOpacity>
           );
         })}
@@ -90,6 +93,8 @@ export default function StatementScreen({ route }) {
 }
 
 function Sum({ label, v, tone, last }) {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[st.sumRow, !last && { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
       <Text style={st.sumLbl}>{label}</Text>
@@ -126,23 +131,23 @@ function buildHtml(data, deals, days) {
   </body></html>`;
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   periods: { flexDirection: 'row', gap: 8, padding: space.lg, paddingBottom: 0 },
   period: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: radius.md, borderWidth: 1 },
   periodOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  periodOff: { backgroundColor: '#fff', borderColor: colors.border },
+  periodOff: { backgroundColor: colors.cardSolid, borderColor: colors.border },
   periodTxt: { fontWeight: '700', fontSize: 13 },
   head: { marginBottom: space.md },
   brand: { color: colors.fg, fontSize: 20, fontWeight: '900' },
   period2: { color: colors.fg2, fontSize: 12, marginTop: 2 },
-  sumCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.lg, marginBottom: space.lg },
+  sumCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.lg, marginBottom: space.lg },
   sumRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12 },
   sumLbl: { color: colors.fg2, fontSize: 13 },
   sumVal: { color: colors.fg, fontSize: 14, fontWeight: '800' },
   section: { color: colors.fg, fontSize: 16, fontWeight: '800', marginBottom: space.sm },
-  emptyCard: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
-  table: { backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
+  emptyCard: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
+  table: { backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md },
   tr: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
   trHead: { borderBottomWidth: 1.5 },
   th: { color: colors.fg2, fontSize: 11, fontWeight: '700' },

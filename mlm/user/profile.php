@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check()) {
         $new = $_POST['new_password']??'';
         $cnf = $_POST['confirm_password']??'';
         if (!password_verify($cur, $user->password_hash)) $err = 'Current password incorrect.';
-        elseif (strlen($new) < 6) $err = 'Password must be at least 6 characters.';
+        elseif (strlen($new) < 8 || !preg_match('/[A-Za-z]/', $new) || !preg_match('/\d/', $new)) $err = 'Password must be at least 8 characters and include a letter and a number.';
         elseif ($new !== $cnf) $err = 'Passwords do not match.';
         else {
             $hash = password_hash($new, PASSWORD_BCRYPT, ['cost'=>12]);
@@ -94,7 +94,7 @@ include __DIR__.'/_layout.php';
     <div style="margin-bottom:12px"><label style="font-size:12px;color:var(--fg2);display:block;margin-bottom:5px">Current Password</label>
       <input type="password" name="current_password" class="form-control" required></div>
     <div style="margin-bottom:12px"><label style="font-size:12px;color:var(--fg2);display:block;margin-bottom:5px">New Password</label>
-      <input type="password" name="new_password" class="form-control" required minlength="6"></div>
+      <input type="password" name="new_password" class="form-control" required minlength="8"></div>
     <div style="margin-bottom:16px"><label style="font-size:12px;color:var(--fg2);display:block;margin-bottom:5px">Confirm Password</label>
       <input type="password" name="confirm_password" class="form-control" required></div>
     <button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-key"></i> Update Password</button>

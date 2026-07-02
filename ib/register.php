@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && csrf_check()) {
 
     if (!$name||!$email||!$pass) { $err='Please fill in all required fields.'; }
     elseif (!filter_var($email,FILTER_VALIDATE_EMAIL)) { $err='Invalid email address.'; }
-    elseif (strlen($pass)<6) { $err='Password must be at least 6 characters.'; }
+    elseif (passwordPolicyError($pass)) { $err=passwordPolicyError($pass); }
     elseif ($pass!==$confirm) { $err='Passwords do not match.'; }
     elseif (dbCount("SELECT COUNT(*) FROM crm_ibs WHERE email=?",[$email])>0) { $err='Email already registered.'; }
     else {
@@ -64,8 +64,8 @@ $brand = dbVal("SELECT `value` FROM crm_settings WHERE `key`='brand_name'") ?: '
       <div class="form-group"><label class="form-label">Phone</label><input type="tel" name="phone" class="form-control" value="<?= e($_POST['phone']??'') ?>"></div>
       <div class="form-group"><label class="form-label">Country</label><input type="text" name="country" class="form-control" value="<?= e($_POST['country']??'') ?>"></div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Password *</label><input type="password" name="password" class="form-control" required minlength="6"></div>
-        <div class="form-group"><label class="form-label">Confirm *</label><input type="password" name="confirm_password" class="form-control" required minlength="6"></div>
+        <div class="form-group"><label class="form-label">Password *</label><input type="password" name="password" class="form-control" required minlength="8"></div>
+        <div class="form-group"><label class="form-label">Confirm *</label><input type="password" name="confirm_password" class="form-control" required minlength="8"></div>
       </div>
       <button type="submit" class="btn btn-primary" style="width:100%;margin-top:8px"><i class="fa-solid fa-handshake"></i> Submit Application</button>
     </form>

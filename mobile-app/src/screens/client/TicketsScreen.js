@@ -3,9 +3,11 @@ import { View, Text, TouchableOpacity, Modal } from 'react-native';
 import { Screen, Card, Title, Subtle, Loader, Badge, Empty, Button, Field } from '../../components/ui';
 import { useFetch } from '../../hooks';
 import { api } from '../../api';
-import { colors, radius, space } from '../../theme';
+import { radius, space } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 
 export default function TicketsScreen() {
+  const { colors } = useTheme();
   const { data, loading, refreshing, refetch } = useFetch('/client/tickets');
   const [open, setOpen] = useState(false);
   if (loading) return <Loader />;
@@ -37,6 +39,7 @@ export default function TicketsScreen() {
 }
 
 function NewTicketModal({ visible, onClose, onCreated }) {
+  const { colors } = useTheme();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [dept, setDept] = useState('general');

@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { useFetch } from '../../hooks';
-import { colors, radius, space, money, statusColor } from '../../theme';
+import { radius, space, money, statusColor } from '../../theme';
+import { useTheme } from '../../ThemeContext';
 import { NavyIcon } from '../../components/celestial';
 import { Loader, Empty } from '../../components/ui';
 
 export default function AdminIbsScreen() {
+  const { colors } = useTheme();
+  const st = useMemo(() => makeStyles(colors), [colors]);
   const { data, loading, refreshing, refetch } = useFetch('/admin/ibs');
   if (loading) return <Loader />;
   const list = data || [];
@@ -37,10 +40,10 @@ export default function AdminIbsScreen() {
   );
 }
 
-const st = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   scroll: { padding: space.lg, paddingBottom: 120 },
   title: { color: colors.fg, fontSize: 20, fontWeight: '800', marginBottom: space.md },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardSolid, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
   name: { color: colors.fg, fontWeight: '700', fontSize: 15 },
   sub: { color: colors.fg2, fontSize: 12, marginTop: 2 },
   badge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill },

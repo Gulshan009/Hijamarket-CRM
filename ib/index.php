@@ -3,6 +3,23 @@ require_once __DIR__.'/../config.php';
 require_once __DIR__.'/_auth.php';
 $ib = require_ib();
 
+// ── Commission structure popup (one-time, shown on first login after approval) ──
+$showCommissionPopup = false;
+$popupGlobalRate    = 0.0;
+$popupIbGroupRates  = [];
+$popupGlobalRates   = [];
+try {
+    $popupFlag = (int)dbVal("SELECT show_commission_popup FROM crm_ibs WHERE id=?", [$ib->id]);
+    if ($popupFlag) {
+        $showCommissionPopup = true;
+        $popupGlobalRate    = (float)dbVal("SELECT global_lot_rate FROM crm_ibs WHERE id=?", [$ib->id]);
+        $popupIbGroupRates  = dbRows("SELECT mt5_group, level, lot_rate FROM crm_ib_group_rates WHERE ib_id=? AND lot_rate>0 ORDER BY mt5_group, level", [$ib->id]);
+        $popupGlobalRates   = dbRows("SELECT mt5_group, level, lot_rate FROM crm_lot_commission_rates ORDER BY mt5_group, level");
+        // Clear the flag — popup is shown only once
+        dbAffect("UPDATE crm_ibs SET show_commission_popup=0 WHERE id=?", [$ib->id]);
+    }
+} catch (\Throwable $_pe) { /* column may not exist yet — safe to skip */ }
+
 $totalClients  = dbCount("SELECT COUNT(*) FROM crm_clients WHERE ib_id=?",[$ib->id]);
 $activeClients = dbCount("SELECT COUNT(*) FROM crm_clients WHERE ib_id=? AND status='active'",[$ib->id]);
 $totalEarned   = (float)dbVal("SELECT COALESCE(SUM(amount),0) FROM crm_ib_commissions WHERE ib_id=?",[$ib->id]);
@@ -147,5 +164,135 @@ ob_start(); ?>
 </div>
 
 </div>
+
+<?php if ($showCommissionPopup): ?>
+<!-- ── Commission Structure Welcome Popup ─────────────────────────────────── -->
+<div id="ib-comm-popup-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)this.remove()">
+  <div style="background:var(--bg2);border:1px solid var(--bor);border-radius:16px;max-width:660px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.55);animation:ibPopupIn .25s ease">
+
+    <!-- Header -->
+    <div style="padding:22px 26px 18px;border-bottom:1px solid var(--bor);display:flex;align-items:flex-start;gap:14px">
+      <div style="width:46px;height:46px;border-radius:12px;background:rgba(224,144,40,.15);border:1px solid rgba(224,144,40,.3);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <i class="fa-solid fa-handshake" style="color:#e09028;font-size:20px"></i>
+      </div>
+      <div style="flex:1">
+        <div style="font-size:17px;font-weight:700;color:var(--fg);margin-bottom:3px">Welcome to the IB Program, <?= e($ib->name) ?>!</div>
+        <div style="font-size:13px;color:var(--fg2)">Your partner account has been approved. Here&rsquo;s your commission structure.</div>
+      </div>
+      <button onclick="document.getElementById('ib-comm-popup-overlay').remove()" style="background:none;border:none;color:var(--fg2);cursor:pointer;font-size:18px;padding:4px;flex-shrink:0;line-height:1" title="Close">&times;</button>
+    </div>
+
+    <!-- Referral Code -->
+    <div style="margin:16px 26px 0;padding:12px 16px;background:rgba(224,144,40,.08);border:1px solid rgba(224,144,40,.25);border-radius:10px;display:flex;align-items:center;gap:12px">
+      <i class="fa-solid fa-link" style="color:#e09028;flex-shrink:0"></i>
+      <div style="flex:1">
+        <div style="font-size:11px;color:var(--fg2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px">Your Referral Code</div>
+        <div style="font-size:17px;font-weight:700;font-family:monospace;color:#e09028;letter-spacing:3px"><?= e($ib->referral_code) ?></div>
+      </div>
+      <button id="ib-copy-ref-btn" onclick="ibCopyRef()" style="background:rgba(224,144,40,.15);border:1px solid rgba(224,144,40,.3);color:#e09028;border-radius:7px;padding:6px 14px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap">
+        <i class="fa-solid fa-copy"></i> Copy
+      </button>
+    </div>
+
+    <!-- Commission Rates -->
+    <div style="padding:18px 26px 22px">
+      <div style="font-size:12px;font-weight:700;color:var(--fg2);text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px">
+        <i class="fa-solid fa-percent" style="color:var(--acc);margin-right:5px"></i>Your Commission Structure
+      </div>
+
+      <?php if ($popupIbGroupRates): ?>
+      <!-- IB-specific group overrides (personalised) -->
+      <div style="font-size:12px;color:#10b981;font-weight:600;margin-bottom:8px"><i class="fa-solid fa-star" style="margin-right:4px"></i>Your personal rates (override the standard grid)</div>
+      <div style="border:1px solid var(--bor);border-radius:10px;overflow:hidden;margin-bottom:14px">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead><tr style="background:var(--bg)">
+            <th style="padding:8px 12px;text-align:left;color:var(--fg2);font-weight:600">MT5 Group</th>
+            <th style="padding:8px 12px;text-align:center;color:var(--fg2);font-weight:600">Level</th>
+            <th style="padding:8px 12px;text-align:right;color:var(--fg2);font-weight:600">Rate / Lot</th>
+          </tr></thead>
+          <tbody>
+          <?php foreach ($popupIbGroupRates as $pr): ?>
+          <tr style="border-top:1px solid var(--bor)">
+            <td style="padding:8px 12px;font-family:monospace"><?= e($pr->mt5_group) ?></td>
+            <td style="padding:8px 12px;text-align:center">L<?= (int)$pr->level ?></td>
+            <td style="padding:8px 12px;text-align:right;font-weight:700;color:#10b981">$<?= number_format((float)$pr->lot_rate, 4) ?>/lot</td>
+          </tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($popupGlobalRate > 0): ?>
+      <!-- Global IB flat rate -->
+      <div style="padding:12px 16px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25);border-radius:10px;margin-bottom:14px;display:flex;align-items:center;gap:12px">
+        <i class="fa-solid fa-circle-dollar-to-slot" style="color:#10b981;font-size:20px;flex-shrink:0"></i>
+        <div>
+          <div style="font-size:11px;color:var(--fg2);text-transform:uppercase;letter-spacing:.5px">Your Flat Commission Rate</div>
+          <div style="font-size:20px;font-weight:800;color:#10b981">$<?= number_format($popupGlobalRate, 4) ?> <span style="font-size:13px;font-weight:400;color:var(--fg2)">per lot traded by your clients</span></div>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($popupGlobalRates): ?>
+      <!-- Standard global rate grid -->
+      <?php if ($popupIbGroupRates || $popupGlobalRate > 0): ?>
+      <div style="font-size:12px;color:var(--fg2);font-weight:600;margin-bottom:8px"><i class="fa-solid fa-table" style="margin-right:4px"></i>Standard rate grid (applies where no personal override is set)</div>
+      <?php else: ?>
+      <div style="font-size:12px;color:var(--fg2);font-weight:600;margin-bottom:8px"><i class="fa-solid fa-table" style="margin-right:4px"></i>Standard commission rates</div>
+      <?php endif; ?>
+      <div style="border:1px solid var(--bor);border-radius:10px;overflow:hidden;margin-bottom:14px">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead><tr style="background:var(--bg)">
+            <th style="padding:8px 12px;text-align:left;color:var(--fg2);font-weight:600">MT5 Group</th>
+            <th style="padding:8px 12px;text-align:center;color:var(--fg2);font-weight:600">Level</th>
+            <th style="padding:8px 12px;text-align:right;color:var(--fg2);font-weight:600">Rate / Lot</th>
+          </tr></thead>
+          <tbody>
+          <?php foreach ($popupGlobalRates as $pr): ?>
+          <tr style="border-top:1px solid var(--bor)">
+            <td style="padding:8px 12px;font-family:monospace"><?= e($pr->mt5_group) ?></td>
+            <td style="padding:8px 12px;text-align:center">L<?= (int)$pr->level ?></td>
+            <td style="padding:8px 12px;text-align:right;font-weight:600;color:var(--fg)"><?php if((float)$pr->lot_rate > 0): ?>$<?= number_format((float)$pr->lot_rate, 4) ?>/lot<?php else: ?><span style="color:var(--fg2)">—</span><?php endif; ?></td>
+          </tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <?php elseif (!$popupIbGroupRates && !$popupGlobalRate): ?>
+      <!-- No rates configured yet -->
+      <div style="padding:14px 16px;background:var(--glass);border:1px solid var(--bor);border-radius:10px;margin-bottom:14px;text-align:center;color:var(--fg2);font-size:13px">
+        <i class="fa-solid fa-circle-info" style="margin-right:6px"></i>
+        Your personalised commission rates will be shared with you by the team shortly.
+      </div>
+      <?php endif; ?>
+
+      <!-- CTA buttons -->
+      <div style="display:flex;gap:10px;flex-wrap:wrap;padding-top:4px">
+        <a href="<?= IB_BASE ?>/links" class="btn btn-primary" style="flex:1;text-align:center;min-width:130px">
+          <i class="fa-solid fa-link"></i> Get Referral Link
+        </a>
+        <a href="<?= IB_BASE ?>/commission_calculator" class="btn btn-outline" style="flex:1;text-align:center;min-width:130px">
+          <i class="fa-solid fa-calculator"></i> Calculator
+        </a>
+        <button onclick="document.getElementById('ib-comm-popup-overlay').remove()" class="btn btn-outline" style="flex:1;min-width:130px">
+          <i class="fa-solid fa-check"></i> Got it
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+<style>@keyframes ibPopupIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}</style>
+<script nonce="<?= defined('CSP_NONCE') ? htmlspecialchars(CSP_NONCE, ENT_QUOTES) : '' ?>">
+function ibCopyRef() {
+    var code = '<?= e($ib->referral_code) ?>';
+    var btn  = document.getElementById('ib-copy-ref-btn');
+    var orig = btn ? btn.innerHTML : '';
+    function flash() { if (btn) { btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!'; setTimeout(function(){ btn.innerHTML = orig; }, 1600); } }
+    if (navigator.clipboard) { navigator.clipboard.writeText(code).then(flash).catch(function(){}); }
+    else { var t=document.createElement('textarea');t.value=code;document.body.appendChild(t);t.select();try{document.execCommand('copy');}catch(e){}t.remove();flash(); }
+}
+</script>
+<?php endif; ?>
 
 <?php $content=ob_get_clean(); include __DIR__.'/_layout.php';
